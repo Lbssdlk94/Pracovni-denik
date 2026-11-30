@@ -35,6 +35,17 @@ enum APIJobWorkflow {
         default: return nil
         }
     }
+    static func requiresCompletionProtocol(_ job: APIValue) -> Bool {
+        !job["servicePeriodId"].string.isEmpty
+    }
+
+    static func canFinish(_ job: APIValue, userID: String, writer: Bool, manager: Bool) -> Bool {
+        canWork(job, userID: userID, writer: writer, manager: manager)
+            && !["archived", "cancelled"].contains(APIJobsPresentation.workPhase(job))
+            && ["planned", "on_way", "in_progress", "incomplete"].contains(job["status"].string)
+            && (manager || job["serviceApproval"].isNull || job["serviceApproval"].string == "confirmed")
+    }
+
     static func canWork(_ job: APIValue, userID: String, writer: Bool, manager: Bool) -> Bool {
         writer && !userID.isEmpty && !job["cancelled"].bool && (manager || job["assignedTo"].string == userID || job["assignedTos"].array.contains(.s(userID)))
     }

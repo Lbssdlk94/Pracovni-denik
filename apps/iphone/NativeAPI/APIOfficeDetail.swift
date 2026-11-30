@@ -108,7 +108,7 @@ struct APIOfficeDetail: View {
             Task { await upload(result) }
         }
         .sheet(isPresented: $showFile, onDismiss: cleanup) {
-            if let preview { NavigationStack { APIQuickLook(url: preview).toolbar { Button("Zavřít") { showFile = false } } } }
+            if let preview { APIQuickLook(url: preview) }
         }
         .onDisappear { if !showFile { cleanup() } }
     }

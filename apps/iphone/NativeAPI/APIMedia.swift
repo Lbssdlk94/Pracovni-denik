@@ -40,7 +40,29 @@ struct APIAuthenticatedImage:View {
         }
     }
 }
-struct APIQuickLook:UIViewControllerRepresentable {
+struct APIQuickLook: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(url.lastPathComponent).font(.headline).lineLimit(1)
+                Spacer()
+                Button { dismiss() } label: {
+                    Text("Zavřít").frame(minWidth: 44, minHeight: 44)
+                }
+                    .accessibilityIdentifier("file-preview-close")
+            }
+            .padding(.horizontal)
+            Divider()
+            APIQuickLookContent(url: url)
+        }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct APIQuickLookContent:UIViewControllerRepresentable {
     let url:URL
     func makeCoordinator()->Coordinator {Coordinator(url:url)}
     func makeUIViewController(context:Context)->QLPreviewController {let c=QLPreviewController();c.dataSource=context.coordinator;return c}

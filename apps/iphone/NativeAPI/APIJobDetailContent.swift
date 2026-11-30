@@ -14,6 +14,7 @@ struct APIJobDetailContent:View {
     @State private var handoff:APIValue = .null
     @State private var handoffProblem:String?
     @State private var report=false
+    @State private var finishJob=false
     private var assigned:Bool{job["assignedTos"].array.map(\.string).contains(store.userID)||job["assignedTo"].string==store.userID}
     private var projected:APIValue{APIWorkTimeLogic.project(timeSnapshot,store:store)}
     private var mayMaterial:Bool{job["jobType"].string=="installation" && (assigned || store.manager) && store.writer}
@@ -22,6 +23,15 @@ struct APIJobDetailContent:View {
             APIJobCompactHeader(job:job,states:projected["states"].array)
             APIJobScheduleSection(job:job)
             quickActions
+            if !store.isRolePreview,
+               store.enabled("attendance") || APIJobWorkflow.primary(job, travelEnabled: store.enabled("jobTravel")) != .complete,
+               APIJobWorkflow.canFinish(job, userID: store.userID, writer: store.writer, manager: store.manager) {
+                Button {
+                    finishJob = true
+                } label: {
+                    Label("Dokončit zakázku", systemImage: "checkmark.circle").frame(maxWidth: .infinity, minHeight: 44)
+                }.diaryBubble(.secondary).accessibilityIdentifier("job-finish-visit")
+            }
             APIJobCompletionCard(store:store,job:job)
             if store.enabled("attendance") {
                 APIJobTimeOverview(store:store,job:job,snapshot:projected,problem:timeProblem,retry:retryTime)
@@ -29,6 +39,13 @@ struct APIJobDetailContent:View {
             realizationGroup
             documentationGroup
             informationGroup
+        }
+        .sheet(isPresented: $finishJob) {
+            if APIJobWorkflow.requiresCompletionProtocol(job) {
+                APIProtocolEditor(store: store, jobID: job.id, completing: true)
+            } else {
+                APIJobStatusEditor(store: store, job: job, initialStatus: "done")
+            }
         }
         .sheet(isPresented:$report){APIProtocolEditor(store:store,jobID:job.id)}
         .task(id:store.scope+job.id+store.revision.uuidString){await loadHandoffs()}

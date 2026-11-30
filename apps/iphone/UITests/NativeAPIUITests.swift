@@ -145,3 +145,49 @@ final class NativeOfficeUITests: XCTestCase {
         XCTFail("Chybí tlačítko " + label)
     }
 }
+
+final class NativeJobVisitUITests: XCTestCase {
+    private func openJob() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--native-api-testing", "--native-visit-actions-testing"]
+        app.launch()
+        let jobs = app.tabBars.buttons["Zakázky"]
+        XCTAssertTrue(jobs.waitForExistence(timeout: 15))
+        jobs.tap()
+        let job = app.buttons["native-job-fixture-progress"]
+        XCTAssertTrue(job.waitForExistence(timeout: 10))
+        job.tap()
+        return app
+    }
+
+    func testPhotoClosesBackToTheGallery() {
+        let app = openJob()
+        app.buttons["job-quick-photos"].tap()
+        let photo = app.buttons["Otevřít fotografii Zahrada.png"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.tap()
+        let close = app.buttons["file-preview-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        XCTAssertTrue(app.navigationBars["Fotodokumentace"].waitForExistence(timeout: 10))
+        XCTAssertTrue(photo.isHittable)
+    }
+
+    func testCancelThenFinishWithoutAProtocol() {
+        let app = openJob()
+        let finish = app.buttons["job-finish-visit"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        if !finish.isHittable { app.swipeUp() }
+        finish.tap()
+        let confirm = app.buttons["Dokončit bez protokolu"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        app.buttons["Zavřít"].tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        finish.tap()
+        confirm.tap()
+        let done = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Stav zakázky: Hotovo")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        XCTAssertFalse(finish.exists)
+    }
+}
