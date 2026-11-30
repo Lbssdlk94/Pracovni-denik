@@ -3,6 +3,30 @@ import UIKit
 @testable import PracovniDenik
 
 final class APIFieldWorkflowTests:XCTestCase {
+    func testOnlySubscriptionVisitsRequireAProtocolToFinish() {
+        let ordinary: APIValue = .object(["jobType": .s("service")])
+        XCTAssertFalse(APIJobWorkflow.requiresCompletionProtocol(ordinary))
+        for period in [APIValue.null, .s("")] {
+            XCTAssertFalse(APIJobWorkflow.requiresCompletionProtocol(ordinary.merged(["servicePeriodId": period])))
+        }
+        XCTAssertTrue(APIJobWorkflow.requiresCompletionProtocol(ordinary.merged(["servicePeriodId": .s("period-1")])))
+    }
+
+    func testDirectCompletionRequiresAnOpenJobAndWorkPermission() {
+        let job: APIValue = .object(["status": .s("in_progress"), "assignedTo": .s("me"), "serviceApproval": .s("confirmed")])
+        func canFinish(_ overrides: [String: APIValue] = [:], writer: Bool = true, manager: Bool = false) -> Bool {
+            APIJobWorkflow.canFinish(job.merged(overrides), userID: "me", writer: writer, manager: manager)
+        }
+        XCTAssertTrue(canFinish())
+        XCTAssertTrue(canFinish(["serviceApproval": .s("pending")], manager: true))
+        XCTAssertFalse(canFinish(["serviceApproval": .s("pending")]))
+        XCTAssertFalse(canFinish(["assignedTo": .s("other")]))
+        XCTAssertFalse(canFinish(["status": .s("done")]))
+        XCTAssertFalse(canFinish(["archived": .bool(true)]))
+        XCTAssertFalse(canFinish(["cancelled": .bool(true)]))
+        XCTAssertFalse(canFinish(writer: false))
+    }
+
     func testPrimaryActionTracksActualJobStateAndNeverCompletesAnIncompleteVisit() {
         for (status,expected) in [("planned",APIJobPrimaryAction.departure),("on_way",.start),("in_progress",.complete)] {
             XCTAssertEqual(APIJobWorkflow.primary(.object(["status":.s(status)]),travelEnabled:true),expected)

@@ -172,6 +172,16 @@ final class APIFixtureProtocol:URLProtocol {
                 job=job.merged(["status":.s("on_way"),"arrivalTime":b["arrivalTime"],"arrivalDate":b["arrivalDate"],"version":.n(job["version"].int+1)]);records[key]=job;return json(.object(["job":job]))
             }
             if parts[3]=="photos"{
+                if method == "GET", ProcessInfo.processInfo.arguments.contains("--native-visit-actions-testing") {
+                    if parts.count == 4 {
+                        let photo: APIValue = .object(["id": .s("visit-photo"), "fileName": .s("Zahrada.png"), "version": .n(1)])
+                        return json(.object(["photos": .array([photo]), "uploadStorage": .s("app"), "canUpload": .bool(true)]))
+                    }
+                    if parts.count == 6, parts[4] == "visit-photo", ["thumbnail", "content"].contains(parts[5]) {
+                        let image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGNQafcgCTGMahjVMHw1AAAM3PMBslkxMAAAAABJRU5ErkJggg==")!
+                        return (200, image, ["Content-Type": "image/png"])
+                    }
+                }
                 if parts.count==4{return json(records[path] ?? .object(["photos":.array([]),"uploadStorage":.s("app"),"canUpload":.bool(true)]))}
                 if parts.count==6,method=="PUT"{records[path] = .object(["ready":.bool(true)]);return json(.object(["ok":.bool(true)]))}
                 if parts.count==5,method=="PATCH"{records[path]=body();return json(.object(["ok":.bool(true)]))}

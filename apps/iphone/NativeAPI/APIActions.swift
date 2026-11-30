@@ -48,18 +48,26 @@ struct APIJobStatusEditor:View {
     }
     var body:some View {
         NavigationStack{Form{
-            Picker("Stav",selection:$selected){ForEach(["planned","in_progress","incomplete","done"],id:\.self){Text(APIFormat.status($0)).tag($0)}}
+            if initialStatus == "done" {
+                Section(job.title) {
+                    Text(APIJobWorkflow.requiresCompletionProtocol(job)
+                         ? "Pro dokončení této návštěvy ze servisního předplatného vyplňte protokol."
+                         : "Zakázka se označí jako hotová. Protokol můžete doplnit i později.")
+                }
+            } else {
+                Picker("Stav",selection:$selected){ForEach(["planned","in_progress","incomplete","done"],id:\.self){Text(APIFormat.status($0)).tag($0)}}
+            }
             if selected=="incomplete"{
                 Picker("Důvod nedokončení",selection:$reason){Text("Vyberte důvod").tag("");ForEach(["Chyběl materiál","Zákazník nebyl přítomen","Závadu nelze opravit při této návštěvě","Nutná další návštěva","Nepříznivé podmínky","Vlastní důvod"],id:\.self){Text($0).tag($0)}}
                 if reason=="Vlastní důvod"{TextField("Vlastní důvod",text:$custom,axis:.vertical)}
             }
             if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
-            Button("Potvrdit změnu"){Task{await save()}}.disabled(busy).accessibilityValue(APIFormat.status(selected))
-        }.navigationTitle("Změnit stav").toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}.disabled(busy)}}}.editLease(store).interactiveDismissDisabled(busy)
+            Button(initialStatus == "done" ? (APIJobWorkflow.requiresCompletionProtocol(job) ? "Otevřít protokol" : "Dokončit bez protokolu") : "Potvrdit změnu"){Task{await save()}}.disabled(busy || !store.online).accessibilityValue(APIFormat.status(selected))
+        }.navigationTitle(initialStatus == "done" ? "Dokončit zakázku" : "Změnit stav").toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}.disabled(busy)}}}.editLease(store).interactiveDismissDisabled(busy)
             .sheet(isPresented:$report){APIProtocolEditor(store:store,jobID:job.id,completing:true)}
     }
     func save()async{busy=true;defer{busy=false};do{
-        if selected=="done" && !job["servicePeriodId"].isNull{report=true;return}
+        if selected=="done" && APIJobWorkflow.requiresCompletionProtocol(job){report=true;return}
         let why=reason=="Vlastní důvod" ? custom.trimmingCharacters(in:.whitespacesAndNewlines) : reason
         if selected=="incomplete" && why.isEmpty{throw APIError.local("Vyberte a doplňte důvod nedokončení.")}
         _=try await store.write("/api/jobs/"+job.id+"/status",method:"PATCH",body:.object(["version":job["version"],"status":.s(selected),"incompleteReason":.s(selected=="incomplete" ? why : "")]))
