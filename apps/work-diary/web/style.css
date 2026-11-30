@@ -132,3 +132,16 @@ dialog.position-picker{width:760px;max-width:calc(100vw - 30px);max-height:calc(
 
 /* Installation diary uses existing job cards and touch targets. */
 .job-diary{margin-block:22px;min-width:0}.diary-entry,.diary-editor{border:1px solid var(--border,#dfe5e2);border-radius:18px;padding:14px;margin-block:12px;background:var(--surface,#fff);min-width:0}.diary-entry summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.diary-entry summary>span:first-child{flex:1;min-width:0}.diary-entry strong,.diary-entry small{display:block;overflow-wrap:anywhere}.diary-entry small{margin-top:5px;color:var(--muted,#64726d);font-weight:400;line-height:1.5}.diary-entry-content{padding-top:10px}.diary-text{white-space:pre-wrap;overflow-wrap:anywhere}.diary-editor textarea{width:100%;box-sizing:border-box}.job-diary .btn{min-height:44px}.diary-file{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-block:8px}.diary-file span{min-width:0;overflow-wrap:anywhere}.job-diary [data-diary-photos]{display:flex;gap:8px;flex-wrap:wrap}.diary-editor .actions{flex-wrap:wrap}
+
+/* New job entry: one decision at a time, with a reversible full-form view. */
+#job-edit-form .job-wizard-panel[hidden],#job-edit-form .job-wizard-header [hidden],#job-edit-form .modal-actions [hidden]{display:none!important}
+.job-wizard-header{grid-column:1/-1;padding-bottom:12px;border-bottom:1px solid var(--border,#dce3df)}
+.job-wizard-progress{font-weight:700;margin:0 0 10px}
+.job-wizard-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.job-wizard-steps [aria-current=step]{background:var(--primary,#176b46);color:white}
+#job-edit-form .job-wizard-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;min-width:0}
+.job-wizard-panel h3{margin:4px 0 8px;outline:none}
+.job-wizard-review p{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 0;border-bottom:1px solid #e2e8e3;margin:0}
+.job-wizard-panel .composer-contact-picker{display:block}
+.job-wizard-panel .composer-place-results:empty{display:none}
+@media(max-width:600px){.job-wizard-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.job-wizard-steps button{white-space:normal;text-align:left}.job-wizard-header{padding-bottom:8px}}
