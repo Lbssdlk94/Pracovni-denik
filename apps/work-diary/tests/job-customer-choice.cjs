@@ -1,0 +1,20 @@
+// Run with jsdom available on NODE_PATH; exercises the real composer DOM/events.
+const assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+(async()=>{
+ const {enhanceJobComposer}=await import('../web/job-composer.js');
+ const dom=new JSDOM('<form><fieldset class="job-customer-picker"><label><select id="job-customer-select"><option value="">Ručně</option><option value="a">Zdeněk Částka</option><option value="b">Jan Novák</option></select></label></fieldset>'+[['customerName','job-customer'],['title','job-title'],['description','job-description'],['startTime','job-start-time'],['endTime','job-end-time']].map(([name,id])=>`<label><input name="${name}" id="${id}"></label>`).join('')+'<label><select name="gardenId" id="job-garden"><option value="">Žádná</option><option value="ga">Zahrada Zdeňka</option><option value="gb">Zahrada Jana</option></select></label><label><select name="jobType" id="job-type"><option value="service">Servis</option></select></label><p class="form-message"></p><div class="modal-actions"><button type="submit">Uložit</button></div></form>');
+ global.document=dom.window.document;global.Event=dom.window.Event;
+ const form=document.querySelector('form'),customerSelect=form.querySelector('#job-customer-select'),contacts=[{id:'a',name:'Zdeněk Částka',addresses:[]},{id:'b',name:'Jan Novák',addresses:[]}],gardens=[{id:'ga',customerId:'a',name:'Zahrada Zdeňka',address:'Adresa A'},{id:'gb',customerId:'b',name:'Zahrada Jana',address:'Adresa B'}];
+ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');let pending;
+ const db={request:async url=>url.endsWith('slow')?new Promise(resolve=>{pending=resolve;}):{customers:url.includes('Jan')?[contacts[1]]:[contacts[0]]}};
+ const composer=enhanceJobComposer({form,customerSelect,contacts,gardens,esc,db,autoFill:()=>{}}),input=form.querySelector('#job-place-search'),results=form.querySelector('#job-place-results');
+ const search=async q=>{input.value=q;input.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,240));};
+ await search('Zde');results.querySelector('[data-pick-customer="a"]').click();assert.equal(input.value,'Zdeněk Částka');assert.equal(customerSelect.value,'a');assert.equal(results.children.length,0);assert.equal(form.elements.customerName.closest('label').hidden,true);
+ input.dispatchEvent(new Event('click'));assert.equal(input.selectionStart,0);assert.equal(input.selectionEnd,input.value.length);
+ form.elements.gardenId.value='ga';form.elements.gardenId.dispatchEvent(new Event('change'));assert.equal(input.value,'Zdeněk Částka');
+ await search('Jan');assert.equal(input.validity.valid,false,'Unconfirmed new query must not submit the old customer');results.querySelector('[data-pick-customer="b"]').click();assert.equal(input.value,'Jan Novák');assert.equal(customerSelect.value,'b');assert.equal(form.elements.gardenId.value,'','Changing customer clears the previous customer’s garden');assert.equal(input.validity.valid,true);
+ await search('slow');assert.ok(pending);customerSelect.value='a';customerSelect.dispatchEvent(new Event('change'));pending({customers:[contacts[1]]});await new Promise(r=>setTimeout(r,0));assert.equal(input.value,'Zdeněk Částka');assert.equal(results.children.length,0,'Late search results must not reopen a completed selection');
+ input.value='Zde';composer.refreshGardenRequirement();assert.equal(input.value,'Zdeněk Částka','Draft refresh restores the selected label');
+ const manual=[...form.querySelectorAll('button')].find(b=>b.textContent==='Nový zákazník / ruční zadání');manual.click();assert.equal(input.value,'');assert.equal(customerSelect.value,'');assert.equal(form.elements.customerName.closest('label').hidden,false);assert.equal(input.validity.valid,true);
+ console.log('PASS customer choice: full name in search, click-to-replace, changing IDs/garden, query validation, stale results, restored selection and manual entry');
+})().catch(error=>{console.error(error);process.exit(1)});
