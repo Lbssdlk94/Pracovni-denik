@@ -45,6 +45,7 @@ async function withSchedules(env, jobs){
 // Every read and write is scoped on the server; client filters are only presentation.
 export async function handleJobs(request,env,m,h){
  const {all,one,execute,body,fail,json,validId,cleanText,expectedVersion}=h,url=new URL(request.url),path=url.pathname,method=request.method;
+ if(/^\/api\/jobs\/[-\w]{1,100}\/attachments(?:\/[-\w]{1,100})?$/.test(path))return handleJobAttachments(request,env,m,h);
  const manager=['owner','administrator','admin'].includes(m.role),managerGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin'))";
  const scope=workspaceJobScope();
  let myTime=h.timeTracking&&h.features?.attendance!==false?await timeState(env,m.user_id,m):null;
@@ -232,5 +233,24 @@ export async function handleJobs(request,env,m,h){
   if(!result.meta.changes)fail(409,'Zakázku nebo její přiřazení mezitím někdo změnil. Obnovte seznam a ověřte oprávnění.');
   const row=await find();if(!row)fail(404,'Zakázka už není dostupná.');return json({job:record(row)});
  }
+ fail(405,'Nepodporovaná operace.');
+}
+
+// Assignment files live separately from service report photographs.
+async function handleJobAttachments(request,env,m,h){
+ const {one,json,fail,boundedBytes,cleanText}=h,url=new URL(request.url),parts=url.pathname.split('/'),jobId=parts[3],fileId=parts[5],method=request.method;
+ const access=async()=>{const job=await one(env.DB,`SELECT j.id FROM jobs j WHERE j.id=? AND j.deleted=0 AND ${workspaceJobScope()}`,jobId,m.user_id);if(!job)fail(404,'Zakázka není dostupná.');};
+ await access();
+ const prefix='job-attachments/'+jobId+'/',key=prefix+fileId;
+ if(method==='GET'&&!fileId){let cursor,files=[];do{const page=await env.BUCKET.list({prefix,include:['customMetadata'],limit:1000,...(cursor?{cursor}:{})});files.push(...page.objects.map(o=>({id:o.key.slice(prefix.length),name:o.customMetadata?.name||'Příloha',size:o.size})));cursor=page.truncated?page.cursor:null;}while(cursor);await access();return json({files});}
+ if(method==='GET'&&fileId){const object=await env.BUCKET.get(key);if(!object)fail(404,'Příloha nebyla nalezena.');await access();return new Response(object.body,{headers:{'content-type':object.httpMetadata?.contentType||'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(object.customMetadata?.name||'priloha').replace(/'/g,'%27'),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});}
+ const manager=await one(env.DB,"SELECT role FROM members WHERE user_id=?",m.user_id);if(!['owner','administrator','admin'].includes(manager?.role))fail(403,'Podklady k zadání spravuje správce.');
+ if(method==='PUT'&&fileId){
+  const bytes=await boundedBytes(request,20*1024*1024);if(!bytes.length)fail(400,'Prázdný soubor nelze přiložit.');
+  let name=request.headers.get('x-file-name')||'priloha';try{name=decodeURIComponent(name);}catch{}name=cleanText(name,180).replace(/[\r\n\/\\]/g,'_')||'priloha';
+  const mime=(request.headers.get('content-type')||'application/octet-stream').split(';')[0];
+  await access();await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:mime},customMetadata:{name}});return json({ok:true,id:fileId});
+ }
+ if(method==='DELETE'&&fileId){await access();await env.BUCKET.delete(key);return json({ok:true});}
  fail(405,'Nepodporovaná operace.');
 }
