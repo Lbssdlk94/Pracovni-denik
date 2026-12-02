@@ -38,6 +38,16 @@ struct APIRoot:View {
             .sheet(isPresented:$outbox){NavigationStack{APIOutboxView(store:store)}}
             .sheet(isPresented:$push.showSettings){NativePushSettings(push:push)}
             .sheet(isPresented:$watch.showSettings){WatchPhoneSettings()}
+            .onOpenURL { url in
+                guard url.scheme == "pracovnidenik", url.host == "widget",
+                      ["/travel", "/start", "/arrival", "/departure"].contains(url.path) else { return }
+                Task {
+                    await store.start()
+                    guard store.authenticated, !store.editing, !store.isRolePreview else { return }
+                    if ["/arrival", "/departure"].contains(url.path), store.enabled("attendance") { store.tab = 2 }
+                    else if store.enabled("jobs") { store.tab = 1 }
+                }
+            }
             .onChange(of:push.inboxRequest){_,_ in openInbox()}
             .onChange(of:watch.pendingJobId){_,_ in Task{await openWatchRequest()}}
             .onChange(of:store.authenticated){_,authenticated in if authenticated{openInbox()}}
@@ -45,7 +55,7 @@ struct APIRoot:View {
             .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh()}}else{try? store.vault?.persist()}}
             .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate()}
             .task{
-                await store.start();push.attach(store);watch.attach(store);await push.refresh()
+                DiaryWidgetService.store = store;await store.start();push.attach(store);watch.attach(store);await push.refresh()
                 // Keep work data current; resume does not rediscover permissions.
                 while !Task.isCancelled{do{try await Task.sleep(for:.seconds(45));try Task.checkCancellation()}catch{break};if scenePhase == .active{await store.resume()}}
             }
