@@ -69,6 +69,7 @@ targets:
     sources: [Widget, WidgetShared]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: cz.pracovnidenik.app.widget
+      CODE_SIGN_ENTITLEMENTS: Widget.entitlements
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DIARY_WIDGET_EXTENSION
       APPLICATION_EXTENSION_API_ONLY: YES
       SKIP_INSTALL: YES
