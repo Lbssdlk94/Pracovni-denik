@@ -29,7 +29,10 @@ targets:
       - path: Resources
         excludes: ['*.js']
       - path: WatchShared
+      - path: WidgetShared
     dependencies:
+      - target: PracovniDenikWidget
+        embed: true
       - target: PracovniDenikWatch
         embed: true
     settings:
@@ -60,6 +63,24 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+  PracovniDenikWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, WidgetShared]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: cz.pracovnidenik.app.widget
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DIARY_WIDGET_EXTENSION
+      APPLICATION_EXTENSION_API_ONLY: YES
+      SKIP_INSTALL: YES
+      PROVISIONING_PROFILE_SPECIFIER: $(WIDGET_PROFILE_UUID)
+    info:
+      path: WidgetInfo.plist
+      properties:
+        CFBundleDisplayName: Pracovní docházka
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   PracovniDenikWatch:
     type: application
     platform: watchOS
