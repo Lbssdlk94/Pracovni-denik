@@ -4,7 +4,7 @@ import SwiftUI
 
 // AppIntent is compiled in the app target as well, so credentials remain
 // in the existing app Keychain. No session token is copied into the widget.
-struct DiaryPunchIntent: AppIntent {
+struct DiaryPunchIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Zaznamenat docházku"
     static var openAppWhenRun = false
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -13,7 +13,7 @@ struct DiaryPunchIntent: AppIntent {
     init(arrival: Bool) { self.arrival = arrival }
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         #if DIARY_WIDGET_EXTENSION
-        throw DiaryIntentError.unavailable
+        return .result(dialog: "Otevřete Pracovní deník a ověřte docházku.")
         #else
         try await DiaryWidgetService.punch(arrival: arrival)
         WidgetCenter.shared.reloadAllTimelines()
