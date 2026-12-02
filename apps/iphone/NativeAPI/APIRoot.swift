@@ -9,6 +9,8 @@ struct APIRoot:View {
     @State private var outbox=false
     @State private var inbox=false
     @State private var followUp:APIPhoneFollowUp?
+    @State private var widgetJobAction: String?
+    @State private var widgetJobs: [APIValue] = []
     var body:some View {
         ZStack{
             if store.needsPasswordChange{APIPasswordView(store:store,mandatory:true)}
@@ -38,6 +40,18 @@ struct APIRoot:View {
             .sheet(isPresented:$outbox){NavigationStack{APIOutboxView(store:store)}}
             .sheet(isPresented:$push.showSettings){NativePushSettings(push:push)}
             .sheet(isPresented:$watch.showSettings){WatchPhoneSettings()}
+            .sheet(isPresented: Binding(get: { widgetJobAction != nil }, set: { if !$0 { widgetJobAction = nil; widgetJobs = [] } })) {
+                NavigationStack {
+                    List {
+                        ForEach(widgetJobs, id: \.id) { job in
+                            NavigationLink(job.title) {
+                                if widgetJobAction == "travel" { APIDepartureEditor(store: store, job: job) }
+                                else { APIJobStatusEditor(store: store, job: job) }
+                            }
+                        }
+                    }.navigationTitle("Vyberte zakázku")
+                }
+            }
             .onOpenURL { url in
                 guard url.scheme == "pracovnidenik", url.host == "widget",
                       ["/travel", "/start", "/arrival", "/departure"].contains(url.path) else { return }
@@ -45,7 +59,10 @@ struct APIRoot:View {
                     await store.start()
                     guard store.authenticated, !store.editing, !store.isRolePreview else { return }
                     if ["/arrival", "/departure"].contains(url.path), store.enabled("attendance") { store.tab = 2 }
-                    else if store.enabled("jobs") { store.tab = 1 }
+                    else if store.enabled("jobs") {
+                        store.tab = 1
+                        await openWidgetJobs(action: url.path == "/travel" ? "travel" : "start")
+                    }
                 }
             }
             .onChange(of:push.inboxRequest){_,_ in openInbox()}
@@ -58,12 +75,26 @@ struct APIRoot:View {
                 if !authenticated { DiaryWidgetState.publish(nil) }
                 else { Task { await DiaryWidgetService.refresh(store) } }
             }
-            .onChange(of:store.scope){_,_ in DiaryWidgetState.publish(nil);outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate();Task { await DiaryWidgetService.refresh(store) }}
+            .onChange(of:store.scope){_,_ in widgetJobAction=nil;widgetJobs=[];DiaryWidgetState.publish(nil);outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate();Task { await DiaryWidgetService.refresh(store) }}
             .task{
                 DiaryWidgetService.store = store;await store.start();push.attach(store);watch.attach(store);await push.refresh()
                 // Keep work data current; resume does not rediscover permissions.
                 while !Task.isCancelled{do{try await Task.sleep(for:.seconds(45));try Task.checkCancellation()}catch{break};if scenePhase == .active{await store.resume()}}
             }
+    }
+    func openWidgetJobs(action: String) async {
+        guard store.writer, store.enabled("jobDay"), store.online, !store.editing,
+              action != "travel" || store.enabled("jobTravel") else { return }
+        let ticket = store.generation
+        do {
+            let page = try await store.transport.request("/api/jobs?state=all&order=schedule&month=" + String(store.today.prefix(7)) + "&day=" + store.today + "&assignee=" + store.userID)
+            guard ticket == store.generation, store.authenticated, !store.editing else { return }
+            widgetJobs = page["jobs"].array.filter {
+                APIWatchService.assigned($0, store: store) && !["done","incomplete"].contains($0["status"].string)
+            }
+            if widgetJobs.isEmpty { store.error = "Na dnešek nemáte potvrzenou aktivní zakázku."; return }
+            widgetJobAction = action
+        } catch { store.error = error.localizedDescription }
     }
     func openInbox(){guard push.pendingInbox,store.authenticated,store.enabled("notifications"),!store.editing else{return};push.pendingInbox=false;inbox=true}
     func openWatchRequest()async{guard store.authenticated,!store.editing,followUp==nil,let id=watch.pendingJobId else{return};let scope=store.scope,action=watch.pendingAction ?? "detail";do{let result=try await store.get("/api/jobs/"+id);guard scope==store.scope,!store.editing else{return};followUp=APIPhoneFollowUp(job:result["job"],action:action)}catch{store.error=error.localizedDescription;watch.clearFollowUp()}}
