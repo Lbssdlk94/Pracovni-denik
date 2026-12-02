@@ -53,7 +53,12 @@ struct APIRoot:View {
             .onChange(of:store.authenticated){_,authenticated in if authenticated{openInbox()}}
             .onChange(of:store.editing){_,editing in if !editing{openInbox();Task{await openWatchRequest()}}}
             .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh()}}else{try? store.vault?.persist()}}
-            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate()}
+            .task(id: store.revision) { await DiaryWidgetService.refresh(store) }
+            .onChange(of:store.authenticated) { _, authenticated in
+                if !authenticated { DiaryWidgetState.publish(nil) }
+                else { Task { await DiaryWidgetService.refresh(store) } }
+            }
+            .onChange(of:store.scope){_,_ in DiaryWidgetState.publish(nil);outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate();Task { await DiaryWidgetService.refresh(store) }}
             .task{
                 DiaryWidgetService.store = store;await store.start();push.attach(store);watch.attach(store);await push.refresh()
                 // Keep work data current; resume does not rediscover permissions.
