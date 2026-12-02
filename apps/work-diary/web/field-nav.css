@@ -81,3 +81,7 @@
  .overview-progress-track{display:block;height:5px;background:#E1E8E3;border-radius:999px;overflow:hidden}
  .overview-progress-track>span{display:block;height:100%;background:#2F6B45;border-radius:inherit}
 }
+
+@media (max-width:760px){
+ .shell:not(.admin-shell)>.sidebar>.nav>button[data-page]{order:var(--mobile-nav-order)!important}
+}
