@@ -30,6 +30,17 @@ enum DiaryIntentError: LocalizedError {
 enum DiaryWidgetService {
     static weak var store: APIStore?
     static var busy = false
+    static func refresh(_ current: APIStore) async {
+        guard !current.fixture, current.authenticated, current.online, current.enabled("attendance"), !current.isRolePreview else {
+            DiaryWidgetState.publish(nil); return
+        }
+        let ticket = current.generation
+        do {
+            let response = try await current.transport.request("/api/attendance?month=" + String(current.today.prefix(7)) + "&userId=" + current.userID)
+            guard ticket == current.generation, current.authenticated else { return }
+            DiaryWidgetState.publish(.init(checkedAt: Date(), working: !response["activeShift"].isNull, canPunch: current.writer && !current.enabled("location")))
+        } catch { if ticket == current.generation { DiaryWidgetState.publish(nil) } }
+    }
     static func punch(arrival: Bool) async throws {
         guard !busy else { throw APIError.local("Probíhá předchozí operace.") }
         busy = true; defer { busy = false }
@@ -56,6 +67,7 @@ enum DiaryWidgetService {
         var body: APIValue = .object(["mutationId": .s(UUID().uuidString), "kind": .s(arrival ? "arrival" : "departure"), "gpsStatus": .s("disabled"), "position": .null])
         if !arrival { body["shiftId"] = shift["id"]; body["version"] = shift["version"] }
         _ = try await current.write("/api/attendance/punch", method: "POST", body: body)
+        await refresh(current)
     }
 }
 #endif
