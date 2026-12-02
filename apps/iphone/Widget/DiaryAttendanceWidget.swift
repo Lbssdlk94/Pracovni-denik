@@ -5,6 +5,7 @@ import AppIntents
 struct DiaryWidgetEntry: TimelineEntry {
     let date: Date
     let state: String
+    var snapshot: DiaryWidgetState? = nil
 }
 struct DiaryWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> DiaryWidgetEntry { .init(date: Date(), state: "Docházka") }
@@ -13,7 +14,8 @@ struct DiaryWidgetProvider: TimelineProvider {
         completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(900))))
     }
     private func entry() -> DiaryWidgetEntry {
-        .init(date: Date(), state: "Ověřit aktuální stav")
+        let snapshot = DiaryWidgetState.read()
+        return .init(date: Date(), state: snapshot.map { $0.working ? "V práci" : "Mimo práci" } ?? "Stav neověřen", snapshot: snapshot)
     }
 }
 struct DiaryAttendanceWidgetView: View {
@@ -22,7 +24,8 @@ struct DiaryAttendanceWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Pracovní deník", systemImage: "drop.fill").font(.caption.bold()).foregroundStyle(.blue)
-            Text("Docházka").font(.headline)
+            Text(entry.state).font(.headline)
+            if let snapshot = entry.snapshot { Text(snapshot.checkedAt, style: .time).font(.caption2).foregroundStyle(.secondary) }
             if family == .systemSmall {
                 action("Příchod", "play.circle.fill", "arrival", .green)
                 action("Odchod", "stop.circle.fill", "departure", .red)
@@ -40,10 +43,10 @@ struct DiaryAttendanceWidgetView: View {
     }
     private func action(_ title: String, _ symbol: String, _ route: String, _ color: Color) -> some View {
         Group {
-            if route == "arrival" || route == "departure" {
+            if (route == "arrival" || route == "departure"), entry.snapshot?.canPunch == true {
                 Button(intent: DiaryPunchIntent(arrival: route == "arrival")) {
                     actionLabel(title, symbol, color)
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).disabled(entry.snapshot?.working == (route == "arrival"))
             } else {
                 Link(destination: URL(string: "pracovnidenik://widget/" + route)!) {
                     actionLabel(title, symbol, color)
