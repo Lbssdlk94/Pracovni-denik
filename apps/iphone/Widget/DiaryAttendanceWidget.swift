@@ -11,7 +11,10 @@ struct DiaryWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> DiaryWidgetEntry { .init(date: Date(), state: "Docházka") }
     func getSnapshot(in context: Context, completion: @escaping (DiaryWidgetEntry) -> Void) { completion(entry()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<DiaryWidgetEntry>) -> Void) {
-        completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(900))))
+        let current = entry()
+        let expiry = current.snapshot?.checkedAt.addingTimeInterval(900) ?? Date().addingTimeInterval(900)
+        let next = DiaryWidgetEntry(date: expiry, state: "Stav neověřen")
+        completion(Timeline(entries: current.snapshot == nil ? [current] : [current, next], policy: .after(expiry)))
     }
     private func entry() -> DiaryWidgetEntry {
         let snapshot = DiaryWidgetState.read()
@@ -40,6 +43,7 @@ struct DiaryAttendanceWidgetView: View {
                 }
             }
         }.containerBackground(.fill.tertiary, for: .widget)
+            .widgetURL(URL(string: "pracovnidenik://widget/arrival"))
     }
     private func action(_ title: String, _ symbol: String, _ route: String, _ color: Color) -> some View {
         Group {
