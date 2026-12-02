@@ -39,11 +39,22 @@ struct DiaryAttendanceWidgetView: View {
         }.containerBackground(.fill.tertiary, for: .widget)
     }
     private func action(_ title: String, _ symbol: String, _ route: String, _ color: Color) -> some View {
-        Link(destination: URL(string: "pracovnidenik://widget/" + route)!) {
-            Label(title, systemImage: symbol).font(.caption.bold()).foregroundStyle(color)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6).background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        Group {
+            if route == "arrival" || route == "departure" {
+                Button(intent: DiaryPunchIntent(arrival: route == "arrival")) {
+                    actionLabel(title, symbol, color)
+                }.buttonStyle(.plain)
+            } else {
+                Link(destination: URL(string: "pracovnidenik://widget/" + route)!) {
+                    actionLabel(title, symbol, color)
+                }
+            }
         }.accessibilityLabel(title)
+    }
+    private func actionLabel(_ title: String, _ symbol: String, _ color: Color) -> some View {
+        Label(title, systemImage: symbol).font(.caption.bold()).foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6).background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 @main
