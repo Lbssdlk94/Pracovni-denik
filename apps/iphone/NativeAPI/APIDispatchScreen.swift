@@ -2,6 +2,7 @@ import SwiftUI
 
 struct APIDispatchScreen: View {
     @ObservedObject var store: APIStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var conversations:[APIValue]=[]
     @State private var picking=false
     @State private var grouping=false
@@ -27,24 +28,32 @@ struct APIDispatchScreen: View {
         .navigationDestination(isPresented:Binding(get:{opened != nil},set:{if !$0 { opened=nil }})) { if let opened { APIDispatchThread(store:store,conversation:opened) } }
         .task(id:store.generation) { opened=nil;picking=false;grouping=false;await load() }
         .refreshable { await load() }
+        .task(id:scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(5)); try Task.checkCancellation() } catch { return }
+                if !picking && !grouping && opened == nil && store.online { await load(silent:true) }
+            }
+        }
         .onChange(of:store.online) { _,online in if !online { conversations=[];problem="Dispečink vyžaduje internet." } }
     }
-    @MainActor private func load() async {
+    @MainActor private func load(silent:Bool=false) async {
         guard !loading else { return }
         let ticket=store.generation
-        loading=true; conversations=[]; problem=nil
+        loading=true; if !silent { conversations=[]; problem=nil }
         defer { loading=false }
         do {
             let result=try await store.dispatchRequest("/api/dispatch/conversations")
             guard !Task.isCancelled,ticket==store.generation,store.online else { return }
-            conversations=result["conversations"].array
-        } catch { if ticket==store.generation && !Task.isCancelled { problem=error.localizedDescription } }
+            conversations=result["conversations"].array;problem=nil
+        } catch { if ticket==store.generation && !Task.isCancelled { if let e=error as? APIError,[401,403,404].contains(e.status){conversations=[]};problem=error.localizedDescription } }
     }
 }
 
 struct APIDispatchThread: View {
     @ObservedObject var store:APIStore
     let conversation:APIValue
+    @Environment(\.scenePhase) private var scenePhase
     @State private var messages:[APIValue]=[]
     @State private var cursor=""
     @State private var draft=""
@@ -86,6 +95,31 @@ struct APIDispatchThread: View {
         .task(id:store.generation) { reset();await load() }
         .refreshable { await load() }
         .onChange(of:store.online) { _,online in if !online { reset();problem="Dispečink vyžaduje internet." } }
+    }
+    @MainActor private func syncLatest() async {
+        guard !busy,authorized,store.online else { return }
+        let ticket=store.generation
+        // Do not disable the composer while a background read is in flight.
+        do {
+            let result=try await store.dispatchRequest(path)
+            guard !Task.isCancelled,ticket==store.generation,!busy,store.online,authorized else { return }
+            let incoming=result["messages"].array
+            let known=Set(messages.map(\.id))
+            let added=incoming.filter{!known.contains($0.id)}
+            if !added.isEmpty {
+                if !messages.isEmpty && !incoming.contains(where:{known.contains($0.id)}) && !result["nextCursor"].string.isEmpty {
+                    messages=incoming;cursor=result["nextCursor"].string
+                } else {
+                    if messages.isEmpty { cursor=result["nextCursor"].string }
+                    messages=added+messages
+                }
+            }
+            problem=nil
+        } catch {
+            guard !Task.isCancelled,ticket==store.generation else { return }
+            if let e=error as? APIError,[401,403,404].contains(e.status){reset()}
+            problem=error.localizedDescription
+        }
     }
     private func reset() { messages=[];cursor="";authorized=false;draft="";retryID="";retryText="" }
     @MainActor private func load(older:Bool=false) async {
