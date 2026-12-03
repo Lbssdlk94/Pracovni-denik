@@ -11,6 +11,11 @@ try{
  for(const e of JSON.parse(readFileSync('drizzle/meta/_journal.json')).entries)for(const sql of readFileSync('drizzle/'+e.tag+'.sql','utf8').split('--> statement-breakpoint'))if(sql.trim())await db.prepare(sql).run();
  await good(await call('/api/me'));
  for(const [user,role] of [['worker','worker'],['reader','reader'],['other','worker']]){await good(await call('/api/invitations','owner','POST',{email:user+'@example.com',role}));await good(await call('/api/me',user));}
+ const directory=await good(await call(base+'/people','reader'));assert.ok(directory.people.some(p=>p.id==='worker-id'));assert.ok(!directory.people.some(p=>p.id==='reader-id'));assert.ok(directory.people.every(p=>!Object.hasOwn(p,'email')));
+ const direct=await Promise.all([call(base+'/direct','reader','POST',{peerId:'worker-id'}),call(base+'/direct','worker','POST',{peerId:'reader-id'})]);const pair=await Promise.all(direct.map(good));assert.equal(pair[0].conversation.id,pair[1].conversation.id);
+ const dm=base+'/'+pair[0].conversation.id+'/messages';await good(await call(dm,'reader','POST',{id:'direct-test',text:'Soukromá zpráva'}));assert.equal((await good(await call(dm,'worker'))).messages[0].text,'Soukromá zpráva');assert.equal((await call(dm,'owner')).status,404);assert.equal((await call(dm,'other')).status,404);
+ assert.equal((await call(base+'/direct','reader','POST',{peerId:'reader-id'})).status,400);
+ assert.equal((await call(base+'/direct','reader','POST',{peerId:'unknown-id'})).status,404);
  const team={id:'team',title:'Test',memberIds:['worker-id','reader-id']};
  assert.equal((await call(base,'owner','POST',team)).status,403);
  await good(await call('/api/features','owner','PUT',{version:0,features:{...DEFAULT_FEATURES,dispatch:true}}));
