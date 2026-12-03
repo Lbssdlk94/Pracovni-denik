@@ -45,7 +45,13 @@ export async function handleJobCloseout(request,env,m,id,h){
  if(job.service_approval!=='confirmed'||['done','incomplete'].includes(job.status))fail(409,'Výkaz lze předat u potvrzené otevřené zakázky.');
  if(!['finished','continue','blocked'].includes(b.outcome))fail(400,'Vyberte výsledek dnešní práce.');
  const entry={id:op,authorId:m.user_id,authorName:m.name,at:now,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(now)),state:'pending',outcome:b.outcome,work:cleanText(b.work||'',8000),material:cleanText(b.material||'',4000),extra:cleanText(b.extra||'',3000),remaining:cleanText(b.remaining||'',3000),photoIds:[],hash};
- if(b.questionnaireVersion!==undefined){if(b.questionnaireVersion!==2||!b.answers||typeof b.answers!=='object'||['material','extra','next'].some(key=>!['yes','no'].includes(b.answers[key])))fail(400,'Odpovězte na všechny otázky výběrem možnosti.');entry.answers={material:b.answers.material,extra:b.answers.extra,next:b.answers.next};if(b.answers.material==='no')entry.material='';if(b.answers.extra==='no')entry.extra='';if(b.answers.next==='no')entry.remaining='';}
+ if(b.questionnaireVersion!==undefined){
+  const version=b.questionnaireVersion,keys=version===3?['extra']:['material','extra','next'];
+  if(![2,3].includes(version)||!b.answers||typeof b.answers!=='object'||keys.some(key=>!['yes','no'].includes(b.answers[key]))||version===3&&b.answers.next!==undefined&&!['yes','no'].includes(b.answers.next))fail(400,'Odpovězte na povinné otázky výběrem možnosti.');
+  entry.questionnaireVersion=version;entry.answers=version===3?{extra:b.answers.extra,next:b.answers.next||'no'}:{material:b.answers.material,extra:b.answers.extra,next:b.answers.next};
+  if(version===2&&b.answers.material==='no')entry.material='';if(entry.answers.extra==='no')entry.extra='';if(entry.answers.next==='no')entry.remaining='';
+ }
+ entry.reason=b.outcome==='blocked'?cleanText(b.reason||'',2000):'';
  const estimate=await env.DB.prepare('SELECT * FROM job_completion WHERE job_id=?').bind(id).first();if(b.percent!==undefined){if(!Number.isInteger(b.percent)||b.percent<0||b.percent>100)fail(400,'Zadejte dokončení od 0 do 100 %.');if(!Number.isSafeInteger(b.completionVersion)||b.completionVersion!==(estimate?.version||0))fail(409,'Procenta mezitím změnil kolega. Obnovte zakázku a porovnejte odhad.');entry.percent=b.percent;entry.previousPercent=estimate?.percent??null;}
  if(!Array.isArray(b.photoIds)||b.photoIds.length>40||new Set(b.photoIds).size!==b.photoIds.length)fail(400,'Vyberte nejvýše 40 fotografií.');
  for(const photo of b.photoIds){validId(photo);const p=await env.DB.prepare("SELECT id FROM service_photos WHERE id=? AND job_id=? AND status='ready' UNION SELECT id FROM job_photos WHERE id=? AND job_id=? AND status='complete'").bind(photo,id,photo,id).first();if(!p)fail(400,'Fotografie není nahraná k této zakázce.');entry.photoIds.push(photo);}
