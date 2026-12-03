@@ -4,6 +4,7 @@ struct APIDispatchScreen: View {
     @ObservedObject var store: APIStore
     @State private var conversations:[APIValue]=[]
     @State private var picking=false
+    @State private var grouping=false
     @State private var opened:APIValue?
     private var canStart:Bool { store.online && !store.isRolePreview && store.me["workspace"]["state"].string != "read_only" }
     @State private var loading=false
@@ -20,10 +21,11 @@ struct APIDispatchScreen: View {
             }
         }
         .navigationTitle("Dispečink").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.topBarTrailing) { Button { picking=true } label: { Image(systemName:"square.and.pencil") }.accessibilityLabel("Nová zpráva").disabled(!canStart) }; ToolbarItem(placement:.topBarTrailing) { Button { Task { await load() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Obnovit konverzace").disabled(loading) } }
+        .toolbar { ToolbarItem(placement:.topBarTrailing) { if store.manager { Button { grouping=true } label: { Image(systemName:"person.2.badge.plus") }.accessibilityLabel("Nová skupina").disabled(!canStart) } }; ToolbarItem(placement:.topBarTrailing) { Button { picking=true } label: { Image(systemName:"square.and.pencil") }.accessibilityLabel("Nová zpráva").disabled(!canStart) }; ToolbarItem(placement:.topBarTrailing) { Button { Task { await load() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Obnovit konverzace").disabled(loading) } }
+        .sheet(isPresented:$grouping) { NavigationStack { APIDispatchGroup(store:store) { conversation in opened=conversation;grouping=false;Task { await load() } } } }
         .sheet(isPresented:$picking) { NavigationStack { APIDispatchPeople(store:store) { conversation in opened=conversation; picking=false; Task { await load() } } } }
         .navigationDestination(isPresented:Binding(get:{opened != nil},set:{if !$0 { opened=nil }})) { if let opened { APIDispatchThread(store:store,conversation:opened) } }
-        .task(id:store.generation) { opened=nil;picking=false;await load() }
+        .task(id:store.generation) { opened=nil;picking=false;grouping=false;await load() }
         .refreshable { await load() }
         .onChange(of:store.online) { _,online in if !online { conversations=[];problem="Dispečink vyžaduje internet." } }
     }
@@ -177,5 +179,62 @@ struct APIDispatchPeople:View {
             guard generation==store.generation,!Task.isCancelled else { return }
             onOpen(result["conversation"])
         } catch { if generation==store.generation { problem=error.localizedDescription } }
+    }
+}
+
+struct APIDispatchGroup:View {
+    @ObservedObject var store:APIStore
+    let onOpen:(APIValue)->Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var discipline=""
+    @State private var title=""
+    @State private var people:[APIValue]=[]
+    @State private var chosen=Set<String>()
+    @State private var busy=false
+    @State private var saving=false
+    @State private var problem:String?
+    @State private var requestID=UUID()
+    private var disciplines:[String]{store.me["workspace"]["disciplines"].array.map(\.string).filter{["irrigation","garden"].contains($0)}}
+    private var valid:Bool{!title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && title.utf16.count<=120 && (1...50).contains(chosen.count)}
+    private func endpoint(_ suffix:String)->String{
+        var url=URLComponents(string:"/api/dispatch/conversations"+suffix)!
+        if !discipline.isEmpty{url.queryItems=[URLQueryItem(name:"discipline",value:discipline)]}
+        return url.string!
+    }
+    var body:some View{
+        Form{
+            if !disciplines.isEmpty{Picker("Obor",selection:$discipline){ForEach(disciplines,id:\.self){Text($0=="garden" ? "Garden":"Závlaha").tag($0)}}.disabled(saving)}
+            Section("Celý tým"){Button("Aktivovat týmovou skupinu"){Task{await save(team:true)}}.disabled(busy || saving || !store.online)}
+            Section("Vlastní skupina"){
+                TextField("Název skupiny",text:$title).disabled(saving)
+                if busy || saving{ProgressView()}
+                ForEach(people,id:\.id){person in
+                    Button{if chosen.contains(person.id){chosen.remove(person.id)}else if chosen.count<50{chosen.insert(person.id)}}label:{
+                        HStack{Text(person["name"].string);Spacer();Image(systemName:chosen.contains(person.id) ? "checkmark.circle.fill":"circle")}
+                    }.disabled(busy || saving)
+                }
+                Text("Vybráno: \(chosen.count) / 50").font(.caption).foregroundStyle(.secondary)
+                Button("Vytvořit skupinu"){Task{await save(team:false)}}.disabled(!valid || busy || saving || !store.online)
+            }
+            if let problem{Text(problem).foregroundStyle(.secondary)}
+        }.navigationTitle("Nová skupina").navigationBarTitleDisplayMode(.inline)
+        .toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}}}
+        .onAppear{if discipline.isEmpty{let current=store.me["workspace"]["selectedDiscipline"].string;discipline=disciplines.contains(current) ? current : disciplines.first ?? ""}}
+        .task(id:discipline+"|"+String(store.generation)){await load()}
+    }
+    @MainActor private func load()async{
+        if !disciplines.isEmpty && discipline.isEmpty{return}
+        let ticket=UUID(),generation=store.generation;requestID=ticket;busy=true;chosen=[];people=[];problem=nil
+        defer{if requestID==ticket{busy=false}}
+        do{let result=try await store.dispatchRequest(endpoint("/people"));guard !Task.isCancelled,requestID==ticket,generation==store.generation else{return};people=result["people"].array}
+        catch{if !Task.isCancelled,requestID==ticket,generation==store.generation{problem=error.localizedDescription}}
+    }
+    @MainActor private func save(team:Bool)async{
+        guard store.manager,!busy,!saving,store.online,team || valid else{return}
+        let generation=store.generation;saving=true;problem=nil
+        defer{saving=false}
+        let payload:APIValue=team ? .object([:]) : .object(["id":.s(UUID().uuidString),"title":.s(title.trimmingCharacters(in:.whitespacesAndNewlines)),"discipline":.s(discipline),"memberIds":.array(chosen.sorted().map{.s($0)})])
+        do{let result=try await store.dispatchRequest(endpoint(team ? "/team":""),body:payload);guard !Task.isCancelled,generation==store.generation else{return};onOpen(result["conversation"])}
+        catch{if generation==store.generation{problem=error.localizedDescription}}
     }
 }
