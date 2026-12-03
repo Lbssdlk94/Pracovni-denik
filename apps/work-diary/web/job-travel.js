@@ -1,5 +1,6 @@
-export function travelMessage(job){
+export function travelMessage(job,kind='arrival'){
  const date=job.arrivalDate?.split('-').reverse().join('. ');
+ if(kind==='delay')return `Dobrý den, omlouváme se za zpoždění. Nový předpokládaný příjezd${date?' '+date:''} je v ${job.arrivalTime}. Děkujeme za pochopení. Dr. Závlaha`;
  return `Dobrý den, pracovník Dr. Závlaha je na cestě${job.address?' na adresu '+job.address:''}. Předpokládaný příjezd${date?' '+date:''} v ${job.arrivalTime}. Děkujeme.`;
 }
 export function travelSmsLink(number,text,device=globalThis.navigator){

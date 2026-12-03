@@ -52,3 +52,8 @@ test('Concurrent assignment change rolls back the author time stop and the repor
  const batch=f.env.DB.batch;f.env.DB.batch=async stmts=>{f.env.sqlite.exec("UPDATE jobs SET assigned_to='reader-id',assigned_users='[]',version=version+1 WHERE id='a'");f.env.DB.batch=batch;return batch(stmts);};
  const r=await f.submit('race-active');assert.equal(r.http,409,JSON.stringify(r));assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals WHERE end_at IS NULL').get().n,1);assert.equal(f.env.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'job-closeout:%'").get().n,0);f.env.sqlite.close();
 });
+test('Guided closeout updates the existing completion estimate atomically and never closes a 100% job',async()=>{
+ const f=await setup();let r=await f.submit('with-percent',{percent:65,completionVersion:0});assert.equal(r.http,200,JSON.stringify(r));let job=await f.current();assert.equal(job.completionPercent,65);assert.equal(job.completionVersion,1);assert.equal(r.entries[0].percent,65);
+ r=await f.submit('stale-percent',{percent:75,completionVersion:0});assert.equal(r.http,409);assert.equal((await f.current()).completionPercent,65);
+ r=await f.submit('hundred',{percent:100,completionVersion:1,outcome:'finished',remaining:''});assert.equal(r.http,200,JSON.stringify(r));job=await f.current();assert.equal(job.completionPercent,100);assert.equal(job.status,'planned');assert.equal(r.entries[0].previousPercent,65);assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_completion_events').get().n,2);f.env.sqlite.close();
+});

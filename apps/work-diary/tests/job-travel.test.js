@@ -48,3 +48,7 @@ test('Primary action follows saved work state without automatically advancing it
  assert.equal(jobProgressAction({...job,status:'in_progress'},{...opts,travelEnabled:false}).kind,'closeout');
  assert.equal(jobProgressAction({...job,status:'in_progress',servicePeriodId:'subscription'},opts).kind,'closeout');
 });
+test('Delay SMS includes the revised ETA and an apology without changing the saved departure',()=>{
+ const job={arrivalTime:'09:30',arrivalDate:'2026-12-03',address:'Ulice 12'};
+ assert.match(travelMessage(job,'delay'),/omlouváme se za zpoždění/);assert.match(travelMessage(job,'delay'),/09:30/);assert.doesNotMatch(travelMessage(job),/omlouváme/);
+});
