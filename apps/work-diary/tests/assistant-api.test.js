@@ -234,6 +234,73 @@ test('A CSV file is previewed and written only after confirmation', async()=>{
   }finally{env.sqlite.close();}
 });
 
+test('Lists paginate through context and the opened job stays in context', async()=>{
+  const env = environment();
+  try{
+    await ready(env);
+    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    for(let i=1;i<=10;i++){
+      const created = await call(env, '/api/jobs/job-p'+i, people.owner, 'PUT', {version:0, title:'Zakázka '+String(i).padStart(2,'0'), status:'planned', dueDate:today, customerName:'Novák', incompleteReason:'', assignedTo:people.owner.id});
+      assert.equal(created.status, 200, await created.clone().text());
+    }
+    const first = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Co máme dnes za práci?'}));
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.hasMore, true);
+    assert.equal((first.body.reply.match(/\u2022/g)||[]).length, 8);
+    const next = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'další', context:{lastText:'Co máme dnes za práci?'}}));
+    assert.equal(next.status, 200, JSON.stringify(next.body));
+    assert.equal(next.body.hasMore, false);
+    assert.equal((next.body.reply.match(/\u2022/g)||[]).length, 2);
+    assert.match(next.body.reply, /Zakázka 09/);
+    const button = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Co máme dnes za práci?', context:{page:1}}));
+    assert.equal(button.status, 200, JSON.stringify(button.body));
+    assert.equal(button.body.hasMore, false);
+    assert.match(button.body.reply, /Zakázka 09/);
+    const dead = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'další', context:{lastText:'objednej pizzu'}}));
+    assert.equal(dead.status, 200);
+    assert.match(dead.body.reply, /Není nad čím pokračovat/);
+    const created = await call(env, '/api/jobs/job-open', people.owner, 'PUT', {version:0, title:'Kontrola čerpadla', status:'planned', dueDate:today, customerName:'Novák', incompleteReason:'', assignedTo:people.owner.id});
+    assert.equal(created.status, 200, await created.clone().text());
+    const proposed = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Označ zakázku jako hotovou.', context:{jobId:'job-open'}}));
+    assert.equal(proposed.status, 200, JSON.stringify(proposed.body));
+    assert.match(proposed.body.reply, /Kontrola čerpadla/);
+    assert.ok(proposed.body.job?.id==='job-open');
+    assert.ok(proposed.body.confirm?.id);
+    assert.equal(env.sqlite.prepare("SELECT status FROM jobs WHERE id='job-open'").get().status, 'planned');
+    const done = await json(await call(env, '/api/assistant', people.owner, 'POST', {confirmId:proposed.body.confirm.id}));
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(done.body.mutated, 'jobs');
+    assert.equal(env.sqlite.prepare("SELECT status FROM jobs WHERE id='job-open'").get().status, 'done');
+    const lost = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Označ zakázku jako hotovou.'}));
+    assert.equal(lost.status, 200);
+    assert.match(lost.body.reply, /Upřesněte/);
+    assert.equal(lost.body.confirm, null);
+    assert.equal(env.sqlite.prepare("SELECT status FROM jobs WHERE id='job-open'").get().status, 'done');
+  }finally{env.sqlite.close();}
+});
 
-
-
+test('Assistant prunes stale audit events and rate-limits bursts', async()=>{
+  const env = environment();
+  try{
+    await ready(env);
+    const first = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Vytvoř zakázku Retence A'}));
+    assert.ok(first.body.confirm?.id);
+    env.sqlite.prepare('UPDATE assistant_events SET created_at=? WHERE id=?').run(Date.now()-8*86400000, first.body.confirm.id);
+    const second = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Vytvoř zakázku Retence B'}));
+    assert.ok(second.body.confirm?.id);
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM assistant_events WHERE id=?').get(first.body.confirm.id).n, 0);
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM assistant_events WHERE id=?').get(second.body.confirm.id).n, 1);
+    const committed = await json(await call(env, '/api/assistant', people.owner, 'POST', {confirmId:second.body.confirm.id}));
+    assert.equal(committed.status, 200, JSON.stringify(committed.body));
+    env.sqlite.prepare('UPDATE assistant_events SET created_at=? WHERE id=?').run(Date.now()-91*86400000, second.body.confirm.id);
+    await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Vytvoř zakázku Retence C'}));
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM assistant_events WHERE id=?').get(second.body.confirm.id).n, 0);
+    for(let i=0;i<26;i++){
+      const allowed = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'help'}));
+      assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
+    }
+    const limited = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'help'}));
+    assert.equal(limited.status, 429);
+    assert.equal(limited.body.code, 'assistant_rate');
+  }finally{env.sqlite.close();}
+});

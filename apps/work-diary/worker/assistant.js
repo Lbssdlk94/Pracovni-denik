@@ -32,11 +32,14 @@ function weekRange(today){
 function manager(member){return MANAGERS.includes(member.role);}
 function writer(member){return manager(member)||member.role==='worker';}
 function on(features, key){return featureEnabled(key, features);}
-function lines(items, render, empty){
-  if(!items.length) return empty;
-  const shown = items.slice(0,8).map(render);
-  return shown.join('\n')+(items.length>8?`\n…a dalších ${items.length-8}.`: '');
+function lines(items, render, empty, offset=0){
+  if(offset>=items.length) return empty;
+  const shown = items.slice(offset,offset+8).map(render);
+  return shown.join('\n')+(items.length>offset+8?`\n…a dalších ${items.length-offset-8}.`: '');
 }
+function pageOf(options){const page=options?.context?.page;return Number.isInteger(page)&&page>0?Math.min(page,50):0;}
+function listAnswer(reply, items, offset){return {reply, hasMore:items.length>offset+8};}
+const LIST_INTENTS = new Set(['jobs.today','jobs.tomorrow','jobs.upcoming','jobs.week','jobs.plannedServices','jobs.incomplete','customers.waitingService','jobs.search','materials.search','customers.search']);
 function jobLine(job){
   const when = [job.dueDate, job.startTime&&job.endTime?job.startTime+'–'+job.endTime:job.startTime].filter(Boolean).join(' ');
   const who = [job.customerName, job.assignedName].filter(Boolean).join(' · ');
@@ -44,7 +47,16 @@ function jobLine(job){
 }
 function reply(mode, text, extra={}){
   const info = assistantModeInfo(mode);
-  return {mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:extra.unavailable===true||info.available!==true};
+  return {mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:info.available!==true, hasMore:extra.hasMore===true, job:extra.job||null};
+}
+async function assistantRate(env, m, h){
+  const now = Date.now(), windowMs = 60000, limit = 30, key = 'assistant-rate:'+String(m?.user_id||'').slice(0,100);
+  const row = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+  const [since, count] = String(row?.value||'0:0').split(':').map(Number);
+  const write = value=>env.DB.prepare("INSERT INTO settings(key,value,version) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=settings.version+1").bind(key, value).run();
+  if(!since||now-since>windowMs){await write(String(now)+':1');return;}
+  if(count>=limit) h.fail(429,'Příkazy posíláte příliš rychle. Chvíli počkejte a zkuste to znovu.',{code:'assistant_rate',retryAfterMs:since+windowMs-now});
+  await write(String(since)+':'+(count+1));
 }
 
 async function companyOf(env, m){
@@ -110,6 +122,7 @@ function oneJob(list, label){
 async function propose(env, m, action, summary){
   await ensureAudit(env);
   const id = crypto.randomUUID(), now = Date.now(), company = await companyOf(env, m);
+  await env.DB.prepare("DELETE FROM assistant_events WHERE (kind!='committed' AND created_at<?) OR created_at<?").bind(now-7*86400000, now-90*86400000).run();
   await env.DB.prepare('INSERT INTO assistant_events(id,actor_id,company_id,kind,action,payload,summary,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)')
     .bind(id, m.user_id, company, 'proposal', action.intent, JSON.stringify(action), summary.slice(0,500), now, now+10*60*1000).run();
   return {id, title:'Potvrdit akci', detail:summary};
@@ -132,6 +145,7 @@ export async function handleAssistant(request, env, ctx, m, h){
   if(info.available!==true) return h.json(reply(mode, info.detail, {unavailable:true}));
   const preview = request.headers.get('x-work-diary-preview-role');
   h._headers = request.headers;
+  await assistantRate(env, m, h);
   if(body.cancelId) return h.json(await cancel(env, m, h, body.cancelId, mode));
   if(body.confirmId) return h.json(await confirm(env, ctx, m, h, body.confirmId, mode, preview));
   if(body.file){
@@ -140,8 +154,17 @@ export async function handleAssistant(request, env, ctx, m, h){
   }
   const today = pragueDate(new Date());
   const command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
-  const answer = await run(env, ctx, m, h, command, today, {propose:true, preview, context:body.context&&typeof body.context==='object'?body.context:null});
+  const answer = await run(env, ctx, m, h, command, today, {propose:true, preview, context:contextOf(body.context)});
   return h.json(reply(mode, answer.reply, answer));
+}
+
+function contextOf(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)) return null;
+  const context = {};
+  if(typeof value.jobId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.jobId)) context.jobId=value.jobId;
+  if(Number.isInteger(value.page)&&value.page>=0&&value.page<=50) context.page=value.page;
+  if(typeof value.lastText==='string'&&value.lastText.trim()) context.lastText=value.lastText.trim().slice(0,500);
+  return Object.keys(context).length?context:null;
 }
 
 async function cancel(env, m, h, id, mode){
@@ -204,6 +227,11 @@ async function run(env, ctx, m, h, command, today, options){
   if(!options.propose&&intent==='import.customers') return applyCustomerImport(env, m, h, params);
   if(!options.propose&&intent==='import.materials') return applyMaterialImport(env, m, h, params);
   if(intent==='unknown') return {reply:'Tomuhle příkazu nerozumím. Můžete zkusit některou z dostupných akcí.', suggestions:assistantSuggestions()};
+  if(intent==='more'){
+    const base = typeof options.context?.lastText==='string'?parseAssistantCommand(options.context.lastText, today):null;
+    if(!base||!LIST_INTENTS.has(base.intent)) return {reply:'Není nad čím pokračovat. Zadejte nejdřív příkaz, například „Co máme dnes za práci?".', suggestions:assistantSuggestions()};
+    return run(env, ctx, m, h, base, today, {...options, context:{...(options.context||{}), page:pageOf(options)+1}});
+  }
   if(intent==='help') return {reply:'Umím zakázky, docházku, hodiny na zakázce z evidence, zákazníky, materiál a přípravu servisního protokolu. Zápis vždy nejdřív potvrdíte a stejné potvrzení se nespustí dvakrát. Mazání nechávám na stávajících obrazovkách.', suggestions:assistantSuggestions()};
   if(intent==='refused.destructive') return {reply:'Smazání nebo zrušení tady nespouštím, aby se nic omylem neztratilo. Použijte stávající obrazovku záznamu.'};
 
@@ -219,8 +247,8 @@ async function run(env, ctx, m, h, command, today, options){
     const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&month=${day.slice(0,7)}&day=${day}`);
     const error = blocked(result,'Zakázky se nepodařilo načíst.');
     if(error) return {reply:error};
-    const label = intent==='jobs.today'?'Dnes':'Zítra';
-    return {reply:`${label} (${day}):\n`+lines(result.data.jobs||[], jobLine, 'Žádná návštěva v tento den není.')};
+    const label = intent==='jobs.today'?'Dnes':'Zítra', rows = result.data.jobs||[], page = pageOf(options);
+    return listAnswer(`${label} (${day}):\n`+lines(rows, jobLine, 'Žádná návštěva v tento den není.', page*8), rows, page*8);
   }
   if(intent==='jobs.upcoming'||intent==='jobs.plannedServices'||intent==='jobs.week'){
     const type = intent==='jobs.plannedServices'?'&type=service':'';
@@ -229,21 +257,23 @@ async function run(env, ctx, m, h, command, today, options){
     const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule${intent==='jobs.week'?span:'&after='+today}${type}`);
     const error = blocked(result);
     if(error) return {reply:error};
-    const title = intent==='jobs.plannedServices'?'Plánované servisy':intent==='jobs.week'?`Tento týden (${range.start} až ${range.end})`:'Nadcházející zakázky';
-    return {reply:`${title}:\n`+lines(result.data.jobs||[], jobLine, 'Nic dalšího v plánu není.')};
+    const title = intent==='jobs.plannedServices'?'Plánované servisy':intent==='jobs.week'?`Tento týden (${range.start} až ${range.end})`:'Nadcházející zakázky', rows = result.data.jobs||[], page = pageOf(options);
+    return listAnswer(`${title}:\n`+lines(rows, jobLine, 'Nic dalšího v plánu není.', page*8), rows, page*8);
   }
   if(intent==='jobs.incomplete'){
     const result = await jobsGet(env,m,h,'/api/jobs?state=incomplete&order=schedule');
     const error = blocked(result);
     if(error) return {reply:error};
-    return {reply:'Nedokončené zakázky:\n'+lines(result.data.jobs||[], jobLine, 'Nedokončená zakázka tu není.')};
+    const rows = result.data.jobs||[], page = pageOf(options);
+    return listAnswer('Nedokončené zakázky:\n'+lines(rows, jobLine, 'Nedokončená zakázka tu není.', page*8), rows, page*8);
   }
   if(intent==='customers.waitingService'){
     if(!on(h.features,'jobs')) return {reply:'Zakázky jsou v nastavení firmy vypnuté.'};
     const result = await jobsGet(env,m,h,'/api/jobs?state=active&type=service&order=schedule');
     const error = blocked(result);
     if(error) return {reply:error};
-    return {reply:'Zákazníci, kteří čekají na servis:\n'+lines(result.data.jobs||[], job=>`• ${job.customerName||'Zákazník bez jména'} · ${job.title} (${STATUS[job.status]||job.status})`, 'Žádný otevřený servis v zakázkách nevidím.')};
+    const rows = result.data.jobs||[], page = pageOf(options);
+    return listAnswer('Zákazníci, kteří čekají na servis:\n'+lines(rows, job=>`• ${job.customerName||'Zákazník bez jména'} · ${job.title} (${STATUS[job.status]||job.status})`, 'Žádný otevřený servis v zakázkách nevidím.', page*8), rows, page*8);
   }
   if(intent==='jobs.realizationHours') return realizationHours(env, m, h);
   if(intent==='jobs.reschedule'||intent==='jobs.assign'||intent==='jobs.depart'||intent==='jobs.status') return prepareJobCommand(env, m, h, intent, params, today, tomorrow, options);
@@ -253,8 +283,8 @@ async function run(env, ctx, m, h, command, today, options){
   }
   if(intent==='jobs.create') return createJob(env, m, h, params, today, tomorrow, options);
   if(intent==='attendance.hours'||intent==='attendance.report') return attendanceIntent(env, m, h, intent, params, today);
-  if(intent==='customers.search'||intent==='customers.contact'||intent==='customers.history'||intent==='customers.tariffs') return customerIntent(env, m, h, intent, params);
-  if(intent==='materials.search') return materialSearch(env, m, h, params.query||'');
+  if(intent==='customers.search'||intent==='customers.contact'||intent==='customers.history'||intent==='customers.tariffs') return customerIntent(env, m, h, intent, params, options);
+  if(intent==='materials.search') return materialSearch(env, m, h, params.query||'', options);
   if(intent==='materials.add'||intent==='materials.price'||intent==='materials.readiness'||intent==='materials.shopping') return materialCommand(env, ctx, m, h, intent, params, today, tomorrow, options);
   if(intent==='protocol.check'||intent==='protocol.note') return protocolCommand(env, ctx, m, h, intent, params, options);
   return {reply:'Tomuhle příkazu nerozumím.', suggestions:assistantSuggestions()};
@@ -294,10 +324,11 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
   const dueDate = params.dueDate==='tomorrow'?tomorrow:params.dueDate;
   let found;
   if(params.current&&!params.query&&options.context?.jobId) found = {jobs:[]};
+  else if(!params.current&&!params.query&&options.context?.jobId) found = {jobs:[]};
   else found = await findJobs(env, m, h, params.query||'');
   if(found.error) return {reply:found.error};
   let job;
-  if(params.current&&options.context?.jobId){
+  if(options.context?.jobId&&(params.current||!params.query)){
     const loaded = await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(options.context.jobId));
     if(!loaded.ok) return {reply:blocked(loaded)||'Otevřenou zakázku se nepodařilo načíst.'};
     job = loaded.data.job;
@@ -314,22 +345,22 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
     if(!params.person||!hits.length) return {reply:params.person?`Pracovníka „${params.person}“ v týmu nevidím.`:'Řekněte, koho mám přiřadit.'};
     if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.'};
     const summary = `Přiřadit ${hits[0].name} k zakázce „${job.title}“? Dosavadní přiřazení se nahradí tímto člověkem.`;
-    if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:job.id, assignedTo:hits[0].id, assignedTos:[hits[0].id]}}, summary)};
+    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, assignedTo:hits[0].id, assignedTos:[hits[0].id]}}, summary)};
   }
   if(intent==='jobs.reschedule'){
     const summary = `Přesunout zakázku „${job.title}“ z ${job.dueDate||'bez termínu'} na ${dueDate}? Čas návštěvy zůstane ${job.startTime||'bez času'}.`;
-    if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:job.id, dueDate}}, summary)};
+    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, dueDate}}, summary)};
   }
   if(intent==='jobs.status'){
     const summary = `Změnit stav zakázky „${job.title}“ na ${STATUS[params.status]||params.status}?`;
-    if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:job.id, status:params.status, version:job.version}}, summary)};
+    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, status:params.status, version:job.version}}, summary)};
   }
   if(intent==='jobs.depart'){
     const plan = arrivalPlan();
     const summary = `Označit „${job.title}“ jako na cestě a příjezd ${plan.arrivalDate} v ${plan.arrivalTime}? Stav se změní jen když jste k zakázce přiřazený.`;
-    if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:job.id, version:job.version, ...plan}}, summary)};
+    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, version:job.version, ...plan}}, summary)};
   }
-  return applyStored(env, m, h, intent, {...params, jobId:job.id, dueDate});
+  return {job:{id:job.id, title:job.title}, ...(await applyStored(env, m, h, intent, {...params, jobId:job.id, dueDate}))};
 }
 async function applyStored(env, m, h, intent, params){
   if(intent==='jobs.reschedule'||intent==='jobs.assign') return applyJobChange(env, m, h, params);
@@ -408,19 +439,19 @@ async function jobIntent(env, ctx, m, h, intent, params, today, tomorrow, option
     const one = await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(id));
     const error = blocked(one, 'Zakázku se nepodařilo načíst.');
     if(error) return {reply:error};
-    return recordedJobHours(env, m, h, one.data.job, params.person);
+    return {job:{id:id, title:one.data.job?.title||''}, ...(await recordedJobHours(env, m, h, one.data.job, params.person))};
   }
   const found = await findJobs(env, m, h, params.query||'');
   if(found.error) return {reply:found.error};
-  if(intent==='jobs.search') return {reply:params.query?`Zakázky pro „${params.query}“:\n`+lines(found.jobs, jobLine, 'Nic jsem nenašel.'):'Napište, jakou zakázku mám hledat.'};
+  if(intent==='jobs.search'){const page = pageOf(options);return params.query?listAnswer(`Zakázky pro „${params.query}“:\n`+lines(found.jobs, jobLine, 'Nic jsem nenašel.', page*8), found.jobs, page*8):{reply:'Napište, jakou zakázku mám hledat.'};}
   const picked = oneJob(found.jobs, params.query);
   if(picked.error) return {reply:picked.error};
   if(picked.choices) return {reply:`Našel jsem víc zakázek. Upřesněte název:\n`+lines(picked.choices, jobLine, '')};
-  const job = picked.job;
-  if(intent==='jobs.history') return jobHistory(env, ctx, m, h, job);
-  if(intent==='jobs.hours') return recordedJobHours(env, m, h, job, params.person);
-  if(intent==='jobs.materials') return materialForJobs(env, ctx, m, h, [job], job.dueDate||today);
-  return protocolDraft(env, ctx, m, h, job, options);
+  const job = picked.job, withJob = answer=>({job:{id:job.id, title:job.title}, ...answer});
+  if(intent==='jobs.history') return withJob(await jobHistory(env, ctx, m, h, job));
+  if(intent==='jobs.hours') return withJob(await recordedJobHours(env, m, h, job, params.person));
+  if(intent==='jobs.materials') return withJob(await materialForJobs(env, ctx, m, h, [job], job.dueDate||today));
+  return withJob(await protocolDraft(env, ctx, m, h, job, options));
 }
 
 function jobHoursUnavailable(){
@@ -595,7 +626,7 @@ function customerCard(customer, contact){
   const base = `${customer.name}${customer.email?' · '+customer.email:''}`;
   return contact?`${base}\n${phones}${addresses?'\n'+addresses:''}`:base;
 }
-async function customerIntent(env, m, h, intent, params){
+async function customerIntent(env, m, h, intent, params, options={}){
   if(intent==='customers.tariffs'&&!on(h.features,'subscriptions')) return {reply:'Předplatné a tarify jsou v nastavení firmy vypnuté.'};
   const query = params.query||'';
   if((intent==='customers.search'||intent==='customers.contact'||intent==='customers.history')&&!query) return {reply:'Napište jméno zákazníka.'};
@@ -604,7 +635,7 @@ async function customerIntent(env, m, h, intent, params){
   if(error) return {reply:error};
   const list = result.data.customers||[];
   if(!list.length) return {reply:`Zákazníka „${query}“ nevidím, nebo k němu nemáte přístup.`};
-  if(intent==='customers.search') return {reply:'Zákazníci:\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '')};
+  if(intent==='customers.search'){const page = pageOf(options);return listAnswer('Zákazníci:\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '', page*8), list, page*8);}
   if(list.length>1&&intent!=='customers.tariffs') return {reply:'Vyhovuje víc zákazníků:\n'+lines(list, customer=>`• ${customer.name}`, '')};
   const customer = list[0];
   if(intent==='customers.contact') return {reply:customerCard(customer, true)};
@@ -626,14 +657,15 @@ async function customerIntent(env, m, h, intent, params){
   return {reply:'Zákaznické tarify:\n'+lines(rows, item=>`• ${item.customerName||'Zákazník'} · ${item.status||'stav'}`, 'Aktivní předplatné jsem nenašel.')+catalog};
 }
 
-async function materialSearch(env, m, h, query){
+async function materialSearch(env, m, h, query, options){
   if(!query) return {reply:'Napište název nebo kód materiálu.'};
   const result = await materialsGet(env, m, h);
   const error = blocked(result);
   if(error) return {reply:error};
   const needle = query.toLocaleLowerCase('cs');
   const items = (result.data.items||[]).filter(item=>`${item.name} ${item.sku}`.toLocaleLowerCase('cs').includes(needle));
-  return {reply:'Materiál:\n'+lines(items, item=>`• ${item.name}${item.sku?' · '+item.sku:''} · ${item.unit}${item.active?'':' (skrytý)'}`, 'V načteném katalogu nic takového není.')+(result.data.nextCursor?'\nKatalog pokračuje další stránkou, zkuste přesnější název.':'')};
+  const page = pageOf(options);
+  return listAnswer('Materiál:\n'+lines(items, item=>`• ${item.name}${item.sku?' · '+item.sku:''} · ${item.unit}${item.active?'':' (skrytý)'}`, 'V načteném katalogu nic takového není.', page*8)+(result.data.nextCursor?'\nKatalog pokračuje další stránkou, zkuste přesnější název.':''), items, page*8);
 }
 
 const MATERIAL_STATE = {unchecked:'nezkontrolovaný', checked:'zkontrolovaný', ready:'připravený', missing:'chybí'};
@@ -670,16 +702,17 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
   const service = await serviceGet(env, ctx, m, h, picked.job.id);
   if(!service.ok) return {reply:blocked(service)||'Zakázku se nepodařilo otevřít.'};
   const current = service.data;
+  const withJob = answer=>({job:{id:current.job.id, title:current.job.title}, ...answer});
   if(intent==='materials.readiness'){
     const state = MATERIAL_STATE[current.job.materialStatus]||current.job.materialStatus||'neznámý';
     const items = current.report?.materialItems||[];
-    return {reply:`Materiál u „${current.job.title}“ je ${state}.${current.job.materialNote?' '+current.job.materialNote:''}${items.length?'\nV protokolu: '+items.map(item=>`${item.name} ${item.quantity} ${item.unit}`).join(', '):'\nV protokolu zatím žádná katalogová položka není.'}`};
+    return withJob({reply:`Materiál u „${current.job.title}“ je ${state}.${current.job.materialNote?' '+current.job.materialNote:''}${items.length?'\nV protokolu: '+items.map(item=>`${item.name} ${item.quantity} ${item.unit}`).join(', '):'\nV protokolu zatím žádná katalogová položka není.'}`});
   }
   if(intent==='materials.price'){
     const items = current.report?.materialItems||[];
     if(!items.length) return {reply:`U „${current.job.title}“ není v protokolu materiál z katalogu, cenu tedy nepočítám.`};
     const totals = materialTotals(items).map(row=>materialMoney(row.amount, row.currency)).join(', ');
-    return {reply:`Cena materiálu u „${current.job.title}“: ${totals}.\n`+items.map(materialSummary).join('\n')};
+    return withJob({reply:`Cena materiálu u „${current.job.title}“: ${totals}.\n`+items.map(materialSummary).join('\n')});
   }
   if(!writer(m)) return {reply:'Materiál do protokolu může zapsat pracovník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role materiál nezapisuji.'};
@@ -696,8 +729,8 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
   });
   const totals = materialTotals(preview).map(row=>materialMoney(row.amount, row.currency)).join(', ');
   const summary = `Přidat do protokolu „${current.job.title}“:\n`+preview.map(line=>`• ${line.name}: ${line.previous?`k ${line.previous} ${line.unit} přidat a bude `:''}${line.quantity} ${line.unit}`).join('\n')+`\nCena po přidání ${totals}. Uloží se až po potvrzení.`;
-  if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, lines:plan.lines}}, summary)};
-  return applyMaterialLines(env, ctx, m, h, {jobId:current.job.id, lines:plan.lines});
+  if(options.propose) return {reply:summary, job:{id:current.job.id, title:current.job.title}, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, lines:plan.lines}}, summary)};
+  return withJob(await applyMaterialLines(env, ctx, m, h, {jobId:current.job.id, lines:plan.lines}));
 }
 async function applyMaterialLines(env, ctx, m, h, params){
   if(!writer(m)) return {reply:'Materiál do protokolu může zapsat pracovník nebo správce.'};
@@ -723,6 +756,7 @@ async function protocolCommand(env, ctx, m, h, intent, params, options){
   const service = await serviceGet(env, ctx, m, h, picked.job.id);
   if(!service.ok) return {reply:blocked(service)||'Zakázku se nepodařilo otevřít.'};
   const current = service.data;
+  const withJob = answer=>({job:{id:current.job.id, title:current.job.title}, ...answer});
   if(intent==='protocol.check'){
     const report = current.report;
     if(!report) return {reply:`U „${current.job.title}“ servisní protokol zatím není. Podpis ani fotografie tu nejsou.`};
@@ -731,7 +765,7 @@ async function protocolCommand(env, ctx, m, h, intent, params, options){
     if(!(report.photoIds||[]).length) gaps.push('chybí fotografie');
     if(!report.work&&!report.notes) gaps.push('chybí popis práce');
     const state = report.documentState==='ready'?'připravený ke schválení':'rozpracovaný';
-    return {reply:gaps.length?`Protokol „${current.job.title}“ je ${state}.\n`+gaps.map(gap=>'• '+gap).join('\n'):`Protokol „${current.job.title}“ má podpis, fotografie i popis. Stav: ${state}.`};
+    return withJob({reply:gaps.length?`Protokol „${current.job.title}“ je ${state}.\n`+gaps.map(gap=>'• '+gap).join('\n'):`Protokol „${current.job.title}“ má podpis, fotografie i popis. Stav: ${state}.`});
   }
   const note = String(params.note||'').trim().slice(0,1000);
   if(!note) return {reply:'Napište text závady nebo poznámky. Nic jsem nezapsal.'};
@@ -740,8 +774,8 @@ async function protocolCommand(env, ctx, m, h, intent, params, options){
   const field = params.field==='notes'?'notes':'defects';
   const label = field==='notes'?'poznámku':'závadu';
   const summary = `Do protokolu „${current.job.title}“ doplnit ${label}: „${note}“? Ostatní údaje protokolu zůstanou.`;
-  if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, field, note}}, summary)};
-  return applyProtocolNote(env, ctx, m, h, {jobId:current.job.id, field, note});
+  if(options.propose) return {reply:summary, job:{id:current.job.id, title:current.job.title}, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, field, note}}, summary)};
+  return withJob(await applyProtocolNote(env, ctx, m, h, {jobId:current.job.id, field, note}));
 }
 async function applyProtocolNote(env, ctx, m, h, params){
   if(!writer(m)) return {reply:'Do protokolu může psát pracovník nebo správce.'};

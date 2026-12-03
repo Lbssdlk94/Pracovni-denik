@@ -64,6 +64,17 @@ test('Czech examples map to safe intents without an AI model', ()=>{
   assert.match(planMaterialLines([{quantity:1, unit:'ks', name:'neexistujici ventil'}], catalog).error, /nevidím/);
 });
 
+test('Pronouns resolve to the current job and short follow-ups continue lists', ()=>{
+  const pronoun = parseAssistantCommand('Kolik hodin strávil Marek na tu zakázku?', today);
+  assert.equal(pronoun.intent, 'jobs.hours');
+  assert.equal(pronoun.params.current, true);
+  const addition = parseMaterialAddition('Přidej k této zakázce pět postřikovačů R-VAN 14.');
+  assert.equal(addition.current, true);
+  assert.equal(intent('další'), 'more');
+  assert.equal(intent('Pokračuj.'), 'more');
+  assert.equal(intent('zobraz další'), 'unknown');
+});
+
 test('Synonyms, destructive refusals and mode registry stay local', ()=>{
   assert.equal(intent('co je zítra za návštěvy'), 'jobs.tomorrow');
   assert.equal(intent('budoucí zakázky'), 'jobs.upcoming');

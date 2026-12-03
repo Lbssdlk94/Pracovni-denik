@@ -24,7 +24,7 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
   const root = document.createElement('div');
   root.id = 'assistant-root';
   document.body.appendChild(root);
-  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:''};
+  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:'', context:{jobId:null, page:0, lastText:''}};
   const remember = ()=>{
     const session = getSession();
     const scope = historyKey(session);
@@ -42,10 +42,10 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
       return;
     }
     const quick = assistantSuggestions().map(text=>`<button type="button" data-quick="${esc(text)}">${esc(text)}</button>`).join('');
-    const messages = state.items.map(item=>`<div class="assistant-bubble ${item.role}">${esc(item.text)}${item.confirm&&item.role==='assistant'?`<div class="assistant-confirm"><button type="button" class="yes" data-confirm="${esc(item.confirm.id)}">Potvrdit</button><button type="button" data-cancel="${esc(item.confirm.id)}">Zrušit</button></div>`:''}${item.suggestions?.length?item.suggestions.map(text=>`<button type="button" data-quick="${esc(text)}">${esc(text)}</button>`).join(''):''}</div>`).join('');
+    const messages = state.items.map(item=>`<div class="assistant-bubble ${item.role}">${esc(item.text)}${item.confirm&&item.role==='assistant'?`<div class="assistant-confirm"><button type="button" class="yes" data-confirm="${esc(item.confirm.id)}">Potvrdit</button><button type="button" data-cancel="${esc(item.confirm.id)}">Zrušit</button></div>`:''}${item.more&&item.role==='assistant'?`<div class="assistant-confirm"><button type="button" data-more="1">Načíst dalších 8</button></div>`:''}${item.suggestions?.length?item.suggestions.map(text=>`<button type="button" data-quick="${esc(text)}">${esc(text)}</button>`).join(''):''}</div>`).join('');
     root.innerHTML = `<section class="assistant-panel" role="dialog" aria-label="Pracovní asistent">
       <header class="assistant-head"><span class="assistant-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.8L18 9.5l-4.4 1.6L12 16l-1.6-4.9L6 9.5l4.4-1.7L12 3zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14z"/></svg></span><div><strong>Pracovní asistent</strong><p class="assistant-mode">${esc(mode.label)}. ${esc(mode.detail)}</p></div><button type="button" class="assistant-close" data-close aria-label="Zavřít">×</button></header>
-      <div class="assistant-log">${messages||'<div class="assistant-bubble assistant">Napište běžný příkaz, nebo klepněte na rychlou akci. Změny se neuloží, dokud je nepotvrdíte.</div>'}</div>
+      <div class="assistant-log" aria-live="polite">${messages||'<div class="assistant-bubble assistant">Napište běžný příkaz, nebo klepněte na rychlou akci. Změny se neuloží, dokud je nepotvrdíte.</div>'}</div>
       <div class="assistant-modes" aria-label="Režim">${ASSISTANT_MODES.map(item=>`<button type="button" data-mode="${item.id}" aria-pressed="${item.id===mode.id}" ${item.available?'':'disabled'}>${esc(item.label)}${item.available?'':' · nedostupné'}</button>`).join('')}</div>
       <div class="assistant-quick">${quick}</div>
       <form class="assistant-form"><textarea rows="1" maxlength="500" aria-label="Příkaz" placeholder="Příkaz, nebo přiložte CSV se zákazníky či materiálem."></textarea><label class="file">Soubor<input data-file type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" aria-label="Vložit tabulku CSV"></label>${Speech?`<button type="button" class="voice" data-voice aria-pressed="${state.listening}" aria-label="Hlasové zadání">Mluvit</button>`:''}<button type="submit" ${state.busy?'disabled':''}>Odeslat</button></form>
@@ -55,6 +55,7 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     root.querySelector('[data-close]').onclick = ()=>{stop();state.open=false;paint();};
     root.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{const next=ASSISTANT_MODES.find(item=>item.id===button.dataset.mode);if(!next?.available){push('assistant', next?.detail||'Tento režim je nedostupný.');return;}state.mode=next.id;paint();});
     root.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>ask(button.dataset.quick));
+    root.querySelector('[data-more]')?.addEventListener('click', ()=>{const last=[...state.items].reverse().find(item=>item.more);if(last)ask(last.more.text,null,null,null,true);});
     root.querySelector('[data-cancel]')?.addEventListener('click', event=>ask('', '', event.currentTarget.dataset.cancel));
     root.querySelector('[data-confirm]')?.addEventListener('click', event=>ask('', event.currentTarget.dataset.confirm));
     const form = root.querySelector('form'), field = form.querySelector('textarea');
@@ -96,7 +97,7 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     try{text = await file.text();}catch{push('assistant','Soubor se nepodařilo přečíst.');return;}
     ask(hint||'Načti tento soubor.', null, null, {name, text});
   }
-  async function ask(text, confirmId, cancelId, file){
+  async function ask(text, confirmId, cancelId, file, more){
     const clean = String(text||'').trim();
     if(!confirmId&&!cancelId&&!clean&&!file||state.busy) return;
     if(!confirmId&&!cancelId) push('user', file?`Soubor ${file.name}${clean?': '+clean:''}`:clean);
@@ -118,8 +119,13 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
         return;
       }
       if(!navigator.onLine){push('assistant','Potvrzení bez připojení neodešlu. Nic se neuložilo.');return;}
-      const data = await db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:clean, mode:state.mode, ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{})})});
-      push('assistant', data.reply||'Hotovo.', {confirm:data.confirm, suggestions:data.suggestions});
+      const cont = more||/^(dals\w*|pokracuj\w*)\b/i.test(clean)&&clean.split(/\s+/).length<=3;
+      if(!confirmId&&!cancelId&&!cont){state.context.lastText=clean;state.context.page=0;}
+      const context = confirmId||cancelId?null:{...(state.context.jobId?{jobId:state.context.jobId}:{}), ...(cont?{page:more?state.context.page+1:state.context.page}:{}), ...(state.context.lastText?{lastText:state.context.lastText}:{})};
+      const data = await db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:clean, mode:state.mode, ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{}), ...(context?{context}:{})})});
+      if(data.job?.id) state.context.jobId=data.job.id;
+      if(!confirmId&&!cancelId) state.context.page = cont?state.context.page+1:0;
+      push('assistant', data.reply||'Hotovo.', {confirm:data.confirm, suggestions:data.suggestions, ...(data.hasMore?{more:{text:state.context.lastText||clean}}:{})});
       if(data.mutated) onChanged?.(data.mutated);
     }catch(error){
       const offline = !navigator.onLine||error?.status===0||/fetch|network|Failed/i.test(error?.message||'');
