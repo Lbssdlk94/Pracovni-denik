@@ -3,6 +3,9 @@ import SwiftUI
 struct APIDispatchScreen: View {
     @ObservedObject var store: APIStore
     @State private var conversations:[APIValue]=[]
+    @State private var picking=false
+    @State private var opened:APIValue?
+    private var canStart:Bool { store.online && !store.isRolePreview && store.me["workspace"]["state"].string != "read_only" }
     @State private var loading=false
     @State private var problem:String?
     var body: some View {
@@ -17,8 +20,10 @@ struct APIDispatchScreen: View {
             }
         }
         .navigationTitle("Dispečink").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.topBarTrailing) { Button { Task { await load() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Obnovit konverzace").disabled(loading) } }
-        .task(id:store.generation) { await load() }
+        .toolbar { ToolbarItem(placement:.topBarTrailing) { Button { picking=true } label: { Image(systemName:"square.and.pencil") }.accessibilityLabel("Nová zpráva").disabled(!canStart) }; ToolbarItem(placement:.topBarTrailing) { Button { Task { await load() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Obnovit konverzace").disabled(loading) } }
+        .sheet(isPresented:$picking) { NavigationStack { APIDispatchPeople(store:store) { conversation in opened=conversation; picking=false; Task { await load() } } } }
+        .navigationDestination(isPresented:Binding(get:{opened != nil},set:{if !$0 { opened=nil }})) { if let opened { APIDispatchThread(store:store,conversation:opened) } }
+        .task(id:store.generation) { opened=nil;picking=false;await load() }
         .refreshable { await load() }
         .onChange(of:store.online) { _,online in if !online { conversations=[];problem="Dispečink vyžaduje internet." } }
     }
@@ -114,5 +119,63 @@ struct APIDispatchThread: View {
             if let failure=error as? APIError,[401,403,404].contains(failure.status) { reset() }
             problem=error.localizedDescription
         }
+    }
+}
+
+struct APIDispatchPeople:View {
+    @ObservedObject var store:APIStore
+    let onOpen:(APIValue)->Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var people:[APIValue]=[]
+    @State private var discipline=""
+    @State private var query=""
+    @State private var busy=false
+    @State private var opening=false
+    @State private var problem:String?
+    @State private var requestID=UUID()
+    private var disciplines:[String] { store.me["workspace"]["disciplines"].array.map(\.string).filter{["irrigation","garden"].contains($0)} }
+    private var key:String { discipline+"|"+query+"|"+String(store.generation) }
+    private func endpoint(_ suffix:String,search:Bool=false)->String {
+        var url=URLComponents(string:"/api/dispatch/conversations/"+suffix)!
+        var params:[URLQueryItem]=[]
+        if !discipline.isEmpty { params.append(URLQueryItem(name:"discipline",value:discipline)) }
+        if search { params.append(URLQueryItem(name:"q",value:String(query.prefix(100)))) }
+        if !params.isEmpty { url.queryItems=params }
+        return url.string!
+    }
+    var body:some View {
+        List {
+            if !disciplines.isEmpty { Picker("Obor",selection:$discipline) { ForEach(disciplines,id:\.self) { Text($0=="garden" ? "Garden":"Závlaha").tag($0) } }.disabled(opening) }
+            if busy || opening { ProgressView() }
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+            if !busy && people.isEmpty && problem==nil { Text("Žádný dostupný kolega.").foregroundStyle(.secondary) }
+            ForEach(people,id:\.id) { person in Button { Task { await start(person) } } label: { Label(person["name"].string,systemImage:"person.crop.circle") }.disabled(busy || opening) }
+        }.navigationTitle("Nová zpráva").navigationBarTitleDisplayMode(.inline)
+        .searchable(text:$query,prompt:"Hledat kolegu")
+        .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Zavřít") { dismiss() } } }
+        .onAppear { if discipline.isEmpty { let current=store.me["workspace"]["selectedDiscipline"].string;discipline=disciplines.contains(current) ? current : disciplines.first ?? "" } }
+        .task(id:key) { await load() }
+    }
+    @MainActor private func load() async {
+        if opening { return }
+        if !disciplines.isEmpty && discipline.isEmpty { return }
+        let ticket=UUID(),generation=store.generation;requestID=ticket;busy=true;people=[];problem=nil
+        defer { if requestID==ticket { busy=false } }
+        do {
+            try await Task.sleep(for:.milliseconds(200))
+            let result=try await store.dispatchRequest(endpoint("people",search:true))
+            guard !Task.isCancelled,requestID==ticket,generation==store.generation else { return }
+            people=result["people"].array
+        } catch { if !Task.isCancelled,requestID==ticket,generation==store.generation { problem=error.localizedDescription } }
+    }
+    @MainActor private func start(_ person:APIValue) async {
+        guard !opening,!busy,store.online else { return }
+        let generation=store.generation;opening=true;problem=nil
+        defer { opening=false }
+        do {
+            let result=try await store.dispatchRequest(endpoint("direct"),body:.object(["peerId":.s(person.id)]))
+            guard generation==store.generation,!Task.isCancelled else { return }
+            onOpen(result["conversation"])
+        } catch { if generation==store.generation { problem=error.localizedDescription } }
     }
 }
