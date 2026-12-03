@@ -14,7 +14,7 @@ on:
         description: 'Xcode 27 preview image (standard runner), with compatible fallback images'
         required: false
         type: choice
-        default: xcode-27
+        default: macos-26
         options: [xcode-27, macos-26, macos-15-intel, macos-15]
       sign_ipa:
         description: 'Build a signed IPA using configured Apple certificate and APNs provisioning profile'
@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
@@ -75,6 +75,7 @@ jobs:
           xcodebuild -project apps/iphone/PracovniDenik.xcodeproj -scheme PracovniDenik -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/device build CODE_SIGNING_ALLOWED=NO | tee build/device.log
           python3 apps/iphone/verify_bundle.py build/device/Build/Products/Release-iphoneos/PracovniDenik.app
           python3 apps/iphone/verify_watch_bundle.py build/device/Build/Products/Release-iphoneos/PracovniDenik.app
+          test -d build/device/Build/Products/Release-iphoneos/PracovniDenik.app/PlugIns/PracovniDenikWidget.appex
           mkdir -p build/package/Payload
           cp -R build/device/Build/Products/Release-iphoneos/PracovniDenik.app build/package/Payload/
           cd build/package
@@ -121,10 +122,11 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_PROFILE_BASE64: ${{ secrets.APPLE_PROFILE_BASE64 }}
           APPLE_WATCH_PROFILE_BASE64: ${{ secrets.APPLE_WATCH_PROFILE_BASE64 }}
+          APPLE_WIDGET_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROFILE_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$APPLE_CERTIFICATE_P12_BASE64" || -z "$APPLE_CERTIFICATE_PASSWORD" || -z "$APPLE_PROFILE_BASE64" || -z "$APPLE_WATCH_PROFILE_BASE64" ]]; then
+          if [[ -z "$APPLE_CERTIFICATE_P12_BASE64" || -z "$APPLE_CERTIFICATE_PASSWORD" || -z "$APPLE_PROFILE_BASE64" || -z "$APPLE_WATCH_PROFILE_BASE64" || -z "$APPLE_WIDGET_PROFILE_BASE64" ]]; then
             echo 'Configure Apple signing secrets in GitHub first; never paste them into chat.'
             exit 1
           fi
@@ -133,6 +135,8 @@ jobs:
           cleanup() {
             security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
             rm -f "$RUNNER_TEMP/diary-signing.p12" "$RUNNER_TEMP/diary.mobileprovision" "$RUNNER_TEMP/diary-profile.plist" "$RUNNER_TEMP/watch.mobileprovision" "$RUNNER_TEMP/watch-profile.plist"
+            rm -f "$RUNNER_TEMP/widget.mobileprovision" "$RUNNER_TEMP/widget-profile.plist"
+            if [[ -n "${WIDGET_PROFILE_UUID:-}" ]]; then rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$WIDGET_PROFILE_UUID.mobileprovision"; fi
             if [[ -n "${WATCH_PROFILE_UUID:-}" ]]; then rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$WATCH_PROFILE_UUID.mobileprovision"; fi
             if [[ -n "${APPLE_PROFILE_UUID:-}" ]]; then rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$APPLE_PROFILE_UUID.mobileprovision"; fi
           }
@@ -142,7 +146,9 @@ jobs:
           security cms -D -i "$RUNNER_TEMP/diary.mobileprovision" > "$RUNNER_TEMP/diary-profile.plist"
           printf '%s' "$APPLE_WATCH_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/watch.mobileprovision"
           security cms -D -i "$RUNNER_TEMP/watch.mobileprovision" > "$RUNNER_TEMP/watch-profile.plist"
-          python3 apps/iphone/signing/prepare_profile.py "$RUNNER_TEMP/diary-profile.plist" "$RUNNER_TEMP/diary-export.plist" "$RUNNER_TEMP/diary-signing.env" "$RUNNER_TEMP/watch-profile.plist"
+          printf '%s' "$APPLE_WIDGET_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/widget.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/widget.mobileprovision" > "$RUNNER_TEMP/widget-profile.plist"
+          python3 apps/iphone/signing/prepare_profile.py "$RUNNER_TEMP/diary-profile.plist" "$RUNNER_TEMP/diary-export.plist" "$RUNNER_TEMP/diary-signing.env" "$RUNNER_TEMP/watch-profile.plist" "$RUNNER_TEMP/widget-profile.plist"
           source "$RUNNER_TEMP/diary-signing.env"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -155,7 +161,8 @@ jobs:
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           cp "$RUNNER_TEMP/diary.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$APPLE_PROFILE_UUID.mobileprovision"
           cp "$RUNNER_TEMP/watch.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$WATCH_PROFILE_UUID.mobileprovision"
-          xcodebuild -project apps/iphone/PracovniDenik.xcodeproj -scheme PracovniDenik -configuration Release -destination 'generic/platform=iOS' -archivePath build/DiarySigned.xcarchive archive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_IDENTITY="$IDENTITY" APPLE_PROFILE_UUID="$APPLE_PROFILE_UUID" WATCH_PROFILE_UUID="$WATCH_PROFILE_UUID" APNS_ENVIRONMENT="$SIGNED_APNS_ENVIRONMENT"
+          cp "$RUNNER_TEMP/widget.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$WIDGET_PROFILE_UUID.mobileprovision"
+          xcodebuild -project apps/iphone/PracovniDenik.xcodeproj -scheme PracovniDenik -configuration Release -destination 'generic/platform=iOS' -archivePath build/DiarySigned.xcarchive archive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_IDENTITY="$IDENTITY" APPLE_PROFILE_UUID="$APPLE_PROFILE_UUID" WATCH_PROFILE_UUID="$WATCH_PROFILE_UUID" WIDGET_PROFILE_UUID="$WIDGET_PROFILE_UUID" APNS_ENVIRONMENT="$SIGNED_APNS_ENVIRONMENT"
           xcodebuild -exportArchive -archivePath build/DiarySigned.xcarchive -exportOptionsPlist "$RUNNER_TEMP/diary-export.plist" -exportPath build/signed
           IPA_PATH=$(find build/signed -maxdepth 1 -name '*.ipa' -print -quit)
           test -n "$IPA_PATH"
