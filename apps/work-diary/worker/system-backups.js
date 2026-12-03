@@ -47,7 +47,7 @@ export async function stepSystemBackup(env,id){
  return backupDTO(await backupRead(env,id));
 }
 async function backupStageRows(env,m,part,bytes){const table=m.schema.find(t=>t.name===part.table);if(!table)throw Error('Neznámá tabulka zálohy.');const rows=JSON.parse(new TextDecoder().decode(bytes));if(!Array.isArray(rows)||rows.length>50)throw Error('Neplatná datová část.');const statements=[];for(const r of rows){if(!Number.isSafeInteger(r.ordinal)||r.ordinal<1||typeof r.data!=='string')throw Error('Neplatný záznam zálohy.');const data=JSON.parse(r.data);if(Object.keys(data).sort().join('|')!==table.columns.map(c=>c.name).sort().join('|'))throw Error('Záznam neodpovídá schématu.');statements.push(env.DB.prepare('INSERT INTO backup_rows(backup_id,table_name,ordinal,data) VALUES(?,?,?,?) ON CONFLICT(backup_id,table_name,ordinal) DO UPDATE SET data=excluded.data').bind(m.id,table.name,r.ordinal,r.data));}if(statements.length)await env.DB.batch(statements);}
-const backupAnchors=['customers','gardens','jobs','shafts','attendance_shifts','service_logs','garden_defects','subscriptions'];
+const backupAnchors=['dispatch_conversations','customers','gardens','jobs','shafts','attendance_shifts','service_logs','garden_defects','subscriptions'];
 async function backupEmpty(env){for(const t of backupAnchors)if((await env.DB.prepare('SELECT count(*) AS n FROM '+backupQuote(t)).first()).n)return false;return (await env.DB.prepare("SELECT count(*) n FROM members WHERE role<>'owner'").first()).n===0;}
 async function backupCommitRestore(env,m,lease){
  const targetInfo=await installationInfo(env),current=await backupSchema(env);await backupRekeyIntegrationRows(env,m);if(await backupSchemaHash(current)!==m.schemaHash)throw Error('Verze databáze neodpovídá záloze.');

@@ -74,10 +74,11 @@ export const FEATURE_OPTIONS=[
  {key:'pictureExport',label:'Sdílení a stažení obrázku',description:'Export fotografie s popisky.',requires:['shafts']},
  {key:'backups',label:'Zálohy a obnova',description:'Stažení úplné zálohy a obnova ze souboru.'},
  {key:'search',label:'Vyhledávání šachet',description:'Hledání podle názvu, místa nebo zahrady.',requires:['shafts']},
- {key:'demo',label:'Ukázková šachta',description:'Vyzkoušení popisků na ilustrační fotografii.',requires:['shafts']}
+ {key:'demo',label:'Ukázková šachta',description:'Vyzkoušení popisků na ilustrační fotografii.',requires:['shafts']},
+ {key:'dispatch',label:'Dispečink',description:'Skupinová komunikace týmu. Nová funkce – dokud ji nezapnete, konverzace nikdo nevidí.',controlOnly:true,defaultOff:true}
 ];
-export const DEFAULT_FEATURES=Object.fromEntries(FEATURE_OPTIONS.map(f=>[f.key,true]));
-export const normalizeFeatures=value=>Object.fromEntries(FEATURE_OPTIONS.map(f=>[f.key,value?.[f.key]!==false]));
+export const DEFAULT_FEATURES=Object.fromEntries(FEATURE_OPTIONS.map(f=>[f.key,f.defaultOff?false:true]));
+export const normalizeFeatures=value=>Object.fromEntries(FEATURE_OPTIONS.map(f=>[f.key,f.defaultOff?value?.[f.key]===true:value?.[f.key]!==false]));
 export const featureEnabled=(key,value)=>value?.[key]!==false&&(FEATURE_OPTIONS.find(f=>f.key===key)?.requires||[]).every(parent=>featureEnabled(parent,value));
 
 export const gardenSectionIds=features=>[['shafts','shafts'],['history','gardenHistory'],['defects','defects'],['blowout','blowout'],['service','service'],['plan','plans'],['map','map']].filter(([,key])=>featureEnabled(key,features)).map(([id])=>id);

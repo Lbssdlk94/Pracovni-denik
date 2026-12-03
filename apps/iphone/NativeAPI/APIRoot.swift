@@ -93,6 +93,7 @@ struct APIHeader:ToolbarContent {
     @ObservedObject var store:APIStore
     var body:some ToolbarContent{
         ToolbarItem(placement:.topBarTrailing){if store.canPreviewRoles{APIRolePreviewPicker(store:store)}}
+        ToolbarItem(placement:.topBarTrailing){if store.enabled("dispatch"),!store.isRolePreview{NavigationLink{APIDispatchScreen(store:store)}label:{Image(systemName:"bubble.left.and.bubble.right")}.accessibilityLabel("Dispečink")}}
         ToolbarItem(placement:.topBarTrailing){if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell")}.accessibilityLabel("Upozornění")}}
     }
 }
