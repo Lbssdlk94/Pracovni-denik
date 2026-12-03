@@ -1,7 +1,7 @@
 const dispatchIcon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z"/><path d="M9 10h6M9 13h4"/></svg>';
 export function createDispatchUI({db,getSession,esc}){
  const panel=document.createElement('dialog');panel.id='dispatch-center';panel.className='dispatch-center';panel.setAttribute('aria-labelledby','dispatch-title');document.body.append(panel);
- let generation=0,selected=null,items=[],messages=[],cursor=null,pending=null,busy=false,peopleMode=false;
+ let generation=0,selected=null,items=[],messages=[],cursor=null,pending=null,busy=false,peopleMode=false,pollTimer=null,polling=false;
  const actor=()=>getSession()?.user?.id;
  const allowed=()=>!!actor()&&!getSession()?.rolePreview?.active;
  const canSend=()=>allowed()&&getSession()?.workspace?.state!=='read_only'&&(selected?.kind!=='announcement'||['owner','administrator','admin'].includes(getSession()?.user?.role));
@@ -9,7 +9,7 @@ export function createDispatchUI({db,getSession,esc}){
  const request=(path,options={})=>db.request('/api/dispatch/conversations'+path,options);
  const live=(ticket,user)=>panel.open&&generation===ticket&&actor()===user&&allowed();
  const button=()=>allowed()?'<button type="button" class="dispatch-trigger" data-dispatch-open aria-label="Dispečink" title="Dispečink">'+dispatchIcon+'</button>':'';
- function clear(){generation++;selected=null;items=[];messages=[];cursor=null;pending=null;busy=false;peopleMode=false;if(panel.open)panel.close();panel.replaceChildren();panel.classList.remove('has-thread');}
+ function clear(){clearTimeout(pollTimer);pollTimer=null;polling=false;generation++;selected=null;items=[];messages=[];cursor=null;pending=null;busy=false;peopleMode=false;if(panel.open)panel.close();panel.replaceChildren();panel.classList.remove('has-thread');}
  panel.addEventListener('close',()=>{if(!panel.open)clear();});
  function shell(){panel.innerHTML='<header class="dispatch-header"><div><h2 id="dispatch-title">Dispečink</h2><p>Pracovní komunikace</p></div><button type="button" class="btn small" data-dispatch-close aria-label="Zavřít Dispečink">Zavřít</button></header><div class="dispatch-layout"><aside class="dispatch-list" aria-label="Konverzace"></aside><section class="dispatch-thread" aria-label="Zprávy"></section></div><p class="dispatch-status" role="status" aria-live="polite"></p>';}
  const status=text=>{const el=panel.querySelector('.dispatch-status');if(el)el.textContent=text;};
@@ -52,7 +52,39 @@ export function createDispatchUI({db,getSession,esc}){
   const form=panel.querySelector('.dispatch-people-form');if(!form||busy)return;const discipline=new FormData(form).get('discipline'),query=discipline?'?discipline='+encodeURIComponent(discipline):'',ticket=++generation,user=actor();busy=true;status('Otevírám konverzaci…');
   try{const data=await request('/direct'+query,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({peerId})});if(!live(ticket,user))return;selected=data.conversation;items=[selected,...items.filter(c=>c.id!==selected.id)];peopleMode=false;messages=[];cursor=null;pending=null;list();thread();busy=false;await loadMessages();}catch(e){if(live(ticket,user))status('Konverzaci nelze otevřít.');}finally{if(generation===ticket)busy=false;}
  }
- async function open(){if(!allowed())return;clear();panel.classList.remove('has-thread');shell();panel.showModal();list();thread();await loadList();}
+ async function open(){if(!allowed()||panel.open)return;clear();panel.classList.remove('has-thread');shell();panel.showModal();list();thread();await loadList();schedulePoll();}
+ function schedulePoll(){clearTimeout(pollTimer);if(panel.open&&allowed())pollTimer=setTimeout(()=>void poll(),5000);}
+ async function poll(){
+  if(!panel.open||!allowed())return;
+  if(document.hidden||!navigator.onLine||busy||polling||panel.querySelector('.dispatch-people-form')){schedulePoll();return;}
+  const ticket=generation,user=actor(),id=selected?.id;polling=true;
+  try{
+   const data=await request('');
+   if(!live(ticket,user)||busy||selected?.id!==id||panel.querySelector('.dispatch-people-form'))return;
+   const next=data.conversations||[];
+   if(JSON.stringify(next)!==JSON.stringify(items)){items=next;list();}
+   if(!id)return;
+   const page=await request('/'+encodeURIComponent(id)+'/messages');
+   if(!live(ticket,user)||busy||selected?.id!==id)return;
+   const incoming=page.messages||[];
+   if(!incoming.length)return;
+   const known=new Set(messages.map(m=>m.id));
+   const added=incoming.filter(m=>!known.has(m.id));if(!added.length)return;
+   const history=panel.querySelector('.dispatch-history'),atBottom=history&&history.scrollHeight-history.scrollTop-history.clientHeight<60;
+   const oldTop=history?.scrollTop||0,oldHeight=history?.scrollHeight||0;
+   // If more than one page arrived, reconnect the timeline at the newest page; older history remains reachable.
+   const overlap=incoming.some(m=>known.has(m.id));
+   if(messages.length&&!overlap&&page.nextCursor){messages=incoming;cursor=page.nextCursor;}
+   else{if(!messages.length)cursor=page.nextCursor;messages=[...added,...messages];}
+   const composer=panel.querySelector('.dispatch-compose');const focused=document.activeElement,wasFocused=composer?.contains(focused);
+   thread();const replacement=panel.querySelector('.dispatch-compose');if(composer&&replacement)replacement.replaceWith(composer);
+   const fresh=panel.querySelector('.dispatch-history');if(fresh)fresh.scrollTop=atBottom?fresh.scrollHeight:Math.max(0,oldTop);
+   if(wasFocused&&focused?.isConnected)focused.focus({preventScroll:true});
+  }catch(e){if(live(ticket,user)&&[401,403,404].includes(e.status)){clear();return;}}
+  finally{polling=false;schedulePoll();}
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&panel.open){clearTimeout(pollTimer);void poll();}});
+ window.addEventListener('online',()=>{if(panel.open){clearTimeout(pollTimer);void poll();}});
  async function loadMessages(older=false){if(!selected||busy)return;const ticket=++generation,user=actor(),id=selected.id,oldDraft=panel.querySelector('textarea')?.value||'',path='/'+encodeURIComponent(id)+'/messages';busy=true;status('Načítám zprávy…');try{const data=await request(path+(older&&cursor?'?cursor='+encodeURIComponent(cursor):''));if(!live(ticket,user))return;messages=older?[...new Map([...messages,...data.messages].map(m=>[m.id,m])).values()]:data.messages;cursor=data.nextCursor;thread();const input=panel.querySelector('textarea');if(input)input.value=oldDraft;const history=panel.querySelector('.dispatch-history');if(history&&!older)history.scrollTop=history.scrollHeight;status('');}catch(e){if(live(ticket,user)){if([401,403,404].includes(e.status)){selected=null;messages=[];cursor=null;pending=null;panel.classList.remove('has-thread');list();thread();}status('Zprávy nelze načíst. Zkuste obnovit konverzaci.');}}finally{if(generation===ticket)busy=false;}}
  panel.addEventListener('click',async e=>{const target=e.target.closest('button');if(!target)return;if(target.matches('[data-dispatch-close]')){clear();return;}if(busy)return;if(target.matches('[data-dispatch-group]')){await group();return;}if(target.matches('[data-dispatch-team]')){await createGroup(true);return;}if(target.matches('[data-dispatch-new]')){await people();return;}if(target.matches('[data-dispatch-peer]')){await startDirect(target.dataset.dispatchPeer);return;}if(target.matches('[data-dispatch-refresh]')){await loadList();return;}if(target.matches('[data-dispatch-back]')){selected=null;messages=[];cursor=null;pending=null;generation++;panel.classList.remove('has-thread');list();thread();return;}if(target.matches('[data-dispatch-id]')){selected=items.find(c=>c.id===target.dataset.dispatchId);messages=[];cursor=null;pending=null;list();thread();await loadMessages();return;}if(target.matches('[data-dispatch-reload]'))await loadMessages();if(target.matches('[data-dispatch-older]'))await loadMessages(true);});
  panel.addEventListener('change',e=>{if(e.target.matches('.dispatch-group-form select'))void groupPeople();else if(e.target.matches('.dispatch-people-form select'))void findPeople();});
