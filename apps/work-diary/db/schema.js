@@ -166,3 +166,13 @@ export const localAuthEvents=sqliteTable('local_auth_events',{id:text('id').prim
 
 // Daily progress belongs to the existing job; photographs remain in the shared media tables.
 export const jobDiaryEntries=sqliteTable('job_diary_entries',{id:text('id').primaryKey(),jobId:text('job_id').notNull().references(()=>jobs.id),date:text('date').notNull(),work:text('work').notNull(),material:text('material').notNull().default(''),notes:text('notes').notNull().default(''),nextStep:text('next_step').notNull().default(''),photoIds:text('photo_ids').notNull().default('[]'),version:integer('version').notNull().default(1),lastMutationId:text('last_mutation_id').notNull(),createdAt:integer('created_at').notNull(),updatedAt:integer('updated_at').notNull(),createdBy:text('created_by').notNull(),authorName:text('author_name').notNull(),updatedBy:text('updated_by').notNull(),updatedByName:text('updated_by_name').notNull()},t=>[index('job_diary_job_date_idx').on(t.jobId,t.date,t.id)]);
+
+export const dispatchConversations=sqliteTable('dispatch_conversations',{
+ id:text('id').primaryKey(),discipline:text('discipline').notNull(),kind:text('kind').notNull(),title:text('title').notNull().default(''),createdBy:text('created_by').notNull(),createdAt:integer('created_at').notNull()
+},t=>[check('dispatch_kind',sql`${t.kind} IN ('direct','group','announcement','job')`),check('dispatch_discipline',sql`${t.discipline} IN ('local','irrigation','garden')`)]);
+export const dispatchMembers=sqliteTable('dispatch_members',{
+ conversationId:text('conversation_id').notNull().references(()=>dispatchConversations.id,{onDelete:'cascade'}),userId:text('user_id').notNull(),joinedAt:integer('joined_at').notNull()
+},t=>[primaryKey({columns:[t.conversationId,t.userId]}),index('dispatch_members_user_idx').on(t.userId,t.conversationId)]);
+export const dispatchMessages=sqliteTable('dispatch_messages',{
+ id:text('id').primaryKey(),conversationId:text('conversation_id').notNull().references(()=>dispatchConversations.id,{onDelete:'cascade'}),authorId:text('author_id').notNull(),body:text('body').notNull(),createdAt:integer('created_at').notNull()
+},t=>[check('dispatch_body',sql`length(trim(${t.body})) BETWEEN 1 AND 4000`),index('dispatch_messages_history_idx').on(t.conversationId,t.createdAt,t.id)]);
