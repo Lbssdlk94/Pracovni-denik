@@ -8,16 +8,41 @@ export async function handleDispatch(request,env,m,h){
  const idOk=v=>typeof v==='string'&&/^[-\w]{1,100}$/.test(v);
  const read=(sql,...args)=>db.prepare(sql).bind(...args).first();
  const rows=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
- const dto=r=>({id:r.id,kind:r.kind,title:r.title,discipline:r.discipline,createdAt:r.created_at});
+ const dto=r=>({id:r.id,kind:r.kind,title:r.peer_name||r.title,discipline:r.discipline,createdAt:r.created_at});
+ const projection="c.*, CASE WHEN c.kind='direct' THEN (SELECT p.name FROM dispatch_members dm JOIN members p ON p.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id<>? LIMIT 1) END AS peer_name";
+ const directScope=()=>m._workspace?url.searchParams.get('discipline')||m._workspace.selectedDiscipline:'local';
+ const eligible=(discipline,id)=>read("SELECT actor.user_id FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND "+dispatchScope(),discipline,id);
+ const directDiscipline=()=>{const d=directScope();if(!['local','irrigation','garden'].includes(d)||m._workspace&&d==='local')fail(400,'Vyberte pracovní obor.');return d;};
  const message=r=>({id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:r.body,createdAt:r.created_at});
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
  if(!['owner','administrator','admin','worker','reader'].includes(m.role))fail(403,'Dispečink není dostupný.');
+ if(path==='/api/dispatch/conversations/people'&&method==='GET'){
+  const discipline=directDiscipline();
+  if(!await eligible(discipline,actor))fail(403,'K oboru nemáte přístup.');
+  const q=(url.searchParams.get('q')||'').trim().slice(0,100);
+  const people=await rows("SELECT actor.user_id AS id,actor.name FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id<>? AND "+dispatchScope()+" AND instr(lower(actor.name),lower(?))>0 ORDER BY actor.name COLLATE NOCASE,actor.user_id LIMIT 100",discipline,actor,q);
+  return respond({people});
+ }
+ if(path==='/api/dispatch/conversations/direct'&&method==='POST'){
+  const b=await body(request,12000),discipline=directDiscipline();
+  if(!b||!idOk(b.peerId)||b.peerId===actor)fail(400,'Vyberte jiného uživatele.');
+  if(!await eligible(discipline,actor)||!await eligible(discipline,b.peerId))fail(404,'Uživatel není dostupný.');
+  const pair=[actor,b.peerId].sort(),bytes=new TextEncoder().encode(JSON.stringify([discipline,...pair]));
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join(''),id='dm-'+hash,now=Date.now();
+  const gate="(SELECT count(*) FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id IN (?,?) AND "+dispatchScope()+")=2";
+  const create=db.prepare("INSERT OR IGNORE INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'direct','',?,? WHERE "+gate).bind(id,discipline,actor,now,discipline,...pair);
+  const join=db.prepare("INSERT OR IGNORE INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=? AND kind='direct' AND discipline=?) AND "+gate).bind(id,now,JSON.stringify(pair),id,discipline,discipline,...pair);
+  await db.batch([create,join]);
+  const result=await read("SELECT "+projection+" FROM dispatch_conversations c WHERE c.id=? AND c.kind='direct' AND "+dispatchAccess+" AND (SELECT count(*) FROM dispatch_members WHERE conversation_id=c.id)=2",actor,id,actor);
+  if(!result)fail(409,'Konverzaci nelze otevřít.');
+  return respond({conversation:dto(result)});
+ }
  if(path==='/api/dispatch/conversations'){
-  if(method==='GET')return respond({conversations:(await rows('SELECT c.* FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY c.created_at DESC,c.id DESC LIMIT 100',actor)).map(dto)});
+  if(method==='GET')return respond({conversations:(await rows('SELECT '+projection+' FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY COALESCE((SELECT MAX(created_at) FROM dispatch_messages WHERE conversation_id=c.id),c.created_at) DESC,c.id DESC LIMIT 100',actor,actor)).map(dto)});
   if(method!=='POST')fail(405,'Nepodporovaná metoda.');
   if(!['owner','administrator','admin'].includes(m.role))fail(403,'Skupiny zakládá správce.');
   const b=await body(request,12000);
-  if(!b||!idOk(b.id)||typeof b.title!=='string'||!b.title.trim()||b.title.trim().length>120||!Array.isArray(b.memberIds)||b.memberIds.length>50||!b.memberIds.every(idOk))fail(400,'Neplatná konverzace.');
+  if(!b||!idOk(b.id)||b.id.startsWith('dm-')||typeof b.title!=='string'||!b.title.trim()||b.title.trim().length>120||!Array.isArray(b.memberIds)||b.memberIds.length>50||!b.memberIds.every(idOk))fail(400,'Neplatná konverzace.');
   const discipline=m._workspace?b.discipline:'local';
   if(m._workspace&&!['irrigation','garden'].includes(discipline))fail(400,'Vyberte pracovní obor.');
   const ids=[...new Set([actor,...b.memberIds])], encoded=JSON.stringify(ids),now=Date.now();
