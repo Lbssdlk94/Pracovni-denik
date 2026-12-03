@@ -18,9 +18,9 @@ export function fieldPrimaryAction(job,{canWrite=false,travelEnabled=true,myTime
   if(!job) return null;
   const action=jobProgressAction({...job, myTime:myTime||job.myTime||null},{canWrite:!!canWrite, travelEnabled:travelEnabled!==false});
   if(!action) return {kind:'open', label:'Otevřít'};
-  if(action.kind==='time'&&action.action==='stop') return {kind:'advance', label:'Ukončit práci', from:job.status};
+  if(action.kind==='closeout') return {kind:'advance', label:action.label, from:job.status};
   if(action.kind==='time') return {kind:'advance', label:action.label||'Zahájit práci', from:job.status};
-  if(action.kind==='departure') return {kind:'depart', label:'Vyjet'};
+  if(action.kind==='departure') return {kind:'depart', label:'Vyjíždím'};
   if(action.kind==='status'&&action.status==='in_progress') return {kind:'advance', label:'Zahájit práci', from:job.status};
   if(action.kind==='status'&&action.status==='done') return {kind:'assistant', label:'Zapsat práci'};
   return {kind:'open', label:action.label||'Otevřít'};

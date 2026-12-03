@@ -1,3 +1,4 @@
+import {handleJobCloseout,assertJobCloseoutReviewed} from './job-closeout.js';
 import {jobProjection} from './job-projection.js';
 import {dashboardJobFilter} from './dashboard-filters.js';
 import {handleJobCompletion} from './job-completion.js';
@@ -46,6 +47,7 @@ async function withSchedules(env, jobs){
 export async function handleJobs(request,env,m,h){
  const {all,one,execute,body,fail,json,validId,cleanText,expectedVersion}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(/^\/api\/jobs\/[-\w]{1,100}\/attachments(?:\/[-\w]{1,100})?$/.test(path))return handleJobAttachments(request,env,m,h);
+ const closeoutMatch=path.match(/^\/api\/jobs\/([-\w]{1,100})\/closeout$/);if(closeoutMatch)return handleJobCloseout(request,env,m,closeoutMatch[1],h);
  const manager=['owner','administrator','admin'].includes(m.role),managerGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin'))";
  const scope=workspaceJobScope();
  let myTime=h.timeTracking&&h.features?.attendance!==false?await timeState(env,m.user_id,m):null;
@@ -145,6 +147,7 @@ export async function handleJobs(request,env,m,h){
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');
   const b=await body(request,12000);checkKeys(b,['version','status','incompleteReason']);const version=expectedVersion(b.version),{status,reason}=statusData(b);
   if(status==='on_way'&&old.status!=='on_way')fail(400,'Použijte tlačítko Jsem na cestě a vyplňte příjezd.');
+  if(['done','incomplete'].includes(status))await assertJobCloseoutReviewed(env,m,id,fail);
   if(old.service_period_id&&status==='done')fail(400,'Před dokončením servisní zakázky vyplňte servisní protokol.');
   const gate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND (actor.role IN ('owner','administrator','admin') OR ((jobs.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(jobs.assigned_users) selected WHERE selected.value=actor.user_id)) AND jobs.service_approval='confirmed')))";
   if(old.version!==version)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji.');
@@ -159,6 +162,7 @@ export async function handleJobs(request,env,m,h){
   if(method==='DELETE'){
    if(!old)fail(404,'Zakázka nebyla nalezena.');if(await one(env.DB,'SELECT 1 FROM job_time_intervals WHERE job_id=? AND end_at IS NULL',id))fail(409,'Nejdříve ukončete otevřenou pracovní dobu zakázky.');const result=await execute(env.DB,'UPDATE jobs SET deleted=1,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+managerGate,Date.now(),m.user_id,id,version,m.user_id);if(!result.meta.changes)fail(409,'Zakázku se nepodařilo smazat. Obnovte seznam a ověřte oprávnění.');return json({ok:true});
   }
+  if(old&&['done','incomplete'].includes(b.status))await assertJobCloseoutReviewed(env,m,id,fail);
   const discipline=workspaceWriteDiscipline(m,b,old,fail);
   const jobType=b.jobType??old?.job_type??'service';if(!(await readJobKinds(env)).some(kind=>kind.id===jobType))fail(400,'Vyberte druh práce z číselníku zakázek.');
   const customerId=Object.hasOwn(b,'customerId')?(b.customerId===null?null:validId(b.customerId)):(old?.customer_id||null);

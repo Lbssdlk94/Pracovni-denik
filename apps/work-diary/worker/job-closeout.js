@@ -1,0 +1,65 @@
+import {workspaceJobScope} from './workspace-policy.js';
+import {timeState,timeCommands,timeBatch,timeAssertApplied} from './job-time.js';
+import {subHash} from './subscriptions.js';
+
+// Daily reports belong to the existing job. No separate visit or schedule is created.
+export const closeoutPrefix=id=>'job-closeout:'+id+':';
+export async function assertJobCloseoutReviewed(env,m,id,fail){
+ const row=await env.DB.prepare("SELECT value FROM settings WHERE key>=? AND key<?").bind(closeoutPrefix(id),closeoutPrefix(id)+'~').all();
+ const entries=(row.results||[]).map(r=>JSON.parse(r.value));
+ if(entries.length&&(!['owner','administrator','admin'].includes(m.role)||entries.some(e=>['pending','returned'].includes(e.state))))fail(409,'Výkaz musí nejdříve zkontrolovat správce. Ukončení dnešní práce ponechá zakázku otevřenou.');
+}
+export async function handleJobCloseout(request,env,m,id,h){
+ const {json,body,fail,validId,cleanText,expectedVersion}=h,scope=workspaceJobScope(),manager=['owner','administrator','admin'].includes(m.role),prefix=closeoutPrefix(id);
+ const job=await env.DB.prepare(`SELECT j.* FROM jobs j WHERE j.id=? AND j.deleted=0 AND ${scope}`).bind(id,m.user_id).first();if(!job)fail(404,'Zakázka není dostupná.');
+ const read=async()=>{const result=await env.DB.prepare('SELECT value,version FROM settings WHERE key>=? AND key<? ORDER BY key DESC').bind(prefix,prefix+'~').all();return (result.results||[]).map(r=>({...JSON.parse(r.value),version:r.version})).sort((a,b)=>b.at-a.at);};
+ if(request.method==='GET'){
+  const report=await env.DB.prepare('SELECT date,work,material,material_items,notes,recommendations,photo_ids FROM service_reports WHERE job_id=?').bind(id).first();
+  const diary=await env.DB.prepare('SELECT date,work,material,notes,next_step,photo_ids FROM job_diary_entries WHERE job_id=? AND created_by=? AND deleted_at IS NULL ORDER BY date DESC LIMIT 10').bind(id,m.user_id).all();
+  const photos=await env.DB.prepare("SELECT id,name,'service' AS source FROM service_photos WHERE job_id=? AND status='ready'"+(h.features?.googleDrive!==false&&h.features?.drivePhotos!==false?" UNION SELECT id,original_name AS name,'drive' AS source FROM job_photos WHERE job_id=? AND status='complete'":"")).bind(id,...(h.features?.googleDrive!==false&&h.features?.drivePhotos!==false?[id]:[])).all();
+  return json({entries:await read(),report,diary:diary.results||[],photos:photos.results||[]});
+ }
+ if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Výkaz předává pracovník nebo správce.');
+ const b=await body(request,30000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Neplatný výkaz.');const op=validId(b.operationId),key=prefix+(request.method==='PATCH'?validId(b.id):op),now=Date.now(),version=expectedVersion(b.version);
+ if(request.method==='PATCH'){
+  if(!manager)fail(403,'Výkaz kontroluje správce.');
+  if(!['approved','returned'].includes(b.state))fail(400,'Vyberte výsledek kontroly.');
+  const old=await env.DB.prepare('SELECT * FROM settings WHERE key=?').bind(key).first();if(!old)fail(404,'Výkaz nebyl nalezen.');
+  const entry=JSON.parse(old.value),note=cleanText(b.note||'',2000,b.state==='returned');
+  if(entry.reviewOperation===op&&entry.state===b.state&&entry.reviewNote===note)return json({entries:await read(),replayed:true});
+  if(old.version!==version||entry.state!=='pending')fail(409,'Výkaz už byl zkontrolován. Obnovte zakázku.');
+  const live=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin')) AND ${scope}`;
+  const next={...entry,state:b.state,reviewedBy:m.user_id,reviewedName:m.name,reviewedAt:now,reviewNote:note,reviewOperation:op};
+  const results=await env.DB.batch([
+   env.DB.prepare(`UPDATE jobs AS j SET version=version+1,service_operation=?,updated_at=?,updated_by=? WHERE j.id=? AND j.version=? AND j.deleted=0 AND ${live} AND EXISTS(SELECT 1 FROM settings WHERE key=? AND version=?)`).bind(op,now,m.user_id,id,job.version,m.user_id,m.user_id,key,version),
+   env.DB.prepare('UPDATE settings SET value=?,version=version+1 WHERE key=? AND version=? AND EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=?)').bind(JSON.stringify(next),key,version,id,op),
+   env.DB.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,?,'job_closeout_review',?,?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=?)").bind('closeout-review:'+op,entry.authorId,id,b.state==='approved'?'Výkaz práce schválen':'Výkaz byl vrácen k doplnění',job.title+' · '+note,now,id,op)
+  ]);
+  if(!results[1].meta.changes)fail(409,'Oprávnění nebo výkaz se změnily. Obnovte zakázku.');
+  return json({entries:await read()});
+ }
+ if(request.method!=='POST')fail(405,'Nepodporovaná operace.');
+ const hash=await subHash(JSON.stringify(b)),old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+ if(old){const saved=JSON.parse(old.value);if(saved.authorId!==m.user_id||saved.hash!==hash)fail(409,'Tento požadavek již patří jinému výkazu.');return json({entries:await read(),replayed:true});}
+ if(version!==job.version)fail(409,'Zakázku mezitím změnil kolega. Obnovte detail; rozepsaný výkaz zůstane v zařízení.');
+ if(job.service_approval!=='confirmed'||['done','incomplete'].includes(job.status))fail(409,'Výkaz lze předat u potvrzené otevřené zakázky.');
+ if(!['finished','continue','blocked'].includes(b.outcome))fail(400,'Vyberte výsledek dnešní práce.');
+ const entry={id:op,authorId:m.user_id,authorName:m.name,at:now,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(now)),state:'pending',outcome:b.outcome,work:cleanText(b.work,8000,true),material:cleanText(b.material||'',4000),extra:cleanText(b.extra||'',3000),remaining:cleanText(b.remaining||'',3000,b.outcome!=='finished'),photoIds:[],hash};
+ if(!Array.isArray(b.photoIds)||b.photoIds.length>40||new Set(b.photoIds).size!==b.photoIds.length)fail(400,'Vyberte nejvýše 40 fotografií.');
+ for(const photo of b.photoIds){validId(photo);const p=await env.DB.prepare("SELECT id FROM service_photos WHERE id=? AND job_id=? AND status='ready' UNION SELECT id FROM job_photos WHERE id=? AND job_id=? AND status='complete'").bind(photo,id,photo,id).first();if(!p)fail(400,'Fotografie není nahraná k této zakázce.');entry.photoIds.push(photo);}
+ const previous=await read();if(b.replacesId&&!previous.some(e=>e.id===b.replacesId&&e.authorId===m.user_id&&e.state==='returned'))fail(409,'Původní výkaz již nelze nahradit.');
+ const state=await timeState(env,m.user_id,m),time=state.active?.jobId===id?await timeCommands(env,m,job,{operationId:op,action:'stop',at:now,workers:[{userId:m.user_id,version:state.version}]},fail,{jobVersion:job.version,advanceJob:false}):[];
+ const live=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin','worker')) AND ${scope}`;
+ const gate='EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=? AND version=?)',args=[id,op,version+1];
+ const statements=[...time,
+  env.DB.prepare(`UPDATE jobs AS j SET version=version+1,service_operation=?,updated_at=?,updated_by=? WHERE j.id=? AND j.version=? AND j.deleted=0 AND j.service_approval='confirmed' AND ${live}`).bind(op,now,m.user_id,id,version,m.user_id,m.user_id),
+  env.DB.prepare(`INSERT INTO settings(key,value,version) SELECT ?,?,1 WHERE ${gate}`).bind(key,JSON.stringify(entry),...args),
+  // A corrected submission replaces the author's returned reports, preserving their snapshots.
+  ...previous.filter(e=>e.authorId===m.user_id&&e.state==='returned'&&e.id===b.replacesId).map(e=>env.DB.prepare(`UPDATE settings SET value=json_set(value,'$.state','superseded','$.supersededBy',?),version=version+1 WHERE key=? AND ${gate}`).bind(op,prefix+e.id,...args)),
+  env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,user_id,'job_status',?,'Výkaz práce ke kontrole',?,? FROM members WHERE role IN ('owner','administrator','admin') AND ${gate}`).bind('closeout:'+op,id,job.title+' · '+(m.name||'Pracovník'),now,...args),
+  ...(time.length?[timeAssertApplied(env,id,m.user_id,op)]:[])
+ ];
+ await timeBatch(env,statements,fail);
+ const saved=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();if(!saved)fail(409,'Zakázka nebo oprávnění se změnily. Výkaz nebyl předán.');
+ return json({entries:await read()});
+}

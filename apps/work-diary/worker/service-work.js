@@ -1,3 +1,4 @@
+import {assertJobCloseoutReviewed} from './job-closeout.js';
 import {protocolDesignRead,protocolDesignResolve,protocolDesignAvailable} from './protocol-design.js';
 import {timeLegacyStatements,timeAssertApplied} from './job-time.js';
 import {workspaceJobScope} from './workspace-policy.js';
@@ -69,6 +70,7 @@ export async function handleServiceWork(request,env,ctx,m,h){
  }
  if(report&&(!subDate(report.date)||report.date>subToday()||report.photoIds.length>40))fail(400,'Vyberte skutečné datum provedení a nejvýše 40 fotografií.');
  if(report){for(const pid of report.photoIds){if(!await subOne(env.DB,"SELECT id FROM service_photos WHERE id=? AND job_id=? AND status='ready' UNION ALL SELECT id FROM job_photos WHERE id=? AND job_id=? AND status='complete'",pid,id,pid,id))fail(400,'Fotografie nepatří k této zakázce nebo ještě není nahraná.');}}
+ if(b.complete)await assertJobCloseoutReviewed(env,m,id,fail);
  if(b.complete&&j.service_period_id){if(!report||j.service_approval!=='confirmed'||j.subscription_status!=='active')fail(409,'Pro dokončení potřebujete schválený plán a aktivní předplatné.');if(report.date<j.period_start||report.date>j.period_end)fail(400,'Datum servisu musí být v platnosti sjednaného období.');}
  if(b.deductOverride!==undefined&&!j.service_period_id)fail(400,'Běžná zakázka nemá čerpání předplatného.');
  if(b.deductOverride!==undefined&&!manager)fail(403,'Výjimku z čerpání může potvrdit jen správce.');

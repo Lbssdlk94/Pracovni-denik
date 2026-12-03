@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {api} from '../worker/api.js';
+import {environment,people,request} from './fixtures.mjs';
+async function setup(){
+ const env=environment(),call=async(path,person=people.owner,method='GET',data)=>{const r=await api(request(path,person,method,data),env,{waitUntil:p=>p.catch(()=>{})});return {http:r.status,...await r.json()};};
+ await call('/api/me');for(const role of ['worker','admin','reader']){await call('/api/invitations',people.owner,'POST',{email:people[role].email,role});await call('/api/me',people[role]);}
+ await call('/api/jobs/a',people.owner,'PUT',{version:0,title:'Vícedenní realizace',assignedTo:people.worker.id,assignedTos:[people.worker.id,people.admin.id],status:'planned'});
+ const current=async()=>(await call('/api/jobs/a',people.worker)).job;
+ const submit=async(operationId,extra={})=>call('/api/jobs/a/closeout',people.worker,'POST',{operationId,version:(await current()).version,outcome:'continue',work:'Položeny rozvody',material:'PE potrubí',extra:'',remaining:'Zítra zapojit ventily',photoIds:[],...extra});
+ return {env,call,current,submit};
+}
+test('Ending today saves a reviewable report, stops only its author, keeps attendance and the whole job open, and retries once',async()=>{
+ const f=await setup();let r=await f.call('/api/jobs/a/time/actions',people.owner,'POST',{operationId:'start-team',action:'work',at:Date.now()-60000,workers:[{userId:people.worker.id,version:0},{userId:people.admin.id,version:0}]});assert.equal(r.http,200,JSON.stringify(r));
+ const payload={operationId:'daily-one',version:(await f.current()).version,outcome:'continue',work:'Rozvody',remaining:'Ventily zítra',photoIds:[]};
+ r=await f.call('/api/jobs/a/closeout',people.worker,'POST',payload);assert.equal(r.http,200,JSON.stringify(r));assert.equal(r.entries[0].state,'pending');
+ const job=await f.current();assert.equal(job.status,'in_progress');assert.equal(job.closeoutPending,1);assert.equal(job.myTime.active,null);
+ assert.equal(f.env.sqlite.prepare('SELECT user_id FROM job_time_intervals WHERE end_at IS NULL').get().user_id,people.admin.id);
+ assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM attendance_shifts WHERE end_at IS NULL').get().n,2);
+ const again=await f.call('/api/jobs/a/closeout',people.worker,'POST',payload);assert.equal(again.replayed,true);assert.equal(again.entries.length,1);
+ assert.equal((await f.call('/api/jobs/a/closeout',people.worker,'POST',{...payload,work:'Jiný obsah'})).http,409);
+ assert.equal((await f.call('/api/jobs/a/status',people.owner,'PATCH',{version:job.version,status:'done'})).http,409);
+ assert.ok((await f.call('/api/notifications')).notifications.some(n=>n.title==='Výkaz práce ke kontrole'));
+ f.env.sqlite.close();
+});
+test('Manager returns a report, author corrects it, review permits final closure, and workers cannot approve',async()=>{
+ const f=await setup();let r=await f.submit('first');assert.equal(r.http,200,JSON.stringify(r));
+ const review={id:'first',operationId:'return',version:1,state:'returned',note:'Doplňte vícepráce'};
+ assert.equal((await f.call('/api/jobs/a/closeout',people.worker,'PATCH',review)).http,403);
+ r=await f.call('/api/jobs/a/closeout',people.owner,'PATCH',review);assert.equal(r.http,200,JSON.stringify(r));
+ assert.equal((await f.call('/api/jobs/a/closeout',people.owner,'PATCH',review)).replayed,true);
+ assert.ok((await f.call('/api/notifications',people.worker)).notifications.some(n=>n.kind==='job_closeout_review'));
+ r=await f.submit('corrected',{replacesId:'first',outcome:'finished',remaining:'',extra:'Doplněn kohout'});assert.equal(r.http,200,JSON.stringify(r));assert.equal(r.entries.find(e=>e.id==='first').state,'superseded');
+ r=await f.call('/api/jobs/a/closeout',people.admin,'PATCH',{id:'corrected',operationId:'approve',version:1,state:'approved'});assert.equal(r.http,200,JSON.stringify(r));
+ const job=await f.current();assert.equal(job.closeoutPending,0);assert.equal(job.status,'planned');
+ assert.equal((await f.call('/api/jobs/a/status',people.worker,'PATCH',{version:job.version,status:'done'})).http,409);
+ assert.equal((await f.call('/api/jobs/a/status',people.owner,'PATCH',{version:job.version,status:'done'})).http,200);
+ f.env.sqlite.close();
+});
+test('Access, required remaining work, stale job versions and foreign photos are rejected without partial writes',async()=>{
+ const f=await setup();assert.equal((await f.call('/api/jobs/a/closeout',people.reader)).http,404);
+ assert.equal((await f.submit('empty',{remaining:''})).http,400);
+ assert.equal((await f.submit('photo',{photoIds:['other-job-photo']})).http,400);
+ assert.equal((await f.submit('stale',{version:0})).http,409);
+ assert.equal((await f.call('/api/jobs/a/closeout',people.worker)).entries.length,0);
+ const batch=f.env.DB.batch;f.env.DB.batch=async stmts=>{f.env.sqlite.exec("UPDATE jobs SET assigned_to='reader-id',assigned_users='[]',version=version+1 WHERE id='a'");f.env.DB.batch=batch;return batch(stmts);};
+ assert.equal((await f.submit('race')).http,409);assert.equal(f.env.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'job-closeout:%'").get().n,0);
+ f.env.sqlite.close();
+});
+test('Concurrent assignment change rolls back the author time stop and the report together',async()=>{
+ const f=await setup();assert.equal((await f.call('/api/jobs/a/time/actions',people.worker,'POST',{operationId:'start',action:'work',at:Date.now()-60000,workers:[{userId:people.worker.id,version:0}]})).http,200);
+ const batch=f.env.DB.batch;f.env.DB.batch=async stmts=>{f.env.sqlite.exec("UPDATE jobs SET assigned_to='reader-id',assigned_users='[]',version=version+1 WHERE id='a'");f.env.DB.batch=batch;return batch(stmts);};
+ const r=await f.submit('race-active');assert.equal(r.http,409,JSON.stringify(r));assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals WHERE end_at IS NULL').get().n,1);assert.equal(f.env.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'job-closeout:%'").get().n,0);f.env.sqlite.close();
+});

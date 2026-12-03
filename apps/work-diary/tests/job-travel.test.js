@@ -38,13 +38,13 @@ test('SMS drafts encode exact arrival, validate a single number and support iPho
 
 test('Primary action follows saved work state without automatically advancing it',()=>{
  const job={serviceApproval:'confirmed',status:'planned'},opts={canWrite:true};
- assert.deepEqual(jobProgressAction(job,opts),{kind:'departure',label:'Jsem na cestě',icon:'navigate'});
+ assert.deepEqual(jobProgressAction(job,opts),{kind:'departure',label:'Vyjíždím',icon:'navigate'});
  assert.equal(job.status,'planned');
- assert.deepEqual(jobProgressAction({...job,status:'on_way'},opts),{kind:'status',status:'in_progress',label:'Probíhá',icon:'clock'});
- assert.deepEqual(jobProgressAction({...job,status:'in_progress'},opts),{kind:'status',status:'done',label:'Hotovo',icon:'check'});
+ assert.deepEqual(jobProgressAction({...job,status:'on_way'},opts),{kind:'status',status:'in_progress',label:'Zahájit práci',icon:'clock'});
+ assert.deepEqual(jobProgressAction({...job,status:'in_progress'},opts),{kind:'closeout',label:'Ukončit dnešní práci',icon:'check'});
  for(const status of ['done','incomplete','unknown'])assert.equal(jobProgressAction({...job,status},opts),null);
  for(const status of ['planned','on_way','in_progress']){assert.equal(jobProgressAction({...job,status},{canWrite:false}),null);assert.equal(jobProgressAction({...job,status,serviceApproval:'pending'},opts),null);}
  assert.equal(jobProgressAction(job,{...opts,travelEnabled:false}),null);
- assert.equal(jobProgressAction({...job,status:'in_progress'},{...opts,travelEnabled:false}).status,'done');
- assert.equal(jobProgressAction({...job,status:'in_progress',servicePeriodId:'subscription'},opts).status,'done');
+ assert.equal(jobProgressAction({...job,status:'in_progress'},{...opts,travelEnabled:false}).kind,'closeout');
+ assert.equal(jobProgressAction({...job,status:'in_progress',servicePeriodId:'subscription'},opts).kind,'closeout');
 });

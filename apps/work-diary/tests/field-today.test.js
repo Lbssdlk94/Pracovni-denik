@@ -19,17 +19,17 @@ test('Dnešní karta bere otevřený interval a při více zakázkách nehádá'
 test('Ukončení práce není dokončení zakázky ani odchod z docházky',()=>{
   const running={id:'a', status:'in_progress', serviceApproval:'confirmed'};
   const stop=fieldPrimaryAction(running,{canWrite:true, myTime:{active:{jobId:'a', kind:'work'}}});
-  assert.equal(stop.label,'Ukončit práci');
+  assert.equal(stop.label,'Ukončit dnešní práci');
   assert.equal(stop.kind,'advance');
   assert.notEqual(stop.label,'Hotovo');
   assert.doesNotMatch(stop.label,/docház/i);
   const travel=fieldPrimaryAction({id:'a', status:'on_way', serviceApproval:'confirmed'},{canWrite:true, myTime:{active:{jobId:'a', kind:'travel'}}});
   assert.equal(travel.label,'Zahájit práci');
   const depart=fieldPrimaryAction({id:'a', status:'planned', serviceApproval:'confirmed'},{canWrite:true, travelEnabled:true});
-  assert.equal(depart.label,'Vyjet');
+  assert.equal(depart.label,'Vyjíždím');
   const writing=fieldPrimaryAction({id:'a', status:'in_progress', serviceApproval:'confirmed'},{canWrite:true});
-  assert.equal(writing.kind,'assistant');
-  assert.equal(writing.label,'Zapsat práci');
+  assert.equal(writing.kind,'advance');
+  assert.equal(writing.label,'Ukončit dnešní práci');
   const paused=fieldPrimaryAction({id:'a', status:'in_progress', serviceApproval:'confirmed'},{canWrite:true, myTime:{active:{jobId:'a', kind:'break'}}});
   assert.equal(paused.label,'Pokračovat v práci');
   assert.equal(fieldElapsed(0, 90*60000),'1 h 30 min');
