@@ -31,6 +31,7 @@ import {handleWorkRates} from './work-charges.js';
 import {handleVolumeFixtureCleanup} from './volume-fixture-cleanup.js';
 import {handleMaterials} from './materials.js';
 import {handleSubscriptions} from './subscriptions.js';
+import {handleDispatch} from './dispatch.js';
 import {handleJobDiary} from './job-diary.js';
 import {handleServiceWork} from './service-work.js';
 import {handleServiceReminders} from './service-reminders.js';
@@ -229,6 +230,7 @@ async function workspaceRawApi(request,env,ctx){
     const platformPolicy=await tenantPlatformGate(request,env,{fail});
     if(path==='/api/workspace'||path.startsWith('/api/workspace/')){const {features}=await featureSettingsOnce();const needed=path.includes('/members/')?'teamManagement':path.includes('/customers/')?'customers':path.includes('/gardens/')?'gardens':null;if(needed&&features[needed]===false)fail(403,'Tato funkce je v nastavení firmy vypnutá.');return await handleWorkspace(request,env,m,{fail,json,body,boundedBytes,features});}
     if(!['GET','HEAD'].includes(method)&&!path.startsWith('/api/system-backups')&&await one(env.DB,"SELECT id FROM system_backups WHERE state='restoring' LIMIT 1"))fail(503,'Probíhá obnova prázdné instalace. Zkuste to po jejím dokončení.',{code:'restore_in_progress'});
+    if(path.startsWith('/api/dispatch/'))return await handleDispatch(request,env,m,{json,fail,body});
     if(path.startsWith('/api/privacy/'))return await handlePrivacy(request,env,m,{json,fail,body,validId});
     if(path==='/api/system-backups'||path.startsWith('/api/system-backups/'))return await handleSystemBackups(request,env,m,{json,fail,body,validId,boundedBytes});
     if(path==='/api/operations/health'&&method==='GET'){checkManage(m);return json(await operationsHealth(env));}
