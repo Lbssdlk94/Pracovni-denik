@@ -1,6 +1,10 @@
 import AppIntents
 import WidgetKit
 import SwiftUI
+#if !DIARY_WIDGET_EXTENSION
+import CoreLocation
+import UIKit
+#endif
 
 // AppIntent is compiled in the app target as well, so credentials remain
 // in the existing app Keychain. No session token is copied into the widget.
@@ -13,7 +17,7 @@ struct DiaryPunchIntent: LiveActivityIntent {
     init(arrival: Bool) { self.arrival = arrival }
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         #if DIARY_WIDGET_EXTENSION
-        return .result(dialog: "Otevřete Pracovní deník a ověřte docházku.")
+        throw DiaryIntentError.unavailable
         #else
         try await DiaryWidgetService.punch(arrival: arrival)
         WidgetCenter.shared.reloadAllTimelines()
@@ -38,7 +42,7 @@ enum DiaryWidgetService {
         do {
             let response = try await current.transport.request("/api/attendance?month=" + String(current.today.prefix(7)) + "&userId=" + current.userID)
             guard ticket == current.generation, current.authenticated else { return }
-            DiaryWidgetState.publish(.init(checkedAt: Date(), working: !response["activeShift"].isNull, canPunch: current.writer && !current.enabled("location")))
+            DiaryWidgetState.publish(.init(checkedAt: Date(), working: !response["activeShift"].isNull, canPunch: current.writer && (!current.enabled("location") || CLLocationManager().authorizationStatus == .authorizedAlways)))
         } catch { if ticket == current.generation { DiaryWidgetState.publish(nil) } }
     }
     static func punch(arrival: Bool) async throws {
@@ -61,10 +65,17 @@ enum DiaryWidgetService {
         }
         // Location collection is retained, including the existing permission
         // flow. Widget actions cannot prompt for new location authorization.
-        if current.enabled("location") {
-            throw APIError.local("Docházka vyžaduje polohu. Použijte aplikaci.")
+        let needsLocation = live["features"]["location"].bool
+        let location = APILocation()
+        if needsLocation {
+            let authorization = CLLocationManager().authorizationStatus
+            guard authorization == .authorizedAlways || (authorization == .authorizedWhenInUse && UIApplication.shared.applicationState == .active) else {
+                throw APIError.local("Pro záznam polohy otevřete Pracovní deník.")
+            }
         }
-        var body: APIValue = .object(["mutationId": .s(UUID().uuidString), "kind": .s(arrival ? "arrival" : "departure"), "gpsStatus": .s("disabled"), "position": .null])
+        let position = needsLocation ? await location.capture() : nil
+        guard current.scope == scope, current.authenticated, !current.isRolePreview, !current.editing else { throw DiaryIntentError.unavailable }
+        var body: APIValue = .object(["mutationId": .s(UUID().uuidString), "kind": .s(arrival ? "arrival" : "departure"), "gpsStatus": .s(needsLocation ? location.status : "disabled"), "position": APILocation.json(position)])
         if !arrival { body["shiftId"] = shift["id"]; body["version"] = shift["version"] }
         _ = try await current.write("/api/attendance/punch", method: "POST", body: body)
         await refresh(current)
