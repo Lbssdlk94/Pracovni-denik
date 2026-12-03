@@ -15,7 +15,8 @@
     "prepare:company": "node scripts/prepare-company-installation.mjs",
     "test:operations-worker": "node scripts/test-operations-worker.mjs",
     "verify:release": "node scripts/verify-release.mjs",
-    "test:administrator-worker": "node scripts/test-administrator-worker.mjs"
+    "test:administrator-worker": "node scripts/test-administrator-worker.mjs",
+    "test:dispatch-worker": "node scripts/test-dispatch-worker.mjs"
   },
   "devDependencies": {
     "drizzle-kit": "0.31.11",
