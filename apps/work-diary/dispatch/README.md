@@ -1,7 +1,14 @@
-# Dispečink 0.1.0 – rozpracováno
+# Dispečink 0.1.0 – implementace k ověření
 
-Staged SQL is deliberately outside the automatic Drizzle migration directory until workspace policy, schema snapshots, backup/restore and transfer support are reviewed. Do not apply to production yet.
+Migrace: drizzle/0055_dispatch.sql (journal, schema a snapshot). Původní návrh initial-schema.sql je historický, nepoužívat.
+API: GET/POST /api/dispatch/conversations; GET/POST /api/dispatch/conversations/:id/messages.
+Správce zakládá testovací skupiny s explicitními členy; všechny platné role včetně reader mohou posílat běžné textové zprávy. Při čtení i zápisu se kontroluje aktuální členství a obor. Historie po 50 zprávách, klientské ID brání duplicitám. Náhled role a read-only workspace využívají stávající ochrany. Bez hlasu, hovorů a AI.
 
-All authenticated roles including readers can send ordinary messages in authorized conversations; this does not change any other write permissions. Official announcements and job state changes are manager-only. No audio or calls. Reuse existing identity, native push and per-company D1. Shared workspaces require discipline-aware authorization; never treat membership in a physical database as sufficient access. Recheck active membership and conversation scope on every read and write, including inside mutation SQL; deny preview/read-only workspace writes. Do not expose messages via generic exports without equivalent authorization.
+Před sloučením a nasazením:
+- npm ci, npm run check, npm run build, npm run test:dispatch-worker (z apps/work-diary), stávající regresní testy.
+- Ověřit Drizzle snapshot generátorem, izolovaný D1 a skutečný sdílený workspace (oddělení oborů, odebrání role, licenční změna, náhled, read-only).
+- Ověřit kompatibilitu starších záloh a řízený převod; lokální konverzace se po změně topologie záměrně nezpřístupňují automaticky.
+- Ověřit soukromí/export, limity, provozní konfiguraci a doplnit přepínač funkce před produkčním nasazením.
+- API testy jsou napsané, nikoli spuštěné v tomto prostředí. Neprohlašovat vydání za ověřené.
 
-Next: integrate workspace scope and lifecycle, register migration with Drizzle and snapshots, add authenticated API with cursor pagination and idempotent client message IDs, add isolated Miniflare tests covering reader, outsider, cross-discipline, revoked membership, retries and migration. Then add web and SwiftUI interface. No deployment until tests pass. Existing job handoffs should be reused for explicit acknowledgments rather than duplicated.
+Další verze 0.1.1: ikona a základní UI. Soukromé zprávy 0.2.0, plnohodnotné skupiny 0.2.1.
