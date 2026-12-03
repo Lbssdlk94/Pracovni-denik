@@ -151,6 +151,20 @@ final class APIStore: ObservableObject {
         _ = try await push("detach"); _ = try await transport.request("/api/access-logout",method:"POST",body:.object([:]))
         try transport.forgetCredential(); lock()
     }
+    // Dispatch is online-only and never written to the general offline vault.
+    func dispatchRequest(_ path:String, body:APIValue? = nil) async throws -> APIValue {
+        try requireLiveRole()
+        guard authenticated, online, path.hasPrefix("/api/dispatch/conversations") else { throw APIError.local("Dispečink vyžaduje připojení a platné přihlášení.") }
+        let ticket=generation
+        do {
+            let result=try await transport.request(path,method:body == nil ? "GET" : "POST",body:body)
+            guard ticket==generation,authenticated,!isRolePreview else { throw APIError.local("Přístup se změnil.") }
+            return result
+        } catch let error as APIError {
+            if error.status==401,ticket==generation { lock() }
+            throw error
+        }
+    }
     func get(_ path: String, refresh: Bool = false) async throws -> APIValue {
         let ticket = generation
         let requestedDiscipline=APIJobMonthCache.parameters(path,today:today)?["discipline"],selectedDiscipline=me["workspace"]["selectedDiscipline"].string
