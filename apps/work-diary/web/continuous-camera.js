@@ -1,8 +1,9 @@
 // A camera session stays open for successive captures. Each shutter adds one file.
-export async function openContinuousCamera({label,onCapture,onFallback,toast,signal}){
+export async function openContinuousCamera({label,onCapture,onFallback,onGallery,toast,signal}){
  const dialog=document.createElement('dialog');dialog.className='continuous-camera';dialog.setAttribute('aria-label','Fotografování · '+label);
- dialog.innerHTML='<header><strong></strong><button class="btn" type="button" data-camera-close>Zavřít fotoaparát</button></header><video autoplay playsinline muted></video><p role="status" data-camera-status>Spouštím fotoaparát…</p><footer><button class="btn primary" type="button" data-camera-shutter disabled>Vyfotit</button><button class="btn" type="button" data-camera-native>Fotoaparát telefonu</button></footer>';
+ dialog.innerHTML='<header><strong></strong><button class="btn" type="button" data-camera-close>Zavřít fotoaparát</button></header><video autoplay playsinline muted></video><p role="status" data-camera-status>Spouštím fotoaparát…</p><footer><button class="btn primary" type="button" data-camera-shutter disabled>Vyfotit</button><button class="btn" type="button" data-camera-native>Fotoaparát telefonu</button><button class="btn" type="button" data-camera-gallery>Vybrat z telefonu</button></footer>';
  dialog.querySelector('strong').textContent=label;document.body.append(dialog);dialog.showModal();let stream=null,closed=false,taking=false,count=0;
+ const gallery=dialog.querySelector('[data-camera-gallery]');gallery.hidden=!onGallery;gallery.onclick=()=>{close();onGallery?.();};
  const video=dialog.querySelector('video'),shutter=dialog.querySelector('[data-camera-shutter]'),status=dialog.querySelector('[data-camera-status]');
  const stop=()=>{closed=true;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;dialog.remove();window.removeEventListener('pagehide',close);signal?.removeEventListener('abort',close);};
  const close=()=>{if(dialog.open)dialog.close();else stop();};

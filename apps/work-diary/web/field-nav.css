@@ -99,3 +99,8 @@
 .continuous-camera [data-camera-status]{min-height:3em}
 .continuous-camera [data-camera-shutter]{min-height:64px;flex:1}
 @media(max-width:760px){.continuous-camera{margin:0;width:100vw;height:100dvh;max-height:100dvh;border-radius:0}.continuous-camera video{height:58dvh}.photo-phase-tabs button{font-size:15px!important;padding:14px 8px!important}.technician-actions .btn{flex:1}}
+
+.photo-phase-tabs .photo-phase-item{display:flex;flex:1;min-width:0;gap:2px;align-items:stretch}
+.photo-phase-tabs .photo-phase-item [data-photo-phase]{flex:1;min-width:0;padding:12px 4px!important;border-radius:20px 0 0 20px;font-size:14px!important}
+.photo-phase-tabs .photo-phase-item .photo-phase-add{flex:0 0 34px;min-width:34px;padding:8px 0!important;border-radius:0 20px 20px 0;font-size:24px!important;font-weight:700;background:#174b3e;color:white}
+@media(max-width:420px){.photo-phase-tabs{gap:5px}.photo-phase-tabs .photo-phase-item [data-photo-phase]{font-size:12px!important}.photo-phase-tabs .photo-phase-item .photo-phase-add{flex-basis:28px;min-width:28px}}

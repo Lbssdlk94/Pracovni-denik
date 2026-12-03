@@ -37,9 +37,9 @@ test('Manager returns a report, author corrects it, review permits final closure
  assert.equal((await f.call('/api/jobs/a/status',people.owner,'PATCH',{version:job.version,status:'done'})).http,200);
  f.env.sqlite.close();
 });
-test('Access, required remaining work, stale job versions and foreign photos are rejected without partial writes',async()=>{
+test('Access, required outcome, stale job versions and foreign photos are rejected without partial writes',async()=>{
  const f=await setup();assert.equal((await f.call('/api/jobs/a/closeout',people.reader)).http,404);
- assert.equal((await f.submit('empty',{remaining:''})).http,400);
+ assert.equal((await f.submit('empty',{outcome:''})).http,400);
  assert.equal((await f.submit('photo',{photoIds:['other-job-photo']})).http,400);
  assert.equal((await f.submit('stale',{version:0})).http,409);
  assert.equal((await f.call('/api/jobs/a/closeout',people.worker)).entries.length,0);
@@ -56,4 +56,11 @@ test('Guided closeout updates the existing completion estimate atomically and ne
  const f=await setup();let r=await f.submit('with-percent',{percent:65,completionVersion:0});assert.equal(r.http,200,JSON.stringify(r));let job=await f.current();assert.equal(job.completionPercent,65);assert.equal(job.completionVersion,1);assert.equal(r.entries[0].percent,65);
  r=await f.submit('stale-percent',{percent:75,completionVersion:0});assert.equal(r.http,409);assert.equal((await f.current()).completionPercent,65);
  r=await f.submit('hundred',{percent:100,completionVersion:1,outcome:'finished',remaining:''});assert.equal(r.http,200,JSON.stringify(r));job=await f.current();assert.equal(job.completionPercent,100);assert.equal(job.status,'planned');assert.equal(r.entries[0].previousPercent,65);assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_completion_events').get().n,2);f.env.sqlite.close();
+});
+
+test('Text descriptions are optional; versioned questionnaires require all selection answers and preserve yes without detail',async()=>{
+ const f=await setup(),answers={material:'yes',extra:'yes',next:'yes'};
+ for(const a of [{},{...answers,next:''},{...answers,material:'maybe'}])assert.equal((await f.submit('invalid-'+crypto.randomUUID(),{questionnaireVersion:2,answers:a,work:'',material:'',extra:'',remaining:''})).http,400);
+ let result=await f.submit('optional-text',{questionnaireVersion:2,answers,work:'',material:'',extra:'',remaining:''});assert.equal(result.http,200,JSON.stringify(result));assert.deepEqual(result.entries[0].answers,answers);assert.equal(result.entries[0].work,'');assert.equal(result.entries[0].remaining,'');
+ result=await f.submit('explicit-no',{questionnaireVersion:2,answers:{material:'no',extra:'no',next:'no'},work:'',material:'old material',extra:'old extra',remaining:'old next step'});assert.equal(result.http,200,JSON.stringify(result));const entry=result.entries.find(e=>e.id==='explicit-no');assert.equal(entry.material,'');assert.equal(entry.extra,'');assert.equal(entry.remaining,'');assert.equal((await f.current()).status,'planned');f.env.sqlite.close();
 });
