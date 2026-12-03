@@ -1,5 +1,5 @@
 import {workspaceDisciplineSql} from './workspace-policy.js';
-const dispatchRoles="('owner','administrator','admin','worker','reader','viewer')";
+const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
 const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor)})))`;
 const dispatchAccess=`EXISTS(SELECT 1 FROM dispatch_members dm JOIN members actor ON actor.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id=? AND ${dispatchScope()})`;
@@ -11,7 +11,7 @@ export async function handleDispatch(request,env,m,h){
  const dto=r=>({id:r.id,kind:r.kind,title:r.title,discipline:r.discipline,createdAt:r.created_at});
  const message=r=>({id:r.id,conversationId:r.conversation_id,authorId:r.author_id,text:r.body,createdAt:r.created_at});
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
- if(!dispatchRoles.includes("'"+m.role+"'"))fail(403,'Dispečink není dostupný.');
+ if(!['owner','administrator','admin','worker','reader'].includes(m.role))fail(403,'Dispečink není dostupný.');
  if(path==='/api/dispatch/conversations'){
   if(method==='GET')return respond({conversations:(await rows('SELECT c.* FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY c.created_at DESC,c.id DESC LIMIT 100',actor)).map(dto)});
   if(method!=='POST')fail(405,'Nepodporovaná metoda.');
@@ -27,7 +27,7 @@ export async function handleDispatch(request,env,m,h){
   const join=db.prepare("INSERT INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=?)").bind(b.id,now,encoded,b.id);
   if(await read('SELECT id FROM dispatch_conversations WHERE id=?',b.id))fail(409,'Konverzace již existuje.');
   const result=await db.batch([create,join]);if(!result[0].meta.changes)fail(403,'Některý účastník nemá přístup do oboru.');
-  return respond({conversation:dto(await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor))});
+  const created=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor);if(!created)fail(409,'Přístup se změnil.');return respond({conversation:dto(created)});
  }
  const match=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages$/);
  if(!match)fail(404,'Dispečink není dostupný.');
