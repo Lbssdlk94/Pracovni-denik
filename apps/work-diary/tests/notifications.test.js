@@ -64,6 +64,7 @@ test('Service worker displays only a generic message and notification clicks sta
  const self={location:{origin:'https://zavlahy.test'},addEventListener:(type,handler)=>handlers[type]=handler,registration:{showNotification:async(title,options)=>shown.push({title,...options})},clients:{matchAll:async()=>[{url:'https://zavlahy.test/',postMessage:m=>messages.push(m),focus:async()=>{}}],openWindow:async url=>opened.push(url)}};
  runInNewContext(readFileSync('web/sw.js','utf8'),{self,URL});let pending;handlers.push({data:{json:()=>({title:'Tajné jméno',body:'Privátní adresa',url:'https://evil.test'})},waitUntil:p=>pending=p});await pending;
  assert.equal(shown[0].body,'Máte nové upozornění. Otevřete aplikaci.');assert.equal(shown[0].data.url,'/?notifications=1');assert.equal(messages[0].type,'notifications-refresh');
+ handlers.push({data:{json:()=>({tag:'zavlahy-pause',body:'Privátní adresa'})},waitUntil:p=>pending=p});await pending;assert.match(shown[1].body,/Pauza trvá přes 30 minut/);assert.equal(shown[1].tag,'zavlahy-pause');assert.doesNotMatch(shown[1].body,/Privátní adresa/);
  handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.equal(messages.at(-1).type,'notifications-open');assert.equal(opened.length,0);
  self.clients.matchAll=async()=>[];handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.deepEqual(opened,['/?notifications=1']);
 });

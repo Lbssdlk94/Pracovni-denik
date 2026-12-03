@@ -18,7 +18,7 @@ export function jobProgressAction(job,{canWrite=false,travelEnabled=true}={}){
  if(!canWrite||job.serviceApproval!=='confirmed')return null;
  if(job.myTime&&['on_way','in_progress'].includes(job.status)){
   const own=job.myTime.active?.jobId===job.id?job.myTime.active:null;
-  if(own?.kind==='work')return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
+  if(own&&['work','break'].includes(own.kind))return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
   if(own)return {kind:'time',action:'work',label:own.kind==='break'?'Pokračovat v práci':'Zahájit práci',icon:'clock'};
   if(travelEnabled)return {kind:'departure',label:'Vyjíždím',icon:'navigate'};
   return {kind:'time',action:'work',label:'Zahájit práci',icon:'clock'};

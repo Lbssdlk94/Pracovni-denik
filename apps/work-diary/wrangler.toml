@@ -21,3 +21,6 @@ binding = "BUCKET"
 bucket_name = "work-diary-test-files"
 
 # Cloudflare Access provides the identity for this isolated test Worker.
+
+[triggers]
+crons = ["* * * * *"]

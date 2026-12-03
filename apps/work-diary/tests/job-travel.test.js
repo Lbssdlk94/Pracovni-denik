@@ -52,3 +52,5 @@ test('Delay SMS includes the revised ETA and an apology without changing the sav
  const job={arrivalTime:'09:30',arrivalDate:'2026-12-03',address:'Ulice 12'};
  assert.match(travelMessage(job,'delay'),/omlouváme se za zpoždění/);assert.match(travelMessage(job,'delay'),/09:30/);assert.doesNotMatch(travelMessage(job),/omlouváme/);
 });
+
+test('Ending today remains available while own work is paused',()=>{assert.equal(jobProgressAction({id:'a',status:'in_progress',serviceApproval:'confirmed',myTime:{active:{jobId:'a',kind:'break'}}},{canWrite:true}).kind,'closeout');});
