@@ -5,7 +5,7 @@ const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c
 const dispatchAccess=`EXISTS(SELECT 1 FROM dispatch_members dm JOIN members actor ON actor.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id=? AND ${dispatchScope()})`;
 export async function handleDispatch(request,env,m,h){
  const {json,fail,body}=h,db=env.DB,url=new URL(request.url),method=request.method,path=url.pathname,actor=m.user_id;
- const idOk=v=>typeof v==='string'&&/^[-\\w]{1,100}$/.test(v);
+ const idOk=v=>typeof v==='string'&&/^[-\w]{1,100}$/.test(v);
  const read=(sql,...args)=>db.prepare(sql).bind(...args).first();
  const rows=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
  const dto=r=>({id:r.id,kind:r.kind,title:r.title,discipline:r.discipline,createdAt:r.created_at});
