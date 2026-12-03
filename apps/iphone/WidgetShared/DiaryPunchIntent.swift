@@ -34,7 +34,11 @@ enum DiaryIntentError: LocalizedError {
 enum DiaryWidgetService {
     static weak var store: APIStore?
     static var busy = false
-    static func refresh(_ current: APIStore) async {
+    static var lastRefresh = Date.distantPast
+    static func refresh(_ current: APIStore, force: Bool = false) async {
+        let now = Date()
+        guard force || now.timeIntervalSince(lastRefresh) >= 60 else { return }
+        lastRefresh = now
         guard !current.fixture, current.authenticated, current.online, current.enabled("attendance"), !current.isRolePreview else {
             DiaryWidgetState.publish(nil); return
         }
@@ -78,7 +82,7 @@ enum DiaryWidgetService {
         var body: APIValue = .object(["mutationId": .s(UUID().uuidString), "kind": .s(arrival ? "arrival" : "departure"), "gpsStatus": .s(needsLocation ? location.status : "disabled"), "position": APILocation.json(position)])
         if !arrival { body["shiftId"] = shift["id"]; body["version"] = shift["version"] }
         _ = try await current.write("/api/attendance/punch", method: "POST", body: body)
-        await refresh(current)
+        await refresh(current, force: true)
     }
 }
 #endif
