@@ -2,7 +2,7 @@ import {workspaceDisciplineSql} from './workspace-policy.js';
 const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
 const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor)})))`;
-const dispatchAccess=`EXISTS(SELECT 1 FROM dispatch_members dm JOIN members actor ON actor.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id=? AND ${dispatchScope()})`;
+const dispatchAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND ${dispatchScope()} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
 export async function handleDispatch(request,env,m,h){
  const {json,fail,body}=h,db=env.DB,url=new URL(request.url),method=request.method,path=url.pathname,actor=m.user_id;
  const idOk=v=>typeof v==='string'&&/^[-\w]{1,100}$/.test(v);
@@ -37,19 +37,28 @@ export async function handleDispatch(request,env,m,h){
   if(!result)fail(409,'Konverzaci nelze otevřít.');
   return respond({conversation:dto(result)});
  }
+ if(path==='/api/dispatch/conversations/team'&&method==='POST'){
+  const discipline=directDiscipline();
+  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Týmové skupiny aktivuje správce.');
+  const id='team-'+discipline,title=discipline==='garden'?'Dr. Garden':discipline==='irrigation'?'Dr. Závlaha':'Firemní tým';
+  await db.prepare("INSERT OR IGNORE INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'group',?,?,? WHERE EXISTS(SELECT 1 FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND actor.role IN "+dispatchManagers+" AND "+dispatchScope()+")").bind(id,discipline,title,actor,Date.now(),discipline,actor).run();
+  const result=await read("SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,id,actor);
+  if(!result)fail(403,'Týmová skupina není dostupná.');
+  return respond({conversation:dto(result)});
+ }
  if(path==='/api/dispatch/conversations'){
   if(method==='GET')return respond({conversations:(await rows('SELECT '+projection+' FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY COALESCE((SELECT MAX(created_at) FROM dispatch_messages WHERE conversation_id=c.id),c.created_at) DESC,c.id DESC LIMIT 100',actor,actor)).map(dto)});
   if(method!=='POST')fail(405,'Nepodporovaná metoda.');
   if(!['owner','administrator','admin'].includes(m.role))fail(403,'Skupiny zakládá správce.');
   const b=await body(request,12000);
-  if(!b||!idOk(b.id)||b.id.startsWith('dm-')||typeof b.title!=='string'||!b.title.trim()||b.title.trim().length>120||!Array.isArray(b.memberIds)||b.memberIds.length>50||!b.memberIds.every(idOk))fail(400,'Neplatná konverzace.');
+  if(!b||!idOk(b.id)||(b.id.startsWith('dm-')||b.id.startsWith('team-'))||typeof b.title!=='string'||!b.title.trim()||b.title.trim().length>120||!Array.isArray(b.memberIds)||b.memberIds.length<1||b.memberIds.length>50||!b.memberIds.every(idOk))fail(400,'Neplatná konverzace.');
   const discipline=m._workspace?b.discipline:'local';
   if(m._workspace&&!['irrigation','garden'].includes(discipline))fail(400,'Vyberte pracovní obor.');
   const ids=[...new Set([actor,...b.memberIds])], encoded=JSON.stringify(ids),now=Date.now();
   const candidate="(SELECT ? AS discipline) c";
   const eligible=`SELECT count(*) FROM members actor CROSS JOIN ${candidate} WHERE actor.user_id IN (SELECT value FROM json_each(?)) AND ${dispatchScope()}`;
   const create=db.prepare(`INSERT INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'group',?,?,? WHERE EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}) AND (${eligible})=?`).bind(b.id,discipline,b.title.trim(),actor,now,actor,discipline,encoded,ids.length);
-  const join=db.prepare("INSERT INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=?)").bind(b.id,now,encoded,b.id);
+  const join=db.prepare("INSERT INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=? AND created_by=? AND created_at=? AND kind='group')").bind(b.id,now,encoded,b.id,actor,now);
   if(await read('SELECT id FROM dispatch_conversations WHERE id=?',b.id))fail(409,'Konverzace již existuje.');
   const result=await db.batch([create,join]);if(!result[0].meta.changes)fail(403,'Některý účastník nemá přístup do oboru.');
   const created=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor);if(!created)fail(409,'Přístup se změnil.');return respond({conversation:dto(created)});
