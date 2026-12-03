@@ -252,6 +252,15 @@ async function workspaceRawApi(request,env,ctx){
     const platformPolicy=await tenantPlatformGate(request,env,{fail});
     if(path==='/api/workspace'||path.startsWith('/api/workspace/')){const {features}=await featureSettingsOnce();const needed=path.includes('/members/')?'teamManagement':path.includes('/customers/')?'customers':path.includes('/gardens/')?'gardens':null;if(needed&&features[needed]===false)fail(403,'Tato funkce je v nastavení firmy vypnutá.');return await handleWorkspace(request,env,m,{fail,json,body,boundedBytes,features});}
     if(!['GET','HEAD'].includes(method)&&!path.startsWith('/api/system-backups')&&await one(env.DB,"SELECT id FROM system_backups WHERE state='restoring' LIMIT 1"))fail(503,'Probíhá obnova prázdné instalace. Zkuste to po jejím dokončení.',{code:'restore_in_progress'});
+    if(path==='/api/device-permissions'){
+      if(method==='GET'){checkManage(m);const rows=await all(env.DB,"SELECT m.name,s.value FROM settings s JOIN members m ON s.key='device-permission-exception:'||m.user_id WHERE json_extract(s.value,'$.at')>? ORDER BY json_extract(s.value,'$.at') DESC LIMIT 100",Date.now()-7*86400000);return json({exceptions:rows.map(r=>({...JSON.parse(r.value),name:r.name}))});}
+      if(method==='POST'){
+        checkWrite(m);const b=await body(request,1200),keys=['operationId','reason','location','notifications','at'];
+        if(Object.keys(b).some(k=>!keys.includes(k))||typeof b.operationId!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(b.operationId)||!['battery','signal','technical','unsupported'].includes(b.reason)||!['prompt','granted','denied','unsupported'].includes(b.location)||!['default','prompt','granted','denied','unsupported'].includes(b.notifications)||!Number.isSafeInteger(b.at)||b.at>Date.now()+60000||b.at<Date.now()-7*86400000)fail(400,'Vyberte platný důvod dočasné výjimky.');
+        await execute(env.DB,"INSERT INTO settings(key,value,version) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=settings.version+1 WHERE json_extract(settings.value,'$.at')<json_extract(excluded.value,'$.at')",'device-permission-exception:'+m.user_id,JSON.stringify({...b,receivedAt:Date.now()}));return json({ok:true});
+      }
+      fail(405,'Nepodporovaná akce.');
+    }
     if(path.startsWith('/api/privacy/'))return await handlePrivacy(request,env,m,{json,fail,body,validId});
     if(path==='/api/system-backups'||path.startsWith('/api/system-backups/'))return await handleSystemBackups(request,env,m,{json,fail,body,validId,boundedBytes});
     if(path==='/api/operations/health'&&method==='GET'){checkManage(m);return json(await operationsHealth(env));}
