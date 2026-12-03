@@ -112,3 +112,8 @@
 .photo-gallery-filter{display:flex;align-items:center;gap:8px;margin:16px 0;font-size:.9rem}
 .photo-gallery-filter select{flex:1;min-width:0}
 @media(max-width:760px){.continuous-camera{margin:0;width:100vw;height:100dvh;max-height:100dvh;border-radius:0;padding:16px 16px max(12px,env(safe-area-inset-bottom))}.technician-actions .btn{flex:1}}
+
+.job-photo-phase{margin:24px 0}.job-photo-phase h3{margin:0 0 12px}.job-photo-phase h3 small{font-weight:400;font-size:.85em}
+.photo-view-navigation{display:flex;align-items:center;justify-content:center;gap:20px;margin:10px 0}
+.photo-view-navigation .btn{min-width:52px;min-height:48px;font-size:24px}
+.photo-full-content{touch-action:pan-y pinch-zoom}
