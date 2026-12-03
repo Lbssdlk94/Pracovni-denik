@@ -20,7 +20,7 @@ test('Appointment progress uses only a valid stored percentage, including zero',
  assert.ok(!overviewVisitMarkup({...job,completionPercent:65},esc,'2026-11-24').includes('overview-visit-progress'));
 });
 
-test('Mobile home has four quick links before the visit and no work card or protocol shortcut',()=>{
+test('Mobile worker home hides the customer directory while keeping work and attendance links',()=>{
  const keys=['window','document','navigator','matchMedia'];
  const previous=keys.map(key=>Object.getOwnPropertyDescriptor(globalThis,key));
  try{
@@ -28,7 +28,8 @@ test('Mobile home has four quick links before the visit and no work card or prot
   const ui=createOverviewUI({db:{},esc,getSession:()=>({user:{id:'me',role:'worker'},attendance:{active:true},permissions:{write:true}}),enabled:()=>true,getGardenCount:()=>12});
   const html=ui.markup();
   const admin=createOverviewUI({db:{},esc,getSession:()=>({user:{id:'admin',role:'admin'},attendance:{active:false},permissions:{manage:true}}),enabled:()=>true,getGardenCount:()=>0});assert.doesNotMatch(admin.markup(),/Zaznamenat příchod/);assert.match(admin.markup(),/Přítomnost týmu a žádosti o volno/);
-  for(const title of ['Dnešní návštěvy','Zakázky','Docházka','Zákazníci','Nejbližší návštěva'])assert.ok(html.includes(title));
+  for(const title of ['Dnešní návštěvy','Zakázky','Docházka','Nejbližší návštěva'])assert.ok(html.includes(title));
+  assert.doesNotMatch(html,/data-page="customers"/);assert.match(admin.markup(),/data-page="customers"/);
   assert.ok(html.indexOf('overview-links')<html.indexOf('overview-next-heading'));
   assert.ok(!html.includes('field-today'));
   assert.ok(!html.includes('Servisní protokoly'));
