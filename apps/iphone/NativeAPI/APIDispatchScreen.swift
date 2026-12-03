@@ -94,6 +94,13 @@ struct APIDispatchThread: View {
         }
         .task(id:store.generation) { reset();await load() }
         .refreshable { await load() }
+        .task(id:scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(5)); try Task.checkCancellation() } catch { return }
+                if store.online { await syncLatest() }
+            }
+        }
         .onChange(of:store.online) { _,online in if !online { reset();problem="Dispečink vyžaduje internet." } }
     }
     @MainActor private func syncLatest() async {
