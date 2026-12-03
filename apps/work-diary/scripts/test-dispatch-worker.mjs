@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Miniflare} from 'miniflare';
+import {DEFAULT_FEATURES} from '../web/features.js';
 const mf=new Miniflare({modules:true,scriptPath:'dist/server/index.js',compatibilityDate:'2026-08-06',d1Databases:{DB:'dispatch-qa-db'},r2Buckets:['BUCKET'],bindings:{TEAM_OWNER_EMAIL:'owner@example.com'}});
 const call=(path,user='owner',method='GET',value)=>mf.dispatchFetch('https://dispatch.test'+path,{method,headers:{'oai-authenticated-user-id':user+'-id','oai-authenticated-user-email':user+'@example.com','x-zavlahy-request':'1','content-type':'application/json'},...(value===undefined?{}:{body:JSON.stringify(value)})});
 const good=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
@@ -11,6 +12,8 @@ try{
  await good(await call('/api/me'));
  for(const [user,role] of [['worker','worker'],['reader','reader'],['other','worker']]){await good(await call('/api/invitations','owner','POST',{email:user+'@example.com',role}));await good(await call('/api/me',user));}
  const team={id:'team',title:'Test',memberIds:['worker-id','reader-id']};
+ assert.equal((await call(base,'owner','POST',team)).status,403);
+ await good(await call('/api/features','owner','PUT',{version:0,features:{...DEFAULT_FEATURES,dispatch:true}}));
  assert.equal((await call(base,'reader','POST',team)).status,403);
  await good(await call(base,'owner','POST',team));
  assert.equal((await good(await call(base,'other'))).conversations.length,0);
