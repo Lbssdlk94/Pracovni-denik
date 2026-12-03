@@ -60,3 +60,6 @@ test('Shared Garden/Závlaha scope, read-only state, role preview and disabled j
  s.exec("UPDATE workspaces SET state='active'");const preview=await api(request('/api/jobs/a/completion',people.owner,'PATCH',{operationId:'preview',version:1,percent:30},{'x-work-diary-preview-role':'worker'}),f.env,ctx);assert.equal(preview.status,403);
  const disabled=await setup();disabled.env.sqlite.prepare("INSERT INTO settings(key,value,version) VALUES('features',?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify({jobs:false}));assert.equal((await disabled.write(input)).status,403);
 });
+
+import {completionColor,completionMiniMarkup} from '../web/job-completion-model.js';
+test('Completion colors go from red through orange to green and mini display preserves an unknown estimate',()=>{assert.equal(completionColor(0),'rgb(179 50 50)');assert.equal(completionColor(50),'rgb(169 78 8)');assert.equal(completionColor(100),'rgb(36 115 67)');assert.equal(completionColor(null),'#89958f');assert.match(completionMiniMarkup({completionPercent:14},String),/14 %/);assert.match(completionMiniMarkup({completionPercent:null},String),/Nezadáno/);});

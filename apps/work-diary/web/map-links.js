@@ -16,9 +16,10 @@ export function parseMapPosition(value){
 }
 export const appleMapLink=(position,name='Šachta')=>`https://maps.apple.com/?ll=${position.latitude},${position.longitude}&q=${encodeURIComponent(name||'Šachta')}`;
 
-export function preferredMapProvider(device=globalThis.navigator){return /iPhone|iPad|iPod|Macintosh/i.test(device?.userAgent||'')?'apple':'google';}
+export function preferredMapProvider(device=globalThis.navigator){return /Android/i.test(device?.userAgent||'')?'system':/iPhone|iPad|iPod|Macintosh/i.test(device?.userAgent||'')?'apple':'google';}
 export function addressNavigationLink(address,city='',provider=preferredMapProvider(),position=null){
  const destination=validCoordinates(position)?position.latitude+', '+position.longitude:[address,city].map(v=>String(v||'').trim().replace(/\s+/g,' ')).filter(Boolean).join(', ');if(!destination)return null;
+ if(provider==='system')return validCoordinates(position)?'geo:'+position.latitude+','+position.longitude+'?q='+encodeURIComponent(position.latitude+','+position.longitude):'geo:0,0?q='+encodeURIComponent(destination);
  return provider==='apple'?`https://maps.apple.com/?daddr=${encodeURIComponent(destination)}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 

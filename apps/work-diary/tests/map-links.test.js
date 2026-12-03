@@ -10,6 +10,10 @@ test('Missing or invalid coordinates and unrelated links cannot create a false p
 });
 
 test('Customer address directions preserve Czech text and choose Apple or Google without requesting GPS',()=>{
- assert.equal(preferredMapProvider({userAgent:'Mozilla/5.0 (iPhone)'}),'apple');assert.equal(preferredMapProvider({userAgent:'Mozilla/5.0 (Linux; Android 15)'}),'google');
+ assert.equal(preferredMapProvider({userAgent:'Mozilla/5.0 (iPhone)'}),'apple');assert.equal(preferredMapProvider({userAgent:'Mozilla/5.0 (Linux; Android 15)'}),'system');
  const destination='Dlouhá 12 & zahrada č. 3, České Budějovice',apple=new URL(addressNavigationLink('Dlouhá 12 & zahrada č. 3','České Budějovice','apple')),google=new URL(addressNavigationLink('Dlouhá 12 & zahrada č. 3','České Budějovice','google'));assert.equal(apple.origin,'https://maps.apple.com');assert.equal(apple.searchParams.get('daddr'),destination);assert.equal(apple.searchParams.get('dirflg'),'d');assert.equal(google.searchParams.get('destination'),destination);assert.equal(google.searchParams.get('travelmode'),'driving');assert.equal(google.searchParams.get('api'),'1');assert.equal(addressNavigationLink('  ',' '),null);
+});
+
+test('Android delegates stored coordinates to the system without naming a navigation app',()=>{
+ const p={latitude:49.9,longitude:14.5,accuracy:null},link=addressNavigationLink('Jiná adresa','Praha','system',p);assert.equal(link,'geo:49.9,14.5?q=49.9%2C14.5');assert.equal(addressNavigationLink('Ulice 12','','system'),'geo:0,0?q=Ulice%2012');
 });
