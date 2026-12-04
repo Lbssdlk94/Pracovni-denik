@@ -64,6 +64,13 @@ struct APIDispatchThread: View {
     @State private var retryDecision=""
     @State private var urgent=false
     @State private var retryUrgent=false
+    @State private var scheduleEnabled=false
+    @State private var scheduleDate=Date().addingTimeInterval(3600)
+    @State private var retrySendAt=0.0
+    @State private var showSchedule=false
+    @State private var scheduled:[APIValue]=[]
+    private var canSchedule:Bool { store.manager && conversation["discipline"].string=="local" && canSend }
+    private var schedulePath:String { "/api/dispatch/conversations/"+conversation.id+"/scheduled" }
     private let decisionLabels=["":"Sdílet bez rozhodnutí","pending":"Čeká na potvrzení","confirmed":"Výjezd potvrzen","cancelled":"Výjezd zrušen","rescheduled":"Změna termínu"]
     @State private var retryText=""
     @State private var retryID=""
@@ -112,6 +119,11 @@ struct APIDispatchThread: View {
         .safeAreaInset(edge:.bottom) {
             if canSend {
                 VStack(alignment:.leading,spacing:8) {
+                    if canSchedule {
+                        Toggle("Naplánovat odeslání",isOn:$scheduleEnabled).font(.caption).disabled(busy)
+                        if scheduleEnabled { DatePicker("Datum a čas",selection:$scheduleDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).disabled(busy) }
+                        Button("Naplánované zprávy"){showSchedule=true;Task{await loadScheduled()}}.font(.caption).disabled(busy)
+                    }
                     if store.manager { Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy) }
                     if let attachedJob { HStack { Label(attachedJob.title,systemImage:"clipboard"); Spacer(); Button("Odebrat"){self.attachedJob=nil;jobDecision=""}.disabled(busy) }.font(.caption); if store.manager { Picker("Oznámení týmu",selection:$jobDecision){ForEach(["","pending","confirmed","cancelled","rescheduled"],id:\.self){key in Text(decisionLabels[key] ?? key).tag(key)}}.disabled(busy) } }
                     HStack(alignment:.bottom) {
@@ -120,6 +132,23 @@ struct APIDispatchThread: View {
                     Button { Task { await send() } } label: { Image(systemName:"paperplane.fill").padding(8) }.accessibilityLabel("Odeslat zprávu").disabled(busy || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || draft.utf16.count>4000)
                     }
                 }.padding().background(.regularMaterial)
+            }
+        }
+        .sheet(isPresented:$showSchedule) {
+            NavigationStack {
+                List {
+                    if let problem { Text(problem).foregroundStyle(.secondary) }
+                    if scheduled.isEmpty { Text("Žádné naplánované zprávy.") }
+                    ForEach(scheduled,id:\.id){item in
+                        VStack(alignment:.leading,spacing:6){
+                            Text(item["text"].string)
+                            Text(Date(timeIntervalSince1970:item["sendAt"].double/1000).formatted(date:.abbreviated,time:.shortened)).font(.caption)
+                            Text(["pending":"Čeká na odeslání","sent":"Odesláno","cancelled":"Zrušeno","blocked":"Zablokováno"][item["state"].string] ?? item["state"].string).font(.caption)
+                            if item["urgent"].bool { Label("Urgentní",systemImage:"exclamationmark.triangle").foregroundStyle(.red).font(.caption) }
+                            if item["state"].string=="pending" { Button("Zrušit zprávu",role:.destructive){Task{await loadScheduled(cancelID:item.id)}}.disabled(busy) }
+                        }
+                    }
+                }.navigationTitle("Naplánované zprávy").toolbar { ToolbarItem(placement:.cancellationAction){Button("Zavřít"){showSchedule=false}};ToolbarItem(placement:.topBarTrailing){Button("Obnovit"){Task{await loadScheduled()}}.disabled(busy)} }
             }
         }
         .sheet(isPresented:$jobPicker) { NavigationStack { APIDispatchJobPicker(store:store,conversationID:conversation.id){job in attachedJob=job;jobDecision="";jobPicker=false} } }
@@ -133,6 +162,18 @@ struct APIDispatchThread: View {
             }
         }
         .onChange(of:store.online) { _,online in if !online { reset();problem="Dispečink vyžaduje internet." } }
+    }
+    @MainActor private func loadScheduled(cancelID:String?=nil)async {
+        guard canSchedule,!busy else{return}
+        let ticket=store.generation
+        busy=true;problem=nil
+        defer{busy=false}
+        do {
+            if let cancelID{_ = try await store.dispatchRequest(schedulePath+"/"+cancelID,method:"DELETE")}
+            let result=try await store.dispatchRequest(schedulePath)
+            guard !Task.isCancelled,ticket==store.generation else{return}
+            scheduled=result["scheduled"].array
+        }catch{if ticket==store.generation{problem=error.localizedDescription}}
     }
     @MainActor private func confirmDecision(_ message:APIValue) async {
         guard canSend,!busy,message["canAcknowledge"].bool else{return}
@@ -184,7 +225,7 @@ struct APIDispatchThread: View {
             acknowledged.insert(id)
         }catch{}
     }
-    private func reset() { urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
+    private func reset() { scheduleEnabled=false;showSchedule=false;scheduled=[];retrySendAt=0; urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
@@ -207,7 +248,9 @@ struct APIDispatchThread: View {
         let jobID=attachedJob?.id ?? ""
         let decision=store.manager && !jobID.isEmpty ? jobDecision : ""
         let urgentFlag=store.manager && urgent
-        if retryText != value || retryJob != jobID || retryDecision != decision || retryUrgent != urgentFlag || retryID.isEmpty { retryID=UUID().uuidString;retryText=value;retryJob=jobID;retryDecision=decision;retryUrgent=urgentFlag }
+        let sendAt=canSchedule && scheduleEnabled ? (scheduleDate.timeIntervalSince1970*1000).rounded() : 0
+        if sendAt>0 && (!jobID.isEmpty || scheduleDate<=Date()){problem="Vyberte budoucí čas a odeberte připojenou zakázku.";return}
+        if retryText != value || retryJob != jobID || retryDecision != decision || retryUrgent != urgentFlag || retrySendAt != sendAt || retryID.isEmpty { retryID=UUID().uuidString;retryText=value;retryJob=jobID;retryDecision=decision;retryUrgent=urgentFlag;retrySendAt=sendAt }
         busy=true;problem=nil
         defer { busy=false }
         do {
@@ -215,11 +258,13 @@ struct APIDispatchThread: View {
             if !jobID.isEmpty{payload["jobId"] = .s(jobID)}
             if !decision.isEmpty{payload["jobDecision"] = .s(decision)}
             if urgentFlag{payload["urgent"] = .bool(true)}
+            if sendAt>0{payload["sendAt"] = .number(sendAt)}
             let result=try await store.dispatchRequest(path,body:.object(payload))
             guard !Task.isCancelled,ticket==store.generation,store.online else { return }
             let message=result["message"]
-            messages=[message]+messages.filter{$0.id != message.id}
-            draft="";retryID="";retryText=""
+            if !message.isNull{messages=[message]+messages.filter{$0.id != message.id}}
+            if !result["scheduled"].isNull{problem="Zpráva naplánována."}
+            draft="";retryID="";retryText="";retrySendAt=0;scheduleEnabled=false;urgent=false;attachedJob=nil;jobDecision=""
         } catch {
             guard ticket==store.generation,!Task.isCancelled else { return }
             if let failure=error as? APIError,[401,403,404].contains(failure.status) { reset() }
