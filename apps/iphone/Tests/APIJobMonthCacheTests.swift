@@ -19,6 +19,16 @@ final class APIJobMonthCacheTests:XCTestCase {
         XCTAssertEqual(month["calendar"]["undatedCount"],.n(1))
         XCTAssertEqual(month["calendar"]["days"].array.map{$0["count"].int},[1,1])
     }
+    func testMultiDayJobAppearsAcrossMonthBoundary(){
+        let row=job("multi","2026-11-30").merged(["dueEndDate":.s("2026-12-02")])
+        XCTAssertTrue(APIJobMonthCache.inMonth(row,"2026-12"))
+        XCTAssertTrue(APIJobMonthCache.occurs(row,on:"2026-12-01"))
+        XCTAssertFalse(APIJobMonthCache.occurs(row,on:"2026-12-03"))
+        let state=APIJobMonthState(months:["2026-12":APIJobMonthSnapshot(jobs:[row],savedAt:Date(),revision:1)])
+        let page=APIJobMonthCache.result(path:"/api/jobs?order=schedule&state=all&month=2026-12&day=2026-12-02",state:state,today:today)!
+        XCTAssertEqual(page["jobs"].array.map(\.id),["multi"])
+        XCTAssertEqual(page["calendar"]["days"].array.map{$0["date"].string},["2026-12-01","2026-12-02"])
+    }
     func testThreeMonthsAndYearBoundary(){
         XCTAssertEqual(APIJobMonthCache.months(containing:today),["2026-11","2026-10","2026-12"])
         XCTAssertEqual(APIJobMonthCache.months(containing:"2027-01-01"),["2027-01","2026-12","2027-02"])
