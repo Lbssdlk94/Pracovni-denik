@@ -5,7 +5,7 @@ import {workspaceDisciplineSql} from './workspace-policy.js';
 import {normalizeFeatures,featureEnabled} from '../web/features.js';
 import {tenantPolicy,tenantFeaturePolicy} from './tenant-platform.js';
 import {pushBytes,pushEndpoint,sendWebPush,pushDiagnostic} from './web-push.js';
-import {dispatchScope} from './dispatch.js';
+import {dispatchScope,dispatchScheduledMessages} from './dispatch.js';
 // Recheck access on every inbox read, mark-read and delivery, including assignment/role changes.
 const notificationDispatchAccess=`EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=n.resource_id AND msg.author_id<>actor.user_id AND ${dispatchScope('actor')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
 const notificationAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=n.user_id AND (
@@ -39,6 +39,7 @@ export async function runJobBreakReminders(env,{now=Date.now()}={}){
 }
 export async function runScheduledBreakReminders(env){
  if(await workspaceTransferFrozen(env))return;
+ if(!(await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first()))await dispatchScheduledMessages(env);
  for(const context of await workspaceScheduledContexts(env)){await runJobBreakReminders(context);await dispatchNotifications(context);}
 }
 export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){const policy=await tenantPolicy(env);if(!policy.active||!policy.modules.notifications)return {sent:0,skipped:'license'};}
