@@ -25,6 +25,28 @@ export async function handleOffice(request,env,m,h){
  const id=validId(match[2]||'');if(method==='GET'){const row=await read(id);if(!row)fail(404,'Záznam nenalezen.');return json({item:map(row)});}
  const b=await body(request,12000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Neplatný záznam.');
  const old=await read(id),now=Date.now();
+ // Atomic conversion: deterministic job ID plus version fence. No separate
+ // client-side create/link sequence that could leave an orphan or duplicate.
+ if(isInquiry&&method==='POST'){
+  if(!old)fail(404,'Poptávka nenalezena.');
+  if(old.job_id)return json({item:map(old),replayed:true});
+  if(h.features?.jobs===false)fail(403,'Zakázky jsou vypnuté.');
+  if(old.status==='rejected')fail(409,'Zamítnutou poptávku nejprve znovu otevřete.');
+  if(b.version!==old.version)fail(409,'Poptávka se mezitím změnila.');
+  const jobType=b.jobType||'survey';if(!['survey','installation','service'].includes(jobType))fail(400,'Vyberte druh zakázky.');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('inquiry:'+id));
+  const jobId='inq_'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  const title=cleanText(b.title??('Poptávka – '+old.name).slice(0,120),120,true);
+  const description=[old.description,old.phone?'Telefon: '+old.phone:'',old.email?'E-mail: '+old.email:''].filter(Boolean).join('\n').slice(0,4000);
+  const discipline=m._workspace?old.discipline:null;
+  const gate='EXISTS(SELECT 1 FROM work_inquiries r WHERE r.id=? AND r.version=? AND r.job_id IS NULL AND r.status<>\'rejected\' AND '+access+')';
+  const insert=env.DB.prepare("INSERT OR IGNORE INTO jobs(id,discipline,title,job_type,description,address,customer_name,assigned_to,assigned_name,due_date,status,created_at,updated_at,created_by,updated_by,service_operation) SELECT ?,?,?,?,?,?,?,'','','','planned',?,?,?,?,? WHERE "+gate).bind(jobId,discipline,title,jobType,description,old.address,old.name,now,now,m.user_id,m.user_id,'inquiry:'+id,id,b.version,m.user_id);
+  const link=env.DB.prepare("UPDATE work_inquiries AS r SET status='converted',job_id=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND job_id IS NULL AND status<>'rejected' AND "+access+" AND EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=? AND deleted=0)").bind(jobId,now,id,b.version,m.user_id,jobId,'inquiry:'+id);
+  await env.DB.batch([insert,link]);
+  const saved=await read(id);if(!saved||saved.job_id!==jobId)fail(409,'Poptávku se nepodařilo převést. Obnovte seznam.');
+  return json({item:map(saved)});
+ }
+
  if(method==='PUT'){
   if(old){if(b.version!==0)fail(409,'Záznam již existuje.');return json({item:map(old),replayed:true});}
   if(b.version!==0)fail(409,'Záznam již neexistuje.');
@@ -58,7 +80,7 @@ export async function handleOffice(request,env,m,h){
    if(!result.meta.changes)fail(409,'Záznam se změnil.');
   }else{
    if(!['approved','rejected'].includes(b.status)||old.status!=='pending')fail(400,'Lze rozhodnout pouze o čekajícím záznamu.');
-   const result=await env.DB.prepare("UPDATE work_finances AS r SET status=?,version=version+1 WHERE id=? AND version=? AND "+access).bind(b.status,id,b.version,m.user_id).run();
+   const result=await env.DB.prepare("UPDATE work_finances AS r SET status=?,version=version+1 WHERE id=? AND version=? AND "+access+" AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))").bind(b.status,id,b.version,m.user_id,m.user_id).run();
    if(!result.meta.changes)fail(409,'Záznam se změnil.');
   }
  }else fail(405,'Nepodporovaná operace.');
