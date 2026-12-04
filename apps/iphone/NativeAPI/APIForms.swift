@@ -100,6 +100,7 @@ struct APIEntityEditor: View {
         if !store.enabled("customers"){result=result.filter{$0.id != "customerId" && $0.id != "customerAddressId"}}
         if !store.enabled("gardens"){result=result.filter{$0.id != "gardenId"}}
         if !store.enabled("pump"){result=result.filter{$0.id != "pumpType"}}
+        if resource.entity == .customers && (!store.manager || store.isRolePreview) { result.removeAll { $0.id.hasPrefix("reliability") } }
         if resource.entity == .customers && isNew { result.removeAll { $0.id == "directoryArchived" } }
         if resource.entity == .customers && !isNew{result=result.filter{$0.id != "discipline"}}
         result=result.map{field in var f=field;if f.id=="discipline"{f.required=true;f.choices=f.choices.filter{store.me["workspace"]["disciplines"].array.contains(.s($0.id))}};return f}
@@ -146,6 +147,11 @@ struct APIEntityEditor: View {
         if resource.entity == .customers {
             if value["directoryArchived"].isNull { value["directoryArchived"] = .bool(original["archived"].bool) }
             if value["contactKind"].string.isEmpty { value["contactKind"] = .s("customer") }
+            if store.manager && !store.isRolePreview {
+                if value["reliabilityStatus"].string.isEmpty { value["reliabilityStatus"] = .s("unverified") }
+                if value["reliabilityReason"].isNull { value["reliabilityReason"] = .s("") }
+                if value["reliabilityNote"].isNull { value["reliabilityNote"] = .s("") }
+            }
         }
         if resource.entity == .gardens && !store.me["workspace"].isNull{if value["discipline"].string.isEmpty{value["discipline"]=resource.initial(store)["discipline"]};if !touched.contains("notes") && !value["workNotes"][value["discipline"].string].isNull{value["notes"]=value["workNotes"][value["discipline"].string]}}
         do {
