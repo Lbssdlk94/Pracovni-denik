@@ -1,4 +1,6 @@
 import {workspaceDisciplineSql,workspaceJobScope} from './workspace-policy.js';
+import {tenantFeaturePolicy} from './tenant-platform.js';
+import {normalizeFeatures} from '../web/features.js';
 const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
 export const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor,'dispatch')})))`;
@@ -114,6 +116,21 @@ export async function handleDispatch(request,env,m,h){
   const result=await db.batch([create,join]);if(!result[0].meta.changes)fail(403,'Některý účastník nemá přístup do oboru.');
   const created=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor);if(!created)fail(409,'Přístup se změnil.');return respond({conversation:dto(created)});
  }
+ const schedule=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/scheduled(?:\/([-\w]{1,100}))?$/);
+ if(schedule){
+  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Zprávy plánuje správce.');
+  const [cid,sid]=schedule.slice(1);
+  if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND c.discipline='local' AND "+dispatchAccess,cid,actor))fail(404,'Plánování je dostupné v samostatné instalaci.');
+  if(method==='GET'&&!sid){
+   const list=await rows("SELECT id,body,send_at,state FROM dispatch_scheduled WHERE conversation_id=? AND author_id=? ORDER BY send_at DESC LIMIT 100",cid,actor);
+   return respond({scheduled:list.map(r=>({id:r.id,text:r.body.startsWith(urgentPrefix+'\n')?r.body.slice(urgentPrefix.length+1):r.body,urgent:r.body.startsWith(urgentPrefix+'\n'),sendAt:r.send_at,state:r.state}))});
+  }
+  if(method==='DELETE'&&sid){
+   const result=await db.prepare("UPDATE dispatch_scheduled SET state='cancelled' WHERE id=? AND conversation_id=? AND author_id=? AND state='pending'").bind(sid,cid,actor).run();
+   if(!result.meta.changes)fail(409,'Zprávu již nelze zrušit.');return respond({ok:true});
+  }
+  fail(405,'Nepodporovaná metoda.');
+ }
  const jobPicker=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/jobs$/);
  if(jobPicker&&method==='GET'){
   if(h.features?.jobs===false)fail(403,'Zakázky jsou vypnuté.');
@@ -147,7 +164,16 @@ export async function handleDispatch(request,env,m,h){
  }
  if(b.urgent)value=urgentPrefix+'\n'+value;
  if(value.length>4000)fail(400,'Zpráva je příliš dlouhá.');
- await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.jobDecision||b.urgent?1:0,actor,actor).run();
+ if(b.sendAt!=null){
+  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Zprávy plánuje správce.');
+  if(conversation.discipline!=='local'||b.jobId!=null)fail(400,'Plánování zatím podporuje textové zprávy v samostatné instalaci.');
+  if(!Number.isSafeInteger(b.sendAt)||b.sendAt<=now||b.sendAt>now+90*86400000)fail(400,'Vyberte budoucí čas nejvýše za 90 dní.');
+  await db.prepare("INSERT OR IGNORE INTO dispatch_scheduled(id,conversation_id,author_id,body,send_at,created_at) SELECT ?,c.id,?,?,?,? FROM dispatch_conversations c WHERE c.id=? AND c.discipline='local' AND "+dispatchAccess+" AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN "+dispatchManagers+") AND NOT EXISTS(SELECT 1 FROM dispatch_messages WHERE id=?)").bind(b.id,actor,value,b.sendAt,now,cid,actor,actor,b.id).run();
+  const saved=await read("SELECT * FROM dispatch_scheduled WHERE id=? AND conversation_id=? AND author_id=?",b.id,cid,actor);
+  if(!saved||saved.body!==value||saved.send_at!==b.sendAt||saved.state!=='pending')fail(409,'Zprávu nelze naplánovat.');
+  return respond({scheduled:{id:saved.id,sendAt:saved.send_at,state:saved.state}});
+ }
+ await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND NOT EXISTS(SELECT 1 FROM dispatch_scheduled WHERE id=?) AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.id,b.jobDecision||b.urgent?1:0,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
  if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
  // Enqueue only generic notices for current authorized recipients, never message text.
@@ -159,4 +185,25 @@ export async function handleDispatch(request,env,m,h){
  AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=recipient.user_id)
  AND msg.created_at>? `).bind(row.id,actor,now-86400000).run();
  return respond({message:await message(row)});
+}
+
+/** Cron entry point. Standalone installations only; no cross-workspace writes. */
+export async function dispatchScheduledMessages(env,now=Date.now()){
+ const db=env.DB;
+ if(await db.prepare("SELECT 1 FROM workspaces LIMIT 1").first())return {sent:0,skipped:'workspace'};
+ const policy=await tenantFeaturePolicy(env,normalizeFeatures({}));
+ if(!policy.features.dispatch)return {sent:0,skipped:'license'};
+ const due=(await db.prepare("SELECT id,author_id FROM dispatch_scheduled WHERE state='pending' AND send_at<=? ORDER BY send_at,id LIMIT 50").bind(now).all()).results;
+ let sent=0;
+ for(const row of due){
+  const gate="s.state='pending' AND s.send_at<=? AND c.discipline='local' AND "+dispatchAccess+" AND EXISTS(SELECT 1 FROM members WHERE user_id=s.author_id AND role IN "+dispatchManagers+")";
+  const insert=db.prepare("INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT s.id,s.conversation_id,s.author_id,s.body,? FROM dispatch_scheduled s JOIN dispatch_conversations c ON c.id=s.conversation_id WHERE s.id=? AND "+gate).bind(now,row.id,now,row.author_id);
+  const mark=db.prepare("UPDATE dispatch_scheduled SET state=CASE WHEN EXISTS(SELECT 1 FROM dispatch_messages msg WHERE msg.id=dispatch_scheduled.id AND msg.author_id=dispatch_scheduled.author_id AND msg.conversation_id=dispatch_scheduled.conversation_id AND msg.body=dispatch_scheduled.body) THEN 'sent' ELSE 'blocked' END WHERE id=? AND state='pending' AND send_at<=?").bind(row.id,now);
+  const notices=db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
+   SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,19)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,'Máte novou zprávu v Dispečinku.',msg.created_at
+   FROM dispatch_scheduled s JOIN dispatch_messages msg ON msg.id=s.id JOIN dispatch_conversations c ON c.id=msg.conversation_id CROSS JOIN members recipient
+   WHERE s.id=? AND s.state='sent' AND recipient.user_id<>msg.author_id AND ${dispatchScope('recipient')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id)) AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=recipient.user_id)`).bind(row.id);
+  const result=await db.batch([insert,mark,notices]);sent+=Number(result[0].meta.changes||0);
+ }
+ return {sent};
 }
