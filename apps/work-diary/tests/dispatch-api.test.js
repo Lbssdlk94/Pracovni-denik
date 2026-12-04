@@ -77,3 +77,44 @@ test('Dispatch 0.5.0 shares live job cards only with users who can access the jo
   assert.equal((await ok(await call(env,path+'/messages',people.worker))).messages[0].jobUnavailable,true);
  }finally{env.sqlite.close();}
 });
+
+test('Dispatch 0.5.1 and 0.5.2: manager decision and explicit idempotent acknowledgement',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  for(const role of ['worker','reader']){
+   await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role}));
+   await ok(await call(env,'/api/me',people[role]));
+  }
+  await ok(await call(env,'/api/gardens',people.owner,'POST',{id:'ack-garden',name:'Zahrada',address:'Blatná',notes:''}));
+  await ok(await call(env,'/api/jobs/ack-job',people.owner,'PUT',{version:0,title:'Výjezd',gardenId:'ack-garden',address:'Blatná',assignedTo:people.worker.id,dueDate:'2027-01-15',status:'planned'}));
+  await ok(await call(env,base,people.owner,'POST',{id:'ack-group',title:'Tým',memberIds:[people.worker.id,people.reader.id]}));
+  const path=base+'/ack-group',msg=path+'/messages',ack=msg+'/decision/acknowledge';
+  const payload={id:'decision',text:'Sraz v sedm.',jobId:'ack-job',jobDecision:'confirmed'};
+  assert.equal((await call(env,msg,people.worker,'POST',payload)).status,403);
+  const sent=(await ok(await call(env,msg,people.owner,'POST',payload))).message;
+  assert.equal(sent.jobDecision,'confirmed');
+  assert.equal(sent.acknowledgements.length,1);
+  assert.equal(sent.acknowledgements[0].userId,people.worker.id);
+  assert.equal(sent.acknowledgements[0].acknowledgedAt,null);
+  await ok(await call(env,path+'/read',people.worker,'POST',{messageIds:['decision']}));
+  const read=(await ok(await call(env,msg,people.worker))).messages[0];
+  assert.equal(read.acknowledgedAt,null);
+  assert.equal(read.canAcknowledge,true);
+  assert.equal(read.acknowledgements,undefined);
+  assert.equal((await call(env,ack,people.owner,'POST',{})).status,403);
+  assert.equal((await call(env,ack,people.reader,'POST',{})).status,403);
+  const first=(await ok(await call(env,ack,people.worker,'POST',{userId:people.reader.id}))).message;
+  assert.ok(first.acknowledgedAt>0);
+  const second=(await ok(await call(env,ack,people.worker,'POST',{}))).message;
+  assert.equal(second.acknowledgedAt,first.acknowledgedAt);
+  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM dispatch_acknowledgements').get().n,1);
+  const history=(await ok(await call(env,msg,people.owner))).messages[0];
+  assert.equal(history.acknowledgements[0].acknowledgedAt,first.acknowledgedAt);
+  await ok(await call(env,msg,people.owner,'POST',{id:'plain',text:'Ahoj'}));
+  assert.equal((await call(env,msg+'/plain/acknowledge',people.worker,'POST',{})).status,403);
+  env.sqlite.prepare('UPDATE jobs SET deleted=1 WHERE id=?').run('ack-job');
+  assert.equal((await call(env,ack,people.worker,'POST',{})).status,403);
+ }finally{env.sqlite.close();}
+});
