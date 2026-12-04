@@ -167,7 +167,7 @@ export async function handleDispatch(request,env,m,h){
   const page=result.slice(0,50),last=page.at(-1);return respond({messages:await Promise.all(page.map(message)),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
  }
  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
- const b=await body(request,7100000);if(!b||!idOk(b.id)||typeof b.text!=='string'||(!b.text.trim()&&!b.attachment)||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
+ const b=await body(request,7100000);if(!b||!idOk(b.id)||typeof b.text!=='string'||(!b.text.trim()&&!b.attachment&&b.jobId==null)||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
  const text=b.text.trim(),now=Date.now();
  if(text.startsWith(jobPrefix)||text.startsWith(decisionPrefix)||text.startsWith(urgentPrefix)||text.startsWith(attachmentPrefix))fail(400,'Neplatný formát zprávy.');
  let value=text,upload=null;
