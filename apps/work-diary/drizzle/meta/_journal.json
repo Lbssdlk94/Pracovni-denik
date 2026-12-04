@@ -421,6 +421,13 @@
       "when": 1796402000000,
       "tag": "0059_customer_reliability",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796403000000,
+      "tag": "0060_job_date_ranges",
+      "breakpoints": true
     }
   ]
 }
