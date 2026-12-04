@@ -174,14 +174,14 @@ export async function handleDispatch(request,env,m,h){
  if(b.attachment!=null){
   if(b.sendAt!=null||b.jobId!=null)fail(400,'Přílohu zatím nelze kombinovat s plánováním ani kartou zakázky.');
   if(m._workspace?.state==='read_only')fail(403,'Režim pouze pro čtení.');
-  const a=b.attachment,types={'image/jpeg':/\\.jpe?g$/i,'image/png':/\\.png$/i,'image/webp':/\\.webp$/i,'application/pdf':/\\.pdf$/i,'text/plain':/\\.txt$/i,'application/vnd.openxmlformats-officedocument.wordprocessingml.document':/\\.docx$/i,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\\.xlsx$/i};
-  if(!a||typeof a.name!=='string'||a.name.length>150||/[\\/\\\\\\u0000-\\u001f\\u007f]/.test(a.name)||!Object.hasOwn(types,a.mimeType)||!types[a.mimeType].test(a.name)||typeof a.data!=='string'||a.data.length>6990508)fail(400,'Vyberte podporovaný soubor do 5 MB.');
+  const a=b.attachment,types={'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i,'image/webp':/\.webp$/i,'application/pdf':/\.pdf$/i,'text/plain':/\.txt$/i,'application/vnd.openxmlformats-officedocument.wordprocessingml.document':/\.docx$/i,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\.xlsx$/i};
+  if(!a||typeof a.name!=='string'||a.name.length>150||/[\\/\u0000-\u001f\u007f]/.test(a.name)||!Object.hasOwn(types,a.mimeType)||!types[a.mimeType].test(a.name)||typeof a.data!=='string'||a.data.length>6990508)fail(400,'Vyberte podporovaný soubor do 5 MB.');
   let bytes;try{bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));}catch{fail(400,'Neplatný obsah přílohy.');}
   if(!bytes.length||bytes.length>5*1024*1024)fail(400,'Příloha smí mít nejvýše 5 MB.');
   const head=new TextDecoder().decode(bytes.slice(0,16)),type=a.mimeType;
   if(type==='image/jpeg'&&!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||type==='image/png'&&![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)||type==='image/webp'&&!(head.startsWith('RIFF')&&head.slice(8,12)==='WEBP')||type==='application/pdf'&&!head.startsWith('%PDF-')||type.includes('openxmlformats')&&!(bytes[0]===80&&bytes[1]===75&&bytes[2]===3&&bytes[3]===4))fail(400,'Obsah přílohy neodpovídá formátu.');
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
-  const meta={name:a.name,mimeType:type,size:bytes.length,hash};const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(meta)))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  const meta={name:a.name,mimeType:type,size:bytes.length,hash};const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(meta)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   value=attachmentPrefix+encoded+']\n'+text;upload={key:'dispatch-files/'+b.id+'/'+hash,bytes};
  }
  if(b.urgent!=null&&typeof b.urgent!=='boolean')fail(400,'Neplatná priorita.');
@@ -215,7 +215,7 @@ export async function handleDispatch(request,env,m,h){
  if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
  // Enqueue only generic notices for current authorized recipients, never message text.
  await db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
- SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,19)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,CASE WHEN substr(msg.body,1,19)='[dispatch-urgent:v1]' THEN 'Máte urgentní oznámení. Otevřete Dispečink.' ELSE 'Máte novou zprávu v Dispečinku.' END,msg.created_at
+ SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN 'Máte urgentní oznámení. Otevřete Dispečink.' ELSE 'Máte novou zprávu v Dispečinku.' END,msg.created_at
  FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id CROSS JOIN members recipient
  WHERE msg.id=? AND msg.author_id=? AND recipient.user_id<>msg.author_id AND ${dispatchScope('recipient')}
  AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id))
@@ -237,7 +237,7 @@ export async function dispatchScheduledMessages(env,now=Date.now()){
   const insert=db.prepare("INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT s.id,s.conversation_id,s.author_id,s.body,? FROM dispatch_scheduled s JOIN dispatch_conversations c ON c.id=s.conversation_id WHERE s.id=? AND "+gate).bind(now,row.id,now,row.author_id);
   const mark=db.prepare("UPDATE dispatch_scheduled SET state=CASE WHEN EXISTS(SELECT 1 FROM dispatch_messages msg WHERE msg.id=dispatch_scheduled.id AND msg.author_id=dispatch_scheduled.author_id AND msg.conversation_id=dispatch_scheduled.conversation_id AND msg.body=dispatch_scheduled.body) THEN 'sent' ELSE 'blocked' END WHERE id=? AND state='pending' AND send_at<=?").bind(row.id,now);
   const notices=db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
-   SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,19)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,'Máte novou zprávu v Dispečinku.',msg.created_at
+   SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,'Máte novou zprávu v Dispečinku.',msg.created_at
    FROM dispatch_scheduled s JOIN dispatch_messages msg ON msg.id=s.id JOIN dispatch_conversations c ON c.id=msg.conversation_id CROSS JOIN members recipient
    WHERE s.id=? AND s.state='sent' AND recipient.user_id<>msg.author_id AND ${dispatchScope('recipient')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id)) AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=recipient.user_id)`).bind(row.id);
   const result=await db.batch([insert,mark,notices]);sent+=Number(result[0].meta.changes||0);
