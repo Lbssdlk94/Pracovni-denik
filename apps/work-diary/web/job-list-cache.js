@@ -1,4 +1,4 @@
-import {pragueToday,moveJobMonth} from './job-schedule.js?v=workspace-roles-v1';
+import {pragueToday,moveJobMonth,jobMonthDays} from './job-schedule.js?v=workspace-roles-v1';
 import {compareWorkJobs} from './job-workflow-model.js?v=workspace-roles-v1';
 
 export const JOB_CACHE_KEY='job-list-cache-v1';
@@ -9,6 +9,8 @@ const ascii=s=>String(s||'').replace(/[A-Z]/g,c=>c.toLowerCase());
 const sortedPath=url=>{url.searchParams.sort();return url.pathname+'?'+url.searchParams;};
 const clone=value=>structuredClone(value);
 const summary=job=>{const {gardenNotes,customerContact,...row}=job;return {...row,...customerContact?{customerContact:{id:customerContact.id,name:customerContact.name}}:{}};};
+const occurs=(j,d)=>!!j.dueDate&&j.dueDate<=d&&(j.dueEndDate||j.dueDate)>=d;
+const inMonth=(j,m)=>!j.dueDate||j.dueDate<=m+'-31'&&(j.dueEndDate||j.dueDate)>=m+'-01';
 const validDay=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day+'T12:00:00Z').toISOString().slice(0,10)===day;
 function query(path,now){
  const url=new URL(path,'https://cache.invalid');if(url.pathname!=='/api/jobs')return null;
@@ -29,9 +31,9 @@ export function deriveCachedJobs(info,snapshots){
   (info.state==='all'||info.state==='active'&&job.status!=='done'||job.status===info.state)&&(!info.type||job.jobType===info.type)&&
   (!info.protocol||job.status==='done'&&(info.protocol==='unfinished'?['missing','draft'].includes(job.protocolStatus||'missing'):(job.protocolStatus||'missing')===info.protocol))&&
   (!assignee||job.assignedTo===assignee||(job.assignedTos||[]).includes(assignee))&&(!discipline||discipline==='all'||!job.discipline||job.discipline===discipline)&&
-  (!search||[job.title,job.description,job.address,job.customerName].some(v=>ascii(v).includes(search)))&&(!info.from||job.dueDate>=info.from&&job.dueDate<=info.to));
+  (!search||[job.title,job.description,job.address,job.customerName].some(v=>ascii(v).includes(search)))&&(!info.from||job.dueDate&&job.dueDate<=info.to&&(job.dueEndDate||job.dueDate)>=info.from));
  let calendar;
- if(!info.from){const counts=new Map();for(const j of rows)counts.set(j.dueDate,(counts.get(j.dueDate)||0)+1);calendar={days:[...counts].filter(([day])=>day).sort().map(([date,count])=>({date,count})),undatedCount:counts.get('')||0};if(info.day)rows=rows.filter(j=>j.dueDate===(info.day==='undated'?'':info.day));}
+ if(!info.from){const counts=new Map();for(const j of rows){if(!j.dueDate){counts.set('',(counts.get('')||0)+1);continue;}for(const d of jobMonthDays(info.months[0]).filter(Boolean))if(occurs(j,d))counts.set(d,(counts.get(d)||0)+1);}calendar={days:[...counts].filter(([day])=>day).sort().map(([date,count])=>({date,count})),undatedCount:counts.get('')||0};if(info.day)rows=rows.filter(j=>info.day==='undated'?!j.dueDate:occurs(j,info.day));}
  if(rows.length>500)return null; // Large result sets retain real server cursors.
  return {jobs:rows.sort(compareWorkJobs),nextCursor:null,...(calendar?{calendar}:{})};
 }
@@ -51,7 +53,7 @@ export function createJobListCache({read,change,send,getSession,online=()=>true,
   await update(state=>({entries:[],months:state.months.map(entry=>{
    if(entry.scope!==who)return entry;
    const replacements=new Set(rows.map(j=>j.id));let jobs=entry.jobs.filter(j=>j.id!==removed&&!replacements.has(j.id));
-   jobs.push(...rows.filter(j=>(!j.dueDate||j.dueDate.startsWith(entry.month+'-'))&&(!entry.discipline||entry.discipline==='all'||!j.discipline||j.discipline===entry.discipline)).map(summary));
+   jobs.push(...rows.filter(j=>inMonth(j,entry.month)&&(!entry.discipline||entry.discipline==='all'||!j.discipline||j.discipline===entry.discipline)).map(summary));
    return {...entry,jobs,dirty:true};
   })}));
  }
