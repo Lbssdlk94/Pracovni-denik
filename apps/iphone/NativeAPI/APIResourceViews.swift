@@ -32,7 +32,7 @@ struct APIResourceList: View {
             if loading && rows.isEmpty { ProgressView("Načítám…") }
             if let problem { Text(problem).foregroundStyle(DiaryStyle.warning) }
             ForEach(visible,id:\.id) { row in
-                NavigationLink { APIEntityDetail(store:store,resource:resource,initial:row) } label: { APIRecordRow(entity:resource.entity,value:row,distance:resource.entity == .gardens ? APIPlaces.distance(row,from:location.position) : nil) }
+                NavigationLink { APIEntityDetail(store:store,resource:resource,initial:row) } label: { APIRecordRow(entity:resource.entity,value:row,distance:resource.entity == .gardens ? APIPlaces.distance(row,from:location.position) : nil,showReliability:store.manager && !store.isRolePreview) }
                     .listRowBackground(DiaryStyle.surface).accessibilityIdentifier("api-record-"+row.id)
             }
             if !loading && visible.isEmpty { Text("Žádné záznamy pro tento výběr.").foregroundStyle(.secondary) }
@@ -91,6 +91,7 @@ struct APIRecordRow: View {
     let entity: APIEntity
     let value: APIValue
     var distance:String?=nil
+    var showReliability=false
     var body: some View {
         HStack(spacing:13) {
             Image(systemName:entity.symbol).font(.title3).foregroundStyle(DiaryStyle.accent).frame(width:42,height:42).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:13))
@@ -104,6 +105,7 @@ struct APIRecordRow: View {
                     if value["status"].string == "done" { Text(APIFormat.protocolState(value["protocolStatus"].string)).font(.caption).foregroundStyle(DiaryStyle.accent) }
                 }
                 if entity == .customers {
+                    if showReliability && !value["reliabilityStatus"].string.isEmpty { APICustomerReliabilityBadge(status:value["reliabilityStatus"].string) }
                     if value["archived"].bool { Text("Archivovaný kontakt").font(.caption).foregroundStyle(.secondary) }
                     if ["supplier","both"].contains(value["contactKind"].string) { Text(value["contactKind"].string == "both" ? "Zákazník i dodavatel" : "Dodavatel").font(.caption).foregroundStyle(.secondary) }
                 }
@@ -114,6 +116,23 @@ struct APIRecordRow: View {
             }.frame(maxWidth:.infinity,alignment:.leading)
             if entity == .customers, let phone=value["phones"].array.first?["number"].string,let url=URL(string:"tel:"+phone.filter{"+0123456789".contains($0)}) { Link(destination:url){Image(systemName:"phone").frame(width:44,height:44)}.accessibilityLabel("Zavolat") }
         }.padding(.vertical,8)
+    }
+}
+struct APICustomerReliabilityBadge: View {
+    let status: String
+    private var title: String {
+        ["reliable":"Spolehlivý","unverified":"Neověřený","problematic":"Problematický","unreliable":"Nespolehlivý"][status] ?? "Neověřený"
+    }
+    private var color: Color {
+        switch status {
+        case "reliable": return .green
+        case "problematic": return .orange
+        case "unreliable": return .red
+        default: return .secondary
+        }
+    }
+    var body: some View {
+        Label(title, systemImage:"circle.fill").font(.caption.weight(.medium)).foregroundStyle(color)
     }
 }
 enum APIFormat {
@@ -269,6 +288,14 @@ struct APIEntityDetail: View {
                 APIReadFields(value:record,fields:resource.fields.filter{["name","contactKind","contacts","email","phones","addresses","contactNotes"].contains($0.id)})
                 ForEach(Array(record["phones"].array.enumerated()),id:\.offset){_,p in if let url=URL(string:"tel:"+p["number"].string.filter{"+0123456789".contains($0)}){Link("Zavolat "+p["number"].string,destination:url).frame(minHeight:44)}}
             }.diaryCard()
+            if store.manager && !store.isRolePreview && !record["reliabilityStatus"].string.isEmpty {
+                VStack(alignment:.leading,spacing:10) {
+                    Text("Interní hodnocení zákazníka").font(.headline)
+                    APICustomerReliabilityBadge(status:record["reliabilityStatus"].string)
+                    APIReadFields(value:record,fields:resource.fields.filter{["reliabilityReason","reliabilityNote"].contains($0.id)})
+                    Text("Pouze pro správce a vlastníka.").font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth:.infinity,alignment:.leading).diaryCard()
+            }
             link("Zahrady",.gardens,seed:.object(["customerId":.s(record.id)]))
             link("Zakázky",.jobs,seed:.object(["customerId":.s(record.id)]))
             if store.enabled("subscriptions") { link("Servisní předplatné",.subscriptions,seed:.object(["customerId":.s(record.id)])) }
