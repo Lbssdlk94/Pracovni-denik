@@ -9,13 +9,15 @@ export function jobMapPeriod(range,day,to=day){
  if(range==='month'){const from=day.slice(0,7)+'-01',d=new Date(from+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);return {from,to:d.toISOString().slice(0,10)};}
  if(range==='custom')return {from:day,to};return null;
 }
-export function moveJobMapPeriod(range,day,offset){if(range==='month'){const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+offset);return d.toISOString().slice(0,10);}return moveTimelineDay(day,offset*(range==='week'?7:1));}
+export function moveJobMapPeriod(range,day,offset){if(range==='month'){const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+offset);return d.toISOString().slice(0,10);}return moveTimelineDay(day,offset*(['week','all','undated'].includes(range)?7:1));}
 export function mapJobOnDay(job,day){
  const term=job.mapTerms?.find(t=>t.date===day);if(!term)return {...job,dueDate:day};
  const minute=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||'')?Number(t.slice(0,2))*60+Number(t.slice(3)):null,start=minute(term.start),end=minute(term.end),people=term.people?.length?term.people:job.assignedTos;
  return {...job,dueDate:day,assignedTos:people,assignedTo:people?.[0]||job.assignedTo,...(start!==null?{plannedStart:term.start,startTime:term.start,endTime:term.end,estimatedMinutes:end!==null&&end>start?end-start:null}:{})};
 }
 export function jobMapPlannerMarkup({jobs,people,range,day,to,esc}){
+ // Keep an actual dated drop target when the map lists all/undated jobs.
+ if(['all','undated'].includes(range))range='week';
  const period=jobMapPeriod(range,day,to),days=[];if(period){for(let d=period.from;d<=period.to&&days.length<=31;d=moveTimelineDay(d,1)){days.push(d);if(d===period.to)break;}}
  const bounded=days.length>0&&days.length<=31,dayJobs=d=>jobs.filter(j=>jobCalendarDates(j).includes(d)).map(j=>mapJobOnDay(j,d)),personNames=new Map(people.map(p=>[p.id,p.name]));
  const rows=new Map(people.map(p=>[p.id,{id:p.id,name:p.name,items:[]}])) ,ids=j=>[...new Set([j.assignedTo,...(j.assignedTos||[])].filter(Boolean))];
