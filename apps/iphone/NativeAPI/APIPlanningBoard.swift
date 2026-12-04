@@ -17,6 +17,9 @@ struct APIPlanningBoard: View {
     @State private var query = ""
     @State private var loading = true
     @State private var problem = ""
+    @State private var move: PlanningMove?
+    private var canMove:Bool { store.manager && !store.isRolePreview && store.online }
+    private func movable(_ job:APIValue)->Bool { canMove && ["planned","incomplete"].contains(job["status"].string) && APIJobsPresentation.scheduleDates(job).count<=1 && job["terms"].array.count<=1 }
     private var modes: [OfficePlanningMode] { OfficePlanningMode.allCases.filter { store.enabled($0.rawValue) && ($0 != .backlog || store.manager) } }
     private var days: [String] {
         var calendar = Calendar(identifier: .iso8601)
@@ -47,7 +50,17 @@ struct APIPlanningBoard: View {
             if mode == .week {
                 ForEach(days, id: \.self) { key in
                     let visits = rows.filter { APIJobsPresentation.scheduleDates($0).contains(key) }
-                    if !visits.isEmpty { Section(DiaryDate.localized(key)) { ForEach(visits, id: \.id) { jobRow($0) } } }
+                    Section(DiaryDate.localized(key)) {
+                        ForEach(visits, id: \.id) { jobRow($0) }
+                        if canMove {
+                            Label("Přetáhnout zakázku sem",systemImage:"arrow.down.to.line").font(.caption).foregroundStyle(.secondary)
+                                .frame(maxWidth:.infinity,minHeight:38)
+                                .dropDestination(for:String.self){ids,_ in
+                                    guard ids.count==1,let job=rows.first(where:{$0.id==ids[0]}),movable(job),job["dueDate"].string != key else{return false}
+                                    move=PlanningMove(job:job,date:key);return true
+                                }
+                        }
+                    }
                 }
             } else if mode == .load || mode == .day {
                 let ids = Array(Set(rows.flatMap { assigned($0) } + (store.manager ? people.map(\.id) : []))).sorted()
@@ -68,12 +81,18 @@ struct APIPlanningBoard: View {
         .searchable(text: $query, prompt: "Zakázka nebo zákazník")
         .task(id: (request.string ?? "") + mode.rawValue) { do { try await Task.sleep(for: .milliseconds(200)); await load() } catch {} }
         .refreshable { await load() }
+        .sheet(item:$move){item in PlanningMoveSheet(store:store,move:item){Task{await load()}}}
     }
     private func assigned(_ row: APIValue) -> [String] {
         let list = row["assignedTos"].array.map(\.string)
         return list.isEmpty ? [row["assignedTo"].string] : list
     }
-    private func jobRow(_ job: APIValue) -> some View {
+    @ViewBuilder private func jobRow(_ job: APIValue) -> some View {
+        if movable(job) && mode == .week {
+            jobLink(job).draggable(job.id).contextMenu{Button("Přesunout termín"){move=PlanningMove(job:job,date:job["dueDate"].string)}}
+        }else{jobLink(job)}
+    }
+    private func jobLink(_ job: APIValue) -> some View {
         NavigationLink { APIEntityDetail(store: store, resource: APIResource(entity: .jobs), initial: job) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(job.title).font(.headline)
@@ -109,5 +128,68 @@ struct APIPlanningBoard: View {
             rows = []; problem = error.localizedDescription
         }
         loading = false
+    }
+}
+
+private struct PlanningMove:Identifiable {
+    let job:APIValue
+    let date:String
+    var id:String {job.id}
+}
+private struct PlanningMoveSheet:View {
+    @ObservedObject var store:APIStore
+    let move:PlanningMove
+    let onSaved:()->Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var date=Date()
+    @State private var preview:APIValue = .null
+    @State private var changes:APIValue = .null
+    @State private var operation=UUID().uuidString
+    @State private var accepted=false
+    @State private var busy=false
+    @State private var error=""
+    private var warnings:Bool {!preview["warnings"].array.isEmpty || !preview["overlaps"].array.isEmpty}
+    var body:some View {
+        NavigationStack {
+            Form {
+                Text(move.job.title).font(.headline)
+                DatePicker("Nový termín",selection:$date,displayedComponents:.date).disabled(busy)
+                if !preview.isNull {
+                    Text("Původně: "+DiaryDate.localized(move.job["dueDate"].string))
+                    Text("Nově: "+DiaryDate.iso(date))
+                    ForEach(Array(preview["warnings"].array.enumerated()),id:\.offset){_,w in Text(w["message"].string).foregroundStyle(.orange)}
+                    ForEach(Array(preview["overlaps"].array.enumerated()),id:\.offset){_,w in Text(w["title"].string+" ↔ "+w["otherTitle"].string).foregroundStyle(.orange)}
+                    if warnings {Toggle("Zkontroloval jsem upozornění",isOn:$accepted)}
+                    Button("Potvrdit a uložit"){Task{await submit(commit:true)}}.disabled(busy || (warnings && !accepted))
+                }else{Button("Zkontrolovat změnu"){Task{await submit(commit:false)}}.disabled(busy)}
+                if !error.isEmpty {Text(error).foregroundStyle(.red)}
+            }.navigationTitle("Přesunout zakázku").toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}.disabled(busy)}}
+        }.interactiveDismissDisabled(busy).onChange(of:date){_,_ in preview = .null;accepted=false;operation=UUID().uuidString}
+        .onAppear{
+            let f=DateFormatter();f.calendar=Calendar(identifier:.gregorian);f.locale=Locale(identifier:"en_US_POSIX");f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="yyyy-MM-dd"
+            date=f.date(from:move.date) ?? Date()
+        }
+    }
+    private func submit(commit:Bool)async{
+        guard !busy,store.manager,!store.isRolePreview,store.online else{return}
+        busy=true;defer{busy=false};error=""
+        let scope=store.scope
+        do{
+            try store.requireLiveRole()
+            if !commit {
+                let fresh=try await store.get("/api/jobs/"+move.job.id,refresh:true)["job"]
+                guard scope==store.scope, fresh["version"]==move.job["version"], fresh["terms"].array.isEmpty, APIJobsPresentation.scheduleDates(fresh).count<=1 else{throw APIError.local("Zakázka se změnila nebo má samostatné termíny. Upravte ji v detailu.")}
+                changes = .array([.object(["id":.s(move.job.id),"version":fresh["version"],"dueDate":.s(DiaryDate.iso(date))])])
+            }
+            var body:APIValue = .object(["operationId":.s(operation),"changes":changes])
+            if commit {body["commit"] = .bool(true);body["previewRevision"]=preview["revision"];body["allowOverlaps"] = .bool(accepted)}
+            if commit {
+                _=try await store.write("/api/jobs/schedule",method:"POST",body:body,operationID:operation)
+                guard scope==store.scope else{return};onSaved();dismiss()
+            }else{
+                let result=try await store.transport.request("/api/jobs/schedule",method:"POST",body:body)
+                guard scope==store.scope else{return};preview=result
+            }
+        }catch{error=error.localizedDescription}
     }
 }
