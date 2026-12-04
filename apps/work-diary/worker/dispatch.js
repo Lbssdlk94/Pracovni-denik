@@ -1,4 +1,4 @@
-import {workspaceDisciplineSql} from './workspace-policy.js';
+import {workspaceDisciplineSql,workspaceJobScope} from './workspace-policy.js';
 const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
 export const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor,'dispatch')})))`;
@@ -79,6 +79,13 @@ export async function handleDispatch(request,env,m,h){
   if(await read('SELECT id FROM dispatch_conversations WHERE id=?',b.id))fail(409,'Konverzace již existuje.');
   const result=await db.batch([create,join]);if(!result[0].meta.changes)fail(403,'Některý účastník nemá přístup do oboru.');
   const created=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor);if(!created)fail(409,'Přístup se změnil.');return respond({conversation:dto(created)});
+ }
+ const jobPicker=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/jobs$/);
+ if(jobPicker&&method==='GET'){
+  if(h.features?.jobs===false)fail(403,'Zakázky jsou vypnuté.');
+  const q=(url.searchParams.get('q')||'').trim().slice(0,100);
+  const jobs=await rows("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline) AND instr(lower(j.title),lower(?))>0 ORDER BY j.due_date DESC,j.id LIMIT 50",jobPicker[1],actor,actor,q);
+  return respond({jobs:jobs.map(j=>({id:j.id,title:j.title,dueDate:j.due_date,plannedStart:j.planned_start,status:j.status}))});
  }
  const match=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages$/);
  if(!match)fail(404,'Dispečink není dostupný.');
