@@ -47,7 +47,9 @@ enum APIDomainLogic {
             offline=true
         case .services: body["mutationId"] = .s(operationID);offline=true
         case .vehicles,.entries,.drivers: body["operationId"] = .s(operationID)
-        case .customers: break
+        case .customers:
+            guard store.manager, !store.isRolePreview else { throw APIError.local("Zákazníka může upravovat pouze správce mimo náhled role.") }
+            if body["reliabilityNote"].string.count > 2000 { throw APIError.local("Interní poznámka může mít nejvýše 2000 znaků.") }
         case .materials,.categories: break
         case .tariffs: break
         default: throw APIError.local("Tento záznam má vlastní postup uložení.")
