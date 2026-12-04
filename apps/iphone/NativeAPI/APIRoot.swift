@@ -11,6 +11,8 @@ struct APIRoot:View {
     @State private var followUp:APIPhoneFollowUp?
     @State private var assistant=false
     @State private var previousTab=0
+    @State private var widgetRoute: String?
+    @State private var widgetSheet=false
     @StateObject private var assistantMemory=APIAssistantMemory()
     var body:some View {
         ZStack{
@@ -41,6 +43,24 @@ struct APIRoot:View {
                     else{APIEntityEditor(store:store,resource:route.resource,original:route.value,isNew:route.isNew)}
                 }
             }
+            .sheet(isPresented:$widgetSheet,onDismiss:{widgetRoute=nil}) {
+                NavigationStack {
+                    Group {
+                        if widgetRoute == "arrival" || widgetRoute == "departure" {
+                            APIAttendanceView(store:store,initialUser:store.userID)
+                        } else {
+                            APIJobsScreen(store:store,filter:APIDashboardJobFilter(mine:true))
+                        }
+                    }.toolbar { ToolbarItem(placement:.cancellationAction){Button("Zavřít"){widgetSheet=false}} }
+                }
+            }
+            .onOpenURL { url in
+                guard url.scheme == "pracovnidenik", url.host == "widget", ["arrival","departure","travel","start"].contains(url.lastPathComponent) else { return }
+                guard store.authenticated,!store.isRolePreview,!store.editing,store.writer,!assistant,!outbox,!inbox,followUp==nil,store.route==nil else { store.error="Nejdříve se přihlaste nebo dokončete otevřenou práci.";return }
+                let route=url.lastPathComponent
+                guard store.enabled(route=="arrival" || route=="departure" ? "attendance":"jobs") else{return}
+                widgetRoute=route;widgetSheet=true
+            }
             .sheet(isPresented:$inbox){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.notifications))}}
             .sheet(item:$followUp,onDismiss:{watch.clearFollowUp()}){request in Group{if request.action=="protocol"{APIProtocolEditor(store:store,jobID:request.job.id,completing:true)}else if request.action=="travelSms"{APIDepartureEditor(store:store,job:request.job,composeOnly:true)}else{NavigationStack{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:request.job)}}}}
             .sheet(isPresented:$outbox){NavigationStack{APIOutboxView(store:store)}}
@@ -49,14 +69,14 @@ struct APIRoot:View {
             .sheet(isPresented:$watch.showSettings){WatchPhoneSettings()}
             .onChange(of:push.inboxRequest){_,_ in openInbox()}
             .onChange(of:watch.pendingJobId){_,_ in Task{await openWatchRequest()}}
-            .onChange(of:store.authenticated){_,authenticated in if authenticated{openInbox()}}
+            .onChange(of:store.authenticated){_,authenticated in if authenticated{openInbox();Task{await DiaryWidgetService.refresh(store,force:true)}}else{DiaryWidgetState.publish(nil);widgetSheet=false}}
             .onChange(of:store.editing){_,editing in if !editing{openInbox();Task{await openWatchRequest()}}}
-            .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh()}}else{try? store.vault?.persist()}}
-            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;assistant=false;previousTab=0;store.tab=0;push.invalidatePresentation();watch.invalidate()}
+            .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh();await DiaryWidgetService.refresh(store,force:true)}}else{try? store.vault?.persist()}}
+            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;assistant=false;widgetSheet=false;widgetRoute=nil;previousTab=0;store.tab=0;push.invalidatePresentation();watch.invalidate();DiaryWidgetState.publish(nil);Task{await DiaryWidgetService.refresh(store,force:true)}}
             .task{
-                await store.start();push.attach(store);watch.attach(store);await push.refresh()
+                DiaryWidgetService.store=store;await store.start();push.attach(store);watch.attach(store);await push.refresh();await DiaryWidgetService.refresh(store,force:true)
                 // Keep work data current; resume does not rediscover permissions.
-                while !Task.isCancelled{do{try await Task.sleep(for:.seconds(45));try Task.checkCancellation()}catch{break};if scenePhase == .active{await store.resume()}}
+                while !Task.isCancelled{do{try await Task.sleep(for:.seconds(45));try Task.checkCancellation()}catch{break};if scenePhase == .active{await store.resume();await DiaryWidgetService.refresh(store)}}
             }
     }
     func openInbox(){guard push.pendingInbox,store.authenticated,store.enabled("notifications"),!store.editing else{return};push.pendingInbox=false;inbox=true}
