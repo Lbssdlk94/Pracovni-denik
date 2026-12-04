@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';
+import {dispatchScheduledMessages} from '../worker/dispatch.js';
 import {environment, people, request} from './fixtures.mjs';
 import {DEFAULT_FEATURES} from '../web/features.js';
 
@@ -149,5 +150,35 @@ test('Dispatch 0.6.0: urgent announcements require manager role and explicit ack
   const b=(await ok(await call(env,ack,people.worker,'POST',{}))).message;
   assert.ok(a.acknowledgedAt>0);assert.equal(a.acknowledgedAt,b.acknowledgedAt);
   assert.equal((await ok(await call(env,msg,people.owner))).messages[0].acknowledgements[0].acknowledgedAt,a.acknowledgedAt);
+ }finally{env.sqlite.close();}
+});
+
+test('Dispatch 0.6.1: scheduled delivery, cancellation, permissions and deduplication',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'}));
+  await ok(await call(env,'/api/me',people.worker));
+  await ok(await call(env,base,people.owner,'POST',{id:'schedule-team',title:'Tým',memberIds:[people.worker.id]}));
+  const path=base+'/schedule-team',msg=path+'/messages',scheduled=path+'/scheduled',sendAt=Date.now()+3600000;
+  const payload={id:'scheduled-one',text:'Ranní výjezd.',urgent:true,sendAt};
+  assert.equal((await call(env,msg,people.worker,'POST',{...payload,urgent:false})).status,403);
+  assert.equal((await call(env,msg,people.owner,'POST',{...payload,sendAt:Date.now()-1})).status,400);
+  assert.equal((await ok(await call(env,msg,people.owner,'POST',payload))).scheduled.state,'pending');
+  await ok(await call(env,msg,people.owner,'POST',payload));
+  assert.equal((await ok(await call(env,msg,people.worker))).messages.length,0);
+  assert.equal((await call(env,scheduled,people.worker)).status,403);
+  assert.equal((await dispatchScheduledMessages(env,sendAt-1)).sent,0);
+  await ok(await call(env,msg,people.owner,'POST',{...payload,id:'scheduled-cancelled'}));
+  await ok(await call(env,scheduled+'/scheduled-cancelled',people.owner,'DELETE'));
+  assert.equal((await dispatchScheduledMessages(env,sendAt)).sent,1);
+  assert.equal((await dispatchScheduledMessages(env,sendAt+1)).sent,0);
+  const history=(await ok(await call(env,msg,people.worker))).messages;
+  assert.equal(history.length,1);assert.equal(history[0].id,payload.id);assert.equal(history[0].urgent,true);
+  const list=(await ok(await call(env,scheduled,people.owner))).scheduled;
+  assert.equal(list.find(x=>x.id===payload.id).state,'sent');
+  assert.equal(list.find(x=>x.id==='scheduled-cancelled').state,'cancelled');
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM notifications WHERE resource_id=? AND user_id=?").get(payload.id,people.worker.id).n,1);
  }finally{env.sqlite.close();}
 });
