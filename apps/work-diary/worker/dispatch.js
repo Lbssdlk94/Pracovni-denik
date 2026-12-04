@@ -58,6 +58,7 @@ export async function handleDispatch(request,env,m,h){
   if(!b||!Array.isArray(b.messageIds)||b.messageIds.length<1||b.messageIds.length>50||!b.messageIds.every(idOk))fail(400,'Neplatný seznam zpráv.');
   if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Konverzace není dostupná.');
   await db.prepare("INSERT OR IGNORE INTO dispatch_reads(message_id,user_id,read_at) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE c.id=? AND msg.author_id<>? AND msg.id IN (SELECT value FROM json_each(?)) AND "+dispatchAccess).bind(actor,Date.now(),cid,actor,JSON.stringify([...new Set(b.messageIds)]),actor).run();
+  await db.prepare("UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE user_id=? AND kind='dispatch_message' AND resource_id IN (SELECT dr.message_id FROM dispatch_reads dr JOIN dispatch_messages msg ON msg.id=dr.message_id WHERE dr.user_id=? AND msg.conversation_id=?)").bind(Date.now(),actor,actor,cid).run();
   const result=await read("SELECT "+unread+" AS remaining FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,actor,actor,cid,actor);
   if(!result)fail(404,'Konverzace není dostupná.');
   return respond({unreadCount:Number(result.remaining||0)});
