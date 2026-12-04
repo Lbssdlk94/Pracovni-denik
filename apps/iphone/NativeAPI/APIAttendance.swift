@@ -69,3 +69,40 @@ struct APIAttendanceAction:View {
     var correction:Bool{action.path=="/api/attendance/corrections" && action.value["kind"].string=="edit"}
     var body:some View{NavigationStack{Form{if correction{DatePicker("Příchod",selection:$start);Toggle("Směna má odchod",isOn:$closed);if closed{DatePicker("Odchod",selection:$end)}};APIFieldsView(fields:action.fields,value:$value);if let message=action.confirmation{Text(message)};if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)};Button("Potvrdit"){Task{do{var body=value;if correction{body["startAt"] = .number((start.timeIntervalSince1970*1000).rounded());body["endAt"] = closed ? .number((end.timeIntervalSince1970*1000).rounded()) : .null};_=try await store.write(action.path,method:action.method,body:body);dismiss()}catch{problem=error.localizedDescription}}}}.navigationTitle(action.title).toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}}}}.task{value=action.value;start=Date(timeIntervalSince1970:value["startAt"].double/1000);end=value["endAt"].isNull ? Date() : Date(timeIntervalSince1970:value["endAt"].double/1000);closed = !value["endAt"].isNull}}
 }
+
+
+struct OverviewAttendanceCard:View {
+    @ObservedObject var store:APIStore
+    @StateObject private var location=APILocation()
+    @State private var data:APIValue = .null
+    @State private var ready=false
+    @State private var busy=false
+    @State private var problem:String?
+    @State private var mutationID=UUID().uuidString
+    private var active:Bool{ready && !data["activeShift"].isNull}
+    var body:some View {
+        VStack(alignment:.leading,spacing:12){
+            HStack{Image(systemName:"clock").font(.title2).foregroundStyle(DiaryStyle.accent);VStack(alignment:.leading){Text("Moje docházka").font(.headline);Text("Evidence pracovní doby").font(.caption).foregroundStyle(.secondary)};Spacer();Text(!ready ? "Načítání" : active ? "V práci" : "Mimo práci").font(.caption.bold()).padding(8).background(DiaryStyle.soft,in:Capsule())}
+            HStack{
+                Button{Task{await punch()}}label:{VStack(spacing:4){Label("PŘÍCHOD",systemImage:"rectangle.portrait.and.arrow.right").font(.caption.bold());if active{Text(APIAttendanceView.time(data["activeShift"]["startAt"])).font(.subheadline)}}.frame(maxWidth:.infinity,minHeight:52).foregroundStyle(active ? DiaryStyle.accent : .white).background(active ? DiaryStyle.soft : DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:14))}.disabled(!ready || busy || active || !store.writer)
+                Button{Task{await punch()}}label:{Label("ODCHOD",systemImage:"rectangle.portrait.and.arrow.right").font(.caption.bold()).frame(maxWidth:.infinity,minHeight:52).foregroundStyle(active ? .white : DiaryStyle.accent).background(active ? DiaryStyle.actionFill : DiaryStyle.soft,in:RoundedRectangle(cornerRadius:14))}.disabled(!ready || busy || !active || !store.writer)
+            }.buttonStyle(.plain)
+            if let problem{Text(problem).font(.caption).foregroundStyle(DiaryStyle.warning)}
+        }.diaryCard().task(id:store.scope+store.revision.uuidString){await load()}
+    }
+    private func load()async{
+        ready=false
+        let scope=store.scope
+        do{let result=try await store.get("/api/attendance?month="+String(store.today.prefix(7))+"&userId="+store.userID);guard scope==store.scope else{return};data=result;ready=true;problem=nil}catch{problem=error.localizedDescription}
+    }
+    private func punch()async{
+        guard ready,!busy,store.writer,store.online else{problem="Pro záznam docházky je potřeba připojení.";return}
+        busy=true;defer{busy=false}
+        let scope=store.scope
+        let p=store.enabled("location") ? await location.capture() : nil
+        guard scope==store.scope else{return}
+        var body=APIValue.object(["mutationId":.s(mutationID),"kind":.s(active ? "departure" : "arrival"),"gpsStatus":.s(store.enabled("location") ? location.status : "disabled"),"position":APILocation.json(p)])
+        if active{body["shiftId"]=data["activeShift"]["id"];body["version"]=data["activeShift"]["version"]}
+        do{_=try await store.write("/api/attendance/punch",method:"POST",body:body);mutationID=UUID().uuidString;await load()}catch{problem=error.localizedDescription;ready=false}
+    }
+}
