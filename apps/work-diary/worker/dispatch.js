@@ -19,9 +19,18 @@ export async function handleDispatch(request,env,m,h){
  const decisionPrefix='[dispatch-job:v2:';
  const decisionValues=['pending','confirmed','cancelled','rescheduled'];
  const decodeJob=value=>{const decision=value.match(/^\[dispatch-job:v2:([-\w]{1,100}):(pending|confirmed|cancelled|rescheduled)\]\n([\s\S]*)$/);if(decision)return {id:decision[1],decision:decision[2],text:decision[3]};const match=value.match(/^\[dispatch-job:v1:([-\w]{1,100})\]\n([\s\S]*)$/);return match?{id:match[1],text:match[2]}:null;};
+ const ackAudience=" FROM members recipient CROSS JOIN dispatch_conversations c JOIN jobs j ON j.id=? LEFT JOIN dispatch_acknowledgements a ON a.message_id=? AND a.user_id=recipient.user_id WHERE c.id=? AND recipient.user_id<>? AND "+dispatchScope('recipient')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id)) AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline) AND (recipient.role IN "+dispatchManagers+" OR ((j.assigned_to=recipient.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) chosen WHERE chosen.value=recipient.user_id)) AND j.service_approval='confirmed')) AND "+workspaceDisciplineSql('j.discipline','recipient','jobs');
  const message=async r=>{
   const link=decodeJob(r.body),dto={id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:link?link.text:r.body,createdAt:r.created_at,readCount:Number(r.read_count||0)};
   if(link){dto.jobUnavailable=true;if(h.features?.jobs!==false){const job=await read("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",link.id,r.conversation_id,actor,actor);if(job){dto.job={id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,status:job.status};dto.jobUnavailable=false;if(link.decision)dto.jobDecision=link.decision;}}}
+  if(dto.jobDecision){
+   const own=await read("SELECT acknowledged_at FROM dispatch_acknowledgements WHERE message_id=? AND user_id=?",r.id,actor);
+   dto.acknowledgedAt=own?.acknowledged_at||null;
+   dto.canAcknowledge=r.author_id!==actor&&m._workspace?.state!=='read_only';
+   if(['owner','administrator','admin'].includes(m.role)){
+    dto.acknowledgements=await rows("SELECT recipient.user_id AS userId,recipient.name AS name,a.acknowledged_at AS acknowledgedAt"+ackAudience+" ORDER BY recipient.name,recipient.user_id",dto.job.id,r.id,r.conversation_id,r.author_id);
+   }
+  }
   return dto;
  };
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
@@ -59,6 +68,19 @@ export async function handleDispatch(request,env,m,h){
  if(path==='/api/dispatch/conversations/unread'&&method==='GET'){
   const result=await read("SELECT COALESCE(SUM("+unread+"),0) AS total FROM dispatch_conversations c WHERE "+dispatchAccess,actor,actor,actor);
   return respond({unreadCount:Number(result.total||0)});
+ }
+ const acknowledge=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages\/([-\w]{1,100})\/acknowledge$/);
+ if(acknowledge&&method==='POST'){
+  const [cid,mid]=acknowledge.slice(1);
+  if(m._workspace?.state==='read_only')fail(403,'Režim pouze pro čtení.');
+  const row=await read("SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND msg.id=? AND "+dispatchAccess,cid,mid,actor);
+  if(!row)fail(404,'Zpráva není dostupná.');
+  const dto=await message(row);
+  if(!dto.jobDecision||!dto.canAcknowledge)fail(403,'Oznámení nelze potvrdit.');
+  await db.prepare("INSERT OR IGNORE INTO dispatch_acknowledgements(message_id,user_id,acknowledged_at) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN jobs j ON j.id=? WHERE msg.id=? AND c.id=? AND msg.author_id<>? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)").bind(actor,Date.now(),dto.job.id,mid,cid,actor,actor,actor).run();
+  const updated=await message(row);
+  if(!updated.acknowledgedAt||!updated.jobDecision)fail(409,'Přístup se změnil.');
+  return respond({message:updated});
  }
  const receipt=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/read$/);
  if(receipt&&method==='POST'){
