@@ -123,6 +123,9 @@ struct APIAssistantWorkspace: View {
     @FocusState private var focused: Bool
     @State private var busy = false
     @State private var history = false
+    @State private var showLocalSettings = false
+    @AppStorage("assistant-local-ministral") private var useLocal = false
+    @ObservedObject private var library = MinistralLibrary.shared
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showCamera = false
     @State private var cards: [APIValue] = []
@@ -158,6 +161,29 @@ struct APIAssistantWorkspace: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zavřít") { openJob = false } } } }
         }
         .sheet(isPresented: $history) { historySheet }
+        .sheet(isPresented: $showLocalSettings) {
+            NavigationStack {
+                Form {
+                    Section("Režim asistenta") {
+                        Toggle("Ministral 3B", isOn: $useLocal).disabled(!MinistralRuntime.available || !library.installed || busy)
+                        Text("Model zpracovává příkazy v telefonu. Údaje z evidence a potvrzení zápisu zajišťuje původní asistent.").font(.footnote)
+                    }
+                    Section("Model v telefonu") {
+                        Text(library.message)
+                        if library.downloading {
+                            ProgressView(value: library.progress)
+                            Button("Zrušit stahování", role: .cancel) { library.cancel() }
+                        } else if library.installed {
+                            Button("Smazat model", role: .destructive) { useLocal = false; library.remove() }.disabled(busy)
+                        } else {
+                            Button("Stáhnout Ministral 3B · 2,2 GB") { library.start() }.disabled(!MinistralRuntime.available || busy)
+                        }
+                    }
+                }.navigationTitle("Lokální AI")
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hotovo") { showLocalSettings = false } } }
+                .task { library.refresh() }
+            }
+        }
         .onChange(of: store.online) { _, online in if online { Task { await flushPending() } } }
         .task { if store.online { await flushPending() } }
         .onChange(of: pickedPhoto) { _, item in
@@ -172,7 +198,7 @@ struct APIAssistantWorkspace: View {
     private var statusLine: String {
         let place = memory.active.context["customerName"].string
         let job = place.isEmpty ? "Bez vybrané zakázky" : place
-        let mode = store.online ? "Základní režim" : "Offline"
+        let mode = !store.online ? "Offline" : useLocal && library.installed && MinistralRuntime.available ? "Ministral 3B" : "Základní režim"
         let commands = memory.pendingCount > 0 ? " · příkazy \(memory.pendingCount)" : ""
         return "\(job) · \(mode) · fronta \(store.outbox.count)\(commands)"
     }
@@ -189,7 +215,7 @@ struct APIAssistantWorkspace: View {
                 Button("Nový chat", systemImage: "square.and.pencil") { memory.startNew() }
                 Button("Historie", systemImage: "clock") { history = true }
                 Divider()
-                Text("Místní model Ministral 3B v této verzi iPhonu není. Základní režim zpracuje stejný příkaz jen z evidence a nic si nevymýšlí.")
+                Button("Lokální AI – Ministral 3B", systemImage: "cpu") { showLocalSettings = true }
             } label: { Image(systemName: "ellipsis") }.frame(width: 44, height: 44).accessibilityLabel("Nastavení asistenta")
         }.padding(.horizontal, 4)
     }
@@ -411,9 +437,19 @@ struct APIAssistantWorkspace: View {
             return
         }
         do {
-            var body: APIValue = .object(["text": .s(text), "mode": .s("basic")])
+            let scope = store.scope, thread = memory.activeID, generation = store.generation
+            var command = text
+            if useLocal && library.installed && MinistralRuntime.available {
+                do {
+                    let output = try await MinistralRuntime.answer(text)
+                    if let normalized = MinistralCommand.extract(output) { command = normalized }
+                } catch { if scope == store.scope && thread == memory.activeID { memory.setNotice("Místní model neodpověděl. Používám základní režim.") } }
+            }
+            guard scope == store.scope, generation == store.generation, thread == memory.activeID, store.authenticated, !Task.isCancelled else { return }
+            var body: APIValue = .object(["text": .s(command), "mode": .s("basic")])
             if !memory.active.context.isNull { body["context"] = memory.active.context }
             let response = try await store.write("/api/assistant", method: "POST", body: body)
+            guard scope == store.scope, generation == store.generation, thread == memory.activeID else { return }
             memory.append(response["reply"].string, mine: false)
             if !response["context"].isNull { memory.setContext(response["context"]) }
             if !response["concept"].isNull {
