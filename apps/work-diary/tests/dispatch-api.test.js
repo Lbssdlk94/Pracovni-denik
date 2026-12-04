@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';
-import {dispatchScheduledMessages} from '../worker/dispatch.js';
+import {dispatchScheduledMessages,dispatchAttachmentKey} from '../worker/dispatch.js';
 import {environment, people, request} from './fixtures.mjs';
 import {DEFAULT_FEATURES} from '../web/features.js';
 
@@ -180,5 +180,36 @@ test('Dispatch 0.6.1: scheduled delivery, cancellation, permissions and deduplic
   assert.equal(list.find(x=>x.id===payload.id).state,'sent');
   assert.equal(list.find(x=>x.id==='scheduled-cancelled').state,'cancelled');
   assert.equal(env.sqlite.prepare("SELECT count(*) n FROM notifications WHERE resource_id=? AND user_id=?").get(payload.id,people.worker.id).n,1);
+ }finally{env.sqlite.close();}
+});
+
+test('Dispatch 0.7.0: private attachments, file-only send, retries, and validation',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  for(const role of ['worker','reader']){
+   await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role}));
+   await ok(await call(env,'/api/me',people[role]));
+  }
+  await ok(await call(env,base,people.owner,'POST',{id:'file-team',title:'Tým',memberIds:[people.worker.id]}));
+  const msg=base+'/file-team/messages',download=msg+'/file-1/attachment';
+  const data=btoa('%PDF-1.7\nTest'),attachment={name:'Dokument.pdf',mimeType:'application/pdf',data};
+  const payload={id:'file-1',text:'',attachment};
+  const sent=(await ok(await call(env,msg,people.worker,'POST',payload))).message;
+  assert.equal(sent.text,'');assert.equal(sent.attachment.name,attachment.name);assert.equal(sent.attachment.data,undefined);
+  await ok(await call(env,msg,people.worker,'POST',payload));
+  const history=(await ok(await call(env,msg,people.owner))).messages;
+  assert.equal(history.length,1);assert.equal(history[0].attachment.size,atob(data).length);
+  assert.equal((await ok(await call(env,download,people.owner))).attachment.data,data);
+  assert.equal((await call(env,download,people.reader)).status,404);
+  const stored=env.sqlite.prepare('SELECT body FROM dispatch_messages WHERE id=?').get('file-1');
+  assert.ok(env.objects.has(dispatchAttachmentKey('file-1',stored.body)));
+  assert.equal(env.objects.size,1);
+  assert.equal((await call(env,msg,people.worker,'POST',{...payload,id:'wrong-type',attachment:{...attachment,data:btoa('not a PDF')}})).status,400);
+  assert.equal((await call(env,msg,people.worker,'POST',{...payload,id:'unsafe-name',attachment:{...attachment,name:'../test.pdf'}})).status,400);
+  assert.equal((await call(env,msg,people.owner,'POST',{...payload,id:'scheduled-file',sendAt:Date.now()+3600000})).status,400);
+  assert.equal((await call(env,msg,people.worker,'POST',{...payload,id:'file-forged',text:'[dispatch-file:v1:abc]\nFake',attachment:null})).status,400);
+  assert.equal((await call(env,msg,people.worker,'POST',{...payload,text:'Změněná zpráva'})).status,409);
  }finally{env.sqlite.close();}
 });
