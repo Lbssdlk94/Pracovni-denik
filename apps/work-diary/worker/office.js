@@ -1,0 +1,66 @@
+import {workspaceDisciplineSql} from './workspace-policy.js';
+import {workspaceWriteDiscipline} from './workspace-resources.js';
+const managers=['owner','administrator','admin'];
+const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
+const inquiry=r=>({id:r.id,name:r.name,phone:r.phone,email:r.email,address:r.address,description:r.description,discipline:r.discipline,status:r.status,jobId:r.job_id,version:r.version,createdAt:r.created_at});
+const finance=r=>({id:r.id,kind:r.kind,amountMinor:r.amount_minor,date:r.date,title:r.title,note:r.note,userId:r.user_id,discipline:r.discipline,status:r.status,version:r.version,createdAt:r.created_at});
+export async function handleOffice(request,env,m,h){
+ const {fail,json,body,cleanText,validId}=h,url=new URL(request.url),path=url.pathname,method=request.method,manager=managers.includes(m.role),isInquiry=path.startsWith('/api/inquiries');
+ if(request.headers.get('x-work-diary-preview-role'))fail(403,'Firemní agenda není dostupná v náhledu role.');
+ if(isInquiry?!manager:!manager&&m.role!=='worker')fail(403,'Nemáte oprávnění k této agendě.');
+ if(method!=='GET'&&m._workspace?.state==='read_only')fail(403,'Firma je pouze pro čtení.');
+ const table=isInquiry?'work_inquiries':'work_finances',map=isInquiry?inquiry:finance;
+ const access="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql('r.discipline')+" AND "+(isInquiry?"actor.role IN ('owner','administrator','admin')":"(actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND r.user_id=actor.user_id AND r.kind IN ('purchase','advance')))")+")";
+ const selected=m._workspace?.selectedDiscipline;
+ const read=id=>env.DB.prepare('SELECT r.* FROM '+table+' r WHERE r.id=? AND '+access).bind(id,m.user_id).first();
+ const match=path.match(/^\/api\/(inquiries|finances)(?:\/([-\w]{1,100}))?$/);
+ if(!match)fail(404,'Záznam nenalezen.');
+ if(method==='GET'&&!match[2]){
+  const clauses=[access],args=[m.user_id],month=url.searchParams.get('month');
+  if(selected&&selected!=='all'){clauses.push('r.discipline=?');args.push(selected);}
+  if(!isInquiry&&month){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))fail(400,'Neplatný měsíc.');clauses.push('r.date LIKE ?');args.push(month+'-%');}
+  const rows=(await env.DB.prepare('SELECT r.* FROM '+table+' r WHERE '+clauses.join(' AND ')+' ORDER BY '+(isInquiry?'r.created_at':'r.date')+' DESC,r.id LIMIT 501').bind(...args).all()).results;
+  return json({items:rows.slice(0,500).map(map),partial:rows.length>500});
+ }
+ const id=validId(match[2]||'');if(method==='GET'){const row=await read(id);if(!row)fail(404,'Záznam nenalezen.');return json({item:map(row)});}
+ const b=await body(request,12000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Neplatný záznam.');
+ const old=await read(id),now=Date.now();
+ if(method==='PUT'){
+  if(old){if(b.version!==0)fail(409,'Záznam již existuje.');return json({item:map(old),replayed:true});}
+  if(b.version!==0)fail(409,'Záznam již neexistuje.');
+  const discipline=workspaceWriteDiscipline(m,b,null,fail)||'local';
+  const gate="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ("+(manager?"'owner','administrator','admin'":"'worker'")+"))";
+  let result;
+  if(isInquiry){
+   const name=cleanText(b.name,160,true),description=cleanText(b.description,4000,true),phone=cleanText(b.phone??'',80),email=cleanText(b.email??'',254),address=cleanText(b.address??'',500);
+   result=await env.DB.prepare("INSERT OR IGNORE INTO work_inquiries(id,name,phone,email,address,description,discipline,created_at,updated_at,created_by) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+gate).bind(id,name,phone,email,address,description,discipline,now,now,m.user_id,m.user_id).run();
+  }else{
+   const kind=b.kind;if(!(manager?['income','expense','purchase','advance']:['purchase']).includes(kind))fail(403,'Tento typ záznamu nemůžete založit.');
+   if(!Number.isSafeInteger(b.amountMinor)||b.amountMinor<1||b.amountMinor>100000000000||!validDate(b.date))fail(400,'Zadejte platnou částku a datum.');
+   const userId=manager&&['purchase','advance'].includes(kind)?validId(b.userId||m.user_id):m.user_id;
+   if(!await env.DB.prepare("SELECT user_id FROM members WHERE user_id=?").bind(userId).first())fail(400,'Vyberte člena týmu.');
+   const title=cleanText(b.title,160,true),note=cleanText(b.note??'',2000),status=manager?'approved':'pending';
+   result=await env.DB.prepare("INSERT OR IGNORE INTO work_finances(id,kind,amount_minor,date,title,note,user_id,discipline,status,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+gate).bind(id,kind,b.amountMinor,b.date,title,note,userId,discipline,status,now,m.user_id).run();
+  }
+  if(!result.meta.changes)fail(409,'Záznam nelze založit.');
+ }else if(method==='PATCH'){
+  if(!manager||!old)fail(403,'Změnu potvrzuje správce.');
+  if(b.version!==old.version)fail(409,'Záznam mezitím změnil kolega.');
+  if(isInquiry){
+   if(!['new','contacted','rejected','converted'].includes(b.status))fail(400,'Neplatný stav.');
+   if(old.job_id)fail(409,'Poptávka již byla převedena.');
+   let jobId=null;
+   if(b.status==='converted'){
+    jobId=validId(b.jobId);const job=await env.DB.prepare("SELECT id,discipline FROM jobs WHERE id=? AND deleted=0").bind(jobId).first();
+    if(!job||m._workspace&&job.discipline!==old.discipline)fail(400,'Zakázka není dostupná ve stejném oboru.');
+   }
+   const result=await env.DB.prepare("UPDATE work_inquiries AS r SET status=?,job_id=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND "+access).bind(b.status,jobId,now,id,b.version,m.user_id).run();
+   if(!result.meta.changes)fail(409,'Záznam se změnil.');
+  }else{
+   if(!['approved','rejected'].includes(b.status)||old.status!=='pending')fail(400,'Lze rozhodnout pouze o čekajícím záznamu.');
+   const result=await env.DB.prepare("UPDATE work_finances AS r SET status=?,version=version+1 WHERE id=? AND version=? AND "+access).bind(b.status,id,b.version,m.user_id).run();
+   if(!result.meta.changes)fail(409,'Záznam se změnil.');
+  }
+ }else fail(405,'Nepodporovaná operace.');
+ const saved=await read(id);if(!saved)fail(404,'Záznam již není dostupný.');return json({item:map(saved)});
+}
