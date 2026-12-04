@@ -3,6 +3,14 @@ import PDFKit
 @testable import PracovniDenik
 
 final class NativeAPITests:XCTestCase {
+    @MainActor func testAttendanceCSVMatchesWebColumnsAndProtectsSpreadsheetCells() {
+        let row:APIValue = .object(["userName":.s("=1+1"),"durationMs":.n(3900000),"closedShifts":.n(2),"openShifts":.n(1)])
+        XCTAssertEqual(APIAttendanceView.hours(3900000),"1 h 05 min")
+        let csv=APIAttendanceView.csv(month:"2026-12",rows:[row])
+        XCTAssertTrue(csv.hasPrefix("\u{FEFF}"))
+        XCTAssertTrue(csv.contains("\"Měsíc\";\"Kolega\""))
+        XCTAssertTrue(csv.contains("\"'=1+1\";\"1 h 05 min\";\"1,08\";\"2\";\"1\""))
+    }
     func testGardenPrefillUsesExactIDsAndPreservesManualInput(){let input:APIValue = .object(["gardenId":.s("garden-1"),"address":.s("Ručně doplněná adresa")]);let result=APIDomainLogic.prefillGarden(input,garden:APIFixtureProtocol.gardens[0],touched:["address"]);XCTAssertEqual(result["customerId"],.s("customer-1"));XCTAssertEqual(result["customerAddressId"],.s("address-1"));XCTAssertEqual(result["city"],.s("Blatná"));XCTAssertEqual(result["address"],input["address"]);XCTAssertEqual(APIDomainLogic.prefillGarden(input,garden:APIFixtureProtocol.gardens[1],touched:[]),input)}
     func testIncompleteGardenNeverClearsExistingValues(){let result=APIDomainLogic.prefillGarden(.object(["gardenId":.s("garden-2"),"city":.s("Doplněné město")]),garden:APIFixtureProtocol.gardens[1],touched:[]);XCTAssertEqual(result["city"],.s("Doplněné město"));XCTAssertNotEqual(APIDomainLogic.referenceLabel(APIFixtureProtocol.gardens[0],kind:"gardens"),APIDomainLogic.referenceLabel(APIFixtureProtocol.gardens[1],kind:"gardens"))}
     func testMoneyUsesImmutablePriceAndDecimalRounding(){let line:APIValue = .object(["priceMinor":.n(199),"quantity":.number(1.5)]);XCTAssertEqual(APIProtocolPDF.lineTotal(line),299)}
