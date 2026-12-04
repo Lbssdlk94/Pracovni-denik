@@ -27,17 +27,17 @@ async function jobTermRows(env, jobId){
   });
  }catch{return [];}
 }
-async function withSchedules(env, jobs){
+async function withSchedules(env, jobs,{map=false}={}){
  if(!jobs.length) return jobs;
  try{
-  const rows=await env.DB.prepare(`SELECT job_id,term_date,status FROM job_terms WHERE job_id IN (${jobs.map(()=>'?').join(',')}) ORDER BY sort_order,term_date`).bind(...jobs.map(job=>job.id)).all();
+  const rows=await env.DB.prepare(`SELECT job_id,term_date,status,start_time,end_time,assigned_users FROM job_terms WHERE job_id IN (${jobs.map(()=>'?').join(',')}) ORDER BY sort_order,term_date`).bind(...jobs.map(job=>job.id)).all();
   const grouped=new Map();
   for(const row of rows.results||[]){const item=grouped.get(row.job_id)||[];item.push(row);grouped.set(row.job_id,item);}
   return jobs.map(job=>{
    const item=grouped.get(job.id)||[];
    const dates=[...new Set([...(job.dueDate?[job.dueDate]:[]),...item.map(row=>row.term_date)])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date||''));
    const phased={...job,schedule:{...(job.schedule||{}),dates}};
-   const base={...job,workPhase:workPhase(phased),workPhaseLabel:statusLabel(phased),...(item.length?{schedule:{...(job.schedule||{}),dates}}:{})};
+   const base={...job,...(map?{mapTerms:item.map(t=>({date:t.term_date,start:t.start_time,end:t.end_time,people:JSON.parse(t.assigned_users||'[]')}))}:{}),workPhase:workPhase(phased),workPhaseLabel:statusLabel(phased),...(item.length?{schedule:{...(job.schedule||{}),dates}}:{})};
    if(item.length<2) return base;
    const next=item.find(row=>row.status!=='done')?.term_date||'';
    return {...base,schedule:{days:item.length,done:item.filter(row=>row.status==='done').length,next,dates}};
@@ -123,7 +123,7 @@ export async function handleJobs(request,env,m,h){
   const ordering=order==='schedule'?`${statusKey},${dateKey},${timeKey},j.id`:'j.created_at DESC,j.id DESC';
   const rows=await all(env.DB,select+' WHERE '+clauses.join(' AND ')+' ORDER BY '+ordering+' LIMIT 101',...args),more=rows.length>100,list=rows.slice(0,100),last=list.at(-1);
   const listRevisionAfter=cacheSnapshot?((await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0):null;
-  const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}));
+  const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}),{map:!!mapMode});
   return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs,...(selection?{selection}:{}),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
  }
  const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|completion|completion-target))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
