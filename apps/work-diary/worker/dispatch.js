@@ -8,12 +8,14 @@ export async function handleDispatch(request,env,m,h){
  const idOk=v=>typeof v==='string'&&/^[-\w]{1,100}$/.test(v);
  const read=(sql,...args)=>db.prepare(sql).bind(...args).first();
  const rows=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
- const dto=r=>({id:r.id,kind:r.kind,title:r.peer_name||r.title,discipline:r.discipline,createdAt:r.created_at});
+ const dto=r=>({id:r.id,kind:r.kind,title:r.peer_name||r.title,discipline:r.discipline,createdAt:r.created_at,unreadCount:Number(r.unread_count||0)});
  const projection="c.*, CASE WHEN c.kind='direct' THEN (SELECT p.name FROM dispatch_members dm JOIN members p ON p.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id<>? LIMIT 1) END AS peer_name";
+ const unread="(SELECT count(*) FROM dispatch_messages msg WHERE msg.conversation_id=c.id AND msg.author_id<>? AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=?))";
+ const receiptProjection="CASE WHEN msg.author_id=? THEN (SELECT count(*) FROM dispatch_reads dr JOIN members reader ON reader.user_id=dr.user_id WHERE dr.message_id=msg.id AND reader.user_id<>msg.author_id AND "+dispatchScope('reader')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=reader.user_id))) ELSE 0 END AS read_count";
  const directScope=()=>m._workspace?url.searchParams.get('discipline')||m._workspace.selectedDiscipline:'local';
  const eligible=(discipline,id)=>read("SELECT actor.user_id FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND "+dispatchScope(),discipline,id);
  const directDiscipline=()=>{const d=directScope();if(!['local','irrigation','garden'].includes(d)||m._workspace&&d==='local')fail(400,'Vyberte pracovní obor.');return d;};
- const message=r=>({id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:r.body,createdAt:r.created_at});
+ const message=r=>({id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:r.body,createdAt:r.created_at,readCount:Number(r.read_count||0)});
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
  if(!['owner','administrator','admin','worker','reader'].includes(m.role))fail(403,'Dispečink není dostupný.');
  if(path==='/api/dispatch/conversations/people'&&method==='GET'){
@@ -46,8 +48,22 @@ export async function handleDispatch(request,env,m,h){
   if(!result)fail(403,'Týmová skupina není dostupná.');
   return respond({conversation:dto(result)});
  }
+ if(path==='/api/dispatch/conversations/unread'&&method==='GET'){
+  const result=await read("SELECT COALESCE(SUM("+unread+"),0) AS total FROM dispatch_conversations c WHERE "+dispatchAccess,actor,actor,actor);
+  return respond({unreadCount:Number(result.total||0)});
+ }
+ const receipt=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/read$/);
+ if(receipt&&method==='POST'){
+  const cid=receipt[1],b=await body(request,12000);
+  if(!b||!Array.isArray(b.messageIds)||b.messageIds.length<1||b.messageIds.length>50||!b.messageIds.every(idOk))fail(400,'Neplatný seznam zpráv.');
+  if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Konverzace není dostupná.');
+  await db.prepare("INSERT OR IGNORE INTO dispatch_reads(message_id,user_id,read_at) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE c.id=? AND msg.author_id<>? AND msg.id IN (SELECT value FROM json_each(?)) AND "+dispatchAccess).bind(actor,Date.now(),cid,actor,JSON.stringify([...new Set(b.messageIds)]),actor).run();
+  const result=await read("SELECT "+unread+" AS remaining FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,actor,actor,cid,actor);
+  if(!result)fail(404,'Konverzace není dostupná.');
+  return respond({unreadCount:Number(result.remaining||0)});
+ }
  if(path==='/api/dispatch/conversations'){
-  if(method==='GET')return respond({conversations:(await rows('SELECT '+projection+' FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY COALESCE((SELECT MAX(created_at) FROM dispatch_messages WHERE conversation_id=c.id),c.created_at) DESC,c.id DESC LIMIT 100',actor,actor)).map(dto)});
+  if(method==='GET')return respond({conversations:(await rows('SELECT '+projection+','+unread+' AS unread_count FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY COALESCE((SELECT MAX(created_at) FROM dispatch_messages WHERE conversation_id=c.id),c.created_at) DESC,c.id DESC LIMIT 100',actor,actor,actor,actor)).map(dto)});
   if(method!=='POST')fail(405,'Nepodporovaná metoda.');
   if(!['owner','administrator','admin'].includes(m.role))fail(403,'Skupiny zakládá správce.');
   const b=await body(request,12000);
@@ -70,7 +86,7 @@ export async function handleDispatch(request,env,m,h){
  if(method==='GET'){
   const cursor=url.searchParams.get('cursor');let before=null;
   if(cursor){try{before=JSON.parse(atob(cursor));}catch{fail(400,'Neplatná stránka zpráv.');}if(!Array.isArray(before)||before.length!==2||!Number.isSafeInteger(before[0])||!idOk(before[1]))fail(400,'Neplatná stránka zpráv.');}
-  const result=await rows('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND '+dispatchAccess+(before?' AND (msg.created_at<? OR (msg.created_at=? AND msg.id<?))':'')+' ORDER BY msg.created_at DESC,msg.id DESC LIMIT 51',cid,actor,...(before?[before[0],before[0],before[1]]:[]));
+  const result=await rows('SELECT msg.*,author.name AS author_name,'+receiptProjection+' FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND '+dispatchAccess+(before?' AND (msg.created_at<? OR (msg.created_at=? AND msg.id<?))':'')+' ORDER BY msg.created_at DESC,msg.id DESC LIMIT 51',actor,cid,actor,...(before?[before[0],before[0],before[1]]:[]));
   const page=result.slice(0,50),last=page.at(-1);return respond({messages:page.map(message),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
  }
  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
