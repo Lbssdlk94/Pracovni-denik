@@ -124,6 +124,9 @@ export async function handleOffice(request,env,m,h){
    result=await env.DB.prepare("INSERT OR IGNORE INTO work_finances(id,kind,amount_minor,date,title,note,user_id,discipline,status,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+gate).bind(id,kind,b.amountMinor,b.date,title,note,userId,discipline,status,now,m.user_id).run();
   }
   if(!result.meta.changes)fail(409,'Záznam nelze založit.');
+  if(isInquiry&&h.features?.notifications!==false){
+   await env.DB.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?||':'||actor.user_id,actor.user_id,'inquiry_new',r.id,'Nová poptávka','V evidenci je nová poptávka k vyřízení.',? FROM members actor JOIN work_inquiries r ON r.id=? WHERE actor.role IN ('owner','administrator','admin') AND "+workspaceDisciplineSql('r.discipline','actor','notifications')).bind('inquiry-new:'+id,now,id).run();
+  }
  }else if(method==='PATCH'){
   if(!manager||!old)fail(403,'Změnu potvrzuje správce.');
   if(b.version!==old.version)fail(409,'Záznam mezitím změnil kolega.');
