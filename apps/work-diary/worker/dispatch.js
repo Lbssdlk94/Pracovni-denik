@@ -1,7 +1,7 @@
 import {workspaceDisciplineSql} from './workspace-policy.js';
 const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
-const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor)})))`;
+const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor,'dispatch')})))`;
 const dispatchAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND ${dispatchScope()} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
 export async function handleDispatch(request,env,m,h){
  const {json,fail,body}=h,db=env.DB,url=new URL(request.url),method=request.method,path=url.pathname,actor=m.user_id;
@@ -95,5 +95,13 @@ export async function handleDispatch(request,env,m,h){
  await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
  if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
+ // Enqueue only generic notices for current authorized recipients, never message text.
+ await db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
+ SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,'Dispečink','Máte novou zprávu v Dispečinku.',msg.created_at
+ FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id CROSS JOIN members recipient
+ WHERE msg.id=? AND msg.author_id=? AND recipient.user_id<>msg.author_id AND ${dispatchScope('recipient')}
+ AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id))
+ AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=recipient.user_id)
+ AND msg.created_at>? `).bind(row.id,actor,now-86400000).run();
  return respond({message:message(row)});
 }
