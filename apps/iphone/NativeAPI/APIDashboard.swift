@@ -8,6 +8,8 @@ struct APIOverview:View {
     @State private var problem:String?
     @State private var loading=false
     @State private var requestID=UUID()
+    @State private var inquirySummary:APIValue = .null
+    @State private var inquiryScope=""
     private let previewData:APIValue?
     init(store:APIStore,previewData:APIValue?=nil){
         self.store=store;self.previewData=store.fixture ? previewData : nil
@@ -34,6 +36,7 @@ struct APIOverview:View {
         ScrollView {
             LazyVStack(alignment:.leading,spacing:16){
                 header
+                if store.manager && !store.isRolePreview && inquiryScope==store.scope && inquirySummary["newCount"].int>0 { inquiryAlert }
                 if loading && data.isNull{ProgressView("Načítám pracovní přehled…").frame(maxWidth:.infinity,minHeight:100)}
                 if !data.isNull {
                     APIDashboardFreshness(store:store,asOf:data["asOf"])
@@ -45,7 +48,37 @@ struct APIOverview:View {
             .toolbar{APIHeader(store:store,unread:data["unread"].isNull ? nil : data["unread"].int)}
             .onChange(of:mode){_,value in if let previewData{snapshot=previewData[value].isNull ? previewData : previewData[value];snapshotScope=store.scope+value}}
             .task(id:key){if previewData==nil{await load()}}
-            .refreshable{if previewData==nil{await store.resume(refreshViews:false);await load(refresh:true)}}
+            .task(id:key+String(store.manager)+String(store.isRolePreview)){await loadInquiries()}
+            .refreshable{if previewData==nil{await store.resume(refreshViews:false);await load(refresh:true);await loadInquiries()}}
+    }
+    private func loadInquiries() async {
+        let scope=store.scope
+        inquirySummary = .null;inquiryScope=""
+        guard previewData==nil,store.manager,!store.isRolePreview,store.online else{return}
+        do {
+            let result=try await store.get("/api/inquiries/summary",refresh:true)
+            guard !Task.isCancelled,scope==store.scope,store.manager,!store.isRolePreview else{return}
+            inquirySummary=result;inquiryScope=scope
+        } catch { }
+    }
+    private var inquiryAlert:some View {
+        let count=inquirySummary["newCount"].int,row=inquirySummary["latestNew"]
+        return VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Label(count==1 ? "Nová poptávka" : count<5 ? "Nové poptávky" : "Nových poptávek",systemImage:"tray.full").font(.headline)
+                Spacer()
+                Text(String(count)).font(.title3.bold()).foregroundStyle(DiaryStyle.accent)
+            }
+            if !row.id.isEmpty {
+                Text([row["firstName"].string,row["lastName"].string,row["city"].string].filter{!$0.isEmpty}.joined(separator:" ")).font(.subheadline)
+                Text([row["categoryLabel"].string,row["serviceLabel"].string].filter{!$0.isEmpty}.joined(separator:" · ")).font(.caption).foregroundStyle(.secondary)
+            }
+            if count==1 && !row.id.isEmpty {
+                NavigationLink{APIInquiryDetail(store:store,id:row.id,summary:inquirySummary)}label:{Text("Zobrazit poptávku")}.diaryBubble(.primary)
+            }else{
+                NavigationLink{APIInquiries(store:store)}label:{Text("Zobrazit poptávky")}.diaryBubble(.primary)
+            }
+        }.diaryCard()
     }
     private var header:some View {
         VStack(alignment:.leading,spacing:8){
