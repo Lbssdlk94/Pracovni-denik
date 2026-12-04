@@ -24,9 +24,13 @@ export async function handleDispatch(request,env,m,h){
  const ackAudience=" FROM members recipient CROSS JOIN dispatch_conversations c JOIN jobs j ON j.id=? LEFT JOIN dispatch_acknowledgements a ON a.message_id=? AND a.user_id=recipient.user_id WHERE c.id=? AND recipient.user_id<>? AND "+dispatchScope('recipient')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id)) AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline) AND (recipient.role IN "+dispatchManagers+" OR ((j.assigned_to=recipient.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) chosen WHERE chosen.value=recipient.user_id)) AND j.service_approval='confirmed')) AND "+workspaceDisciplineSql('j.discipline','recipient','jobs');
  const urgentPrefix='[dispatch-urgent:v1]';
  const urgentAudience=" FROM members recipient CROSS JOIN dispatch_conversations c LEFT JOIN dispatch_acknowledgements a ON a.message_id=? AND a.user_id=recipient.user_id WHERE c.id=? AND recipient.user_id<>? AND "+dispatchScope('recipient')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id))";
+ const attachmentPrefix='[dispatch-file:v1:';
+ const parseAttachment=value=>{const match=value.match(/^\[dispatch-file:v1:([A-Za-z0-9_-]+)\]\n([\s\S]*)$/);if(!match)return null;try{const meta=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(match[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));if(!meta||!/^([a-f0-9]{64})$/.test(meta.hash)||typeof meta.name!=='string'||!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>5*1024*1024)return null;return {meta,text:match[2]};}catch{return null;}};
+ const unpackAttachment=value=>{const raw=value.startsWith(urgentPrefix+'\n')?value.slice(urgentPrefix.length+1):value;const link=decodeJob(raw);return parseAttachment(link?link.text:raw);};
  const message=async r=>{
   const urgent=r.body.startsWith(urgentPrefix+'\n'),raw=urgent?r.body.slice(urgentPrefix.length+1):r.body,link=decodeJob(raw),dto={id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:link?link.text:raw,createdAt:r.created_at,readCount:Number(r.read_count||0)};
   if(link){dto.jobUnavailable=true;if(h.features?.jobs!==false){const job=await read("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",link.id,r.conversation_id,actor,actor);if(job){dto.job={id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,status:job.status};dto.jobUnavailable=false;if(link.decision)dto.jobDecision=link.decision;}}}
+  const file=parseAttachment(dto.text);if(file){dto.text=file.text;dto.attachment={name:file.meta.name,mimeType:file.meta.mimeType,size:file.meta.size};}
   dto.urgent=urgent;
   if(dto.jobDecision||urgent&&(!link||dto.job)){
    const own=await read("SELECT acknowledged_at FROM dispatch_acknowledgements WHERE message_id=? AND user_id=?",r.id,actor);
@@ -87,6 +91,18 @@ export async function handleDispatch(request,env,m,h){
   const updated=await message(row);
   if(!updated.acknowledgedAt||!updated.canAcknowledge)fail(409,'Přístup se změnil.');
   return respond({message:updated});
+ }
+ const attachmentRoute=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages\/([-\w]{1,100})\/attachment$/);
+ if(attachmentRoute&&method==='GET'){
+  const [cid,mid]=attachmentRoute.slice(1);
+  const row=await read("SELECT msg.body FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE c.id=? AND msg.id=? AND "+dispatchAccess,cid,mid,actor);
+  const file=row&&unpackAttachment(row.body);if(!file)fail(404,'Příloha není dostupná.');
+  if(!env.BUCKET)fail(503,'Úložiště není dostupné.');
+  const object=await env.BUCKET.get('dispatch-files/'+mid+'/'+file.meta.hash);
+  if(!object||object.size!==file.meta.size)fail(404,'Příloha není dostupná.');
+  if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Příloha není dostupná.');
+  const bytes=new Uint8Array(await object.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return respond({attachment:{name:file.meta.name,mimeType:file.meta.mimeType,size:file.meta.size,data:btoa(binary)}});
  }
  const receipt=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/read$/);
  if(receipt&&method==='POST'){
@@ -149,10 +165,23 @@ export async function handleDispatch(request,env,m,h){
   const page=result.slice(0,50),last=page.at(-1);return respond({messages:await Promise.all(page.map(message)),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
  }
  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
- const b=await body(request,24000);if(!b||!idOk(b.id)||typeof b.text!=='string'||!b.text.trim()||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
+ const b=await body(request,7100000);if(!b||!idOk(b.id)||typeof b.text!=='string'||(!b.text.trim()&&!b.attachment)||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
  const text=b.text.trim(),now=Date.now();
- if(text.startsWith(jobPrefix)||text.startsWith(decisionPrefix)||text.startsWith(urgentPrefix))fail(400,'Neplatný formát zprávy.');
- let value=text;
+ if(text.startsWith(jobPrefix)||text.startsWith(decisionPrefix)||text.startsWith(urgentPrefix)||text.startsWith(attachmentPrefix))fail(400,'Neplatný formát zprávy.');
+ let value=text,upload=null;
+ if(b.attachment!=null){
+  if(b.sendAt!=null||b.jobId!=null)fail(400,'Přílohu zatím nelze kombinovat s plánováním ani kartou zakázky.');
+  if(m._workspace?.state==='read_only')fail(403,'Režim pouze pro čtení.');
+  const a=b.attachment,types={'image/jpeg':/\\.jpe?g$/i,'image/png':/\\.png$/i,'image/webp':/\\.webp$/i,'application/pdf':/\\.pdf$/i,'text/plain':/\\.txt$/i,'application/vnd.openxmlformats-officedocument.wordprocessingml.document':/\\.docx$/i,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':/\\.xlsx$/i};
+  if(!a||typeof a.name!=='string'||a.name.length>150||/[\\/\\\\\\u0000-\\u001f\\u007f]/.test(a.name)||!Object.hasOwn(types,a.mimeType)||!types[a.mimeType].test(a.name)||typeof a.data!=='string'||a.data.length>6990508)fail(400,'Vyberte podporovaný soubor do 5 MB.');
+  let bytes;try{bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));}catch{fail(400,'Neplatný obsah přílohy.');}
+  if(!bytes.length||bytes.length>5*1024*1024)fail(400,'Příloha smí mít nejvýše 5 MB.');
+  const head=new TextDecoder().decode(bytes.slice(0,16)),type=a.mimeType;
+  if(type==='image/jpeg'&&!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||type==='image/png'&&![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)||type==='image/webp'&&!(head.startsWith('RIFF')&&head.slice(8,12)==='WEBP')||type==='application/pdf'&&!head.startsWith('%PDF-')||type.includes('openxmlformats')&&!(bytes[0]===80&&bytes[1]===75&&bytes[2]===3&&bytes[3]===4))fail(400,'Obsah přílohy neodpovídá formátu.');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  const meta={name:a.name,mimeType:type,size:bytes.length,hash};const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(meta)))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  value=attachmentPrefix+encoded+']\\n'+text;upload={key:'dispatch-files/'+b.id+'/'+hash,bytes};
+ }
  if(b.urgent!=null&&typeof b.urgent!=='boolean')fail(400,'Neplatná priorita.');
  if(b.urgent&&!['owner','administrator','admin'].includes(m.role))fail(403,'Urgentní oznámení odesílá správce.');
  if(b.jobDecision!=null&&(!decisionValues.includes(b.jobDecision)||!idOk(b.jobId)))fail(400,'Neplatný stav zakázky.');
@@ -172,6 +201,12 @@ export async function handleDispatch(request,env,m,h){
   const saved=await read("SELECT * FROM dispatch_scheduled WHERE id=? AND conversation_id=? AND author_id=?",b.id,cid,actor);
   if(!saved||saved.body!==value||saved.send_at!==b.sendAt||saved.state!=='pending')fail(409,'Zprávu nelze naplánovat.');
   return respond({scheduled:{id:saved.id,sendAt:saved.send_at,state:saved.state}});
+ }
+ if(upload){
+  const existing=await read("SELECT author_id,conversation_id,body FROM dispatch_messages WHERE id=?",b.id);
+  if(existing&&(existing.author_id!==actor||existing.conversation_id!==cid||existing.body!==value))fail(409,'Identifikátor zprávy již byl použit.');
+  if(!env.BUCKET)fail(503,'Úložiště není dostupné.');
+  await env.BUCKET.put(upload.key,upload.bytes);
  }
  await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND NOT EXISTS(SELECT 1 FROM dispatch_scheduled WHERE id=?) AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.id,b.jobDecision||b.urgent?1:0,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
