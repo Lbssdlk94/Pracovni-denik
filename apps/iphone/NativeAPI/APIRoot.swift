@@ -298,14 +298,14 @@ private struct APIFinanceNavigation:View {
     var body:some View {
         List {
             if store.manager {
-                Section("Evidence"){NavigationLink("Příjmy, výdaje, nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)};NavigationLink("Poptávky"){APIOfficeScreen(store:store,inquiries:true)}}
+                Section("Evidence"){NavigationLink("Vyúčtování záloh"){APIAdvanceBalances(store:store)};NavigationLink("Příjmy, výdaje, nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)};NavigationLink("Poptávky"){APIOfficeScreen(store:store,inquiries:true)}}
                 Section("Firemní finance"){
                     NavigationLink("Firma a fakturace"){APIConfigView(store:store,spec:.invoice)}
                     if store.owner && store.enabled("workCharges"){NavigationLink("Sazby práce a cesty"){APIConfigView(store:store,spec:.rates)}}
                     if store.enabled("subscriptions"){NavigationLink("Předplatné"){APIResourceList(store:store,resource:APIResource(entity:.subscriptions))}}
                 }
             }else if store.role=="worker"{
-                Section{NavigationLink("Moje nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)}}
+                Section{NavigationLink("Moje nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)};NavigationLink("Můj zůstatek záloh"){APIAdvanceBalances(store:store)}}
             }
             if store.manager || store.role=="worker"{
                 Section("Související agenda"){
