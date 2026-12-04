@@ -47,3 +47,33 @@ test('Dispatch 0.4.0: direct message, unread count, read receipt and notificatio
     assert.equal(history.messages[0].readCount,1);
   }finally{env.sqlite.close();}
 });
+
+test('Dispatch 0.5.0 shares live job cards only with users who can access the job',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  for(const role of ['worker','reader']){
+   await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role}));
+   await ok(await call(env,'/api/me',people[role]));
+  }
+  await ok(await call(env,'/api/gardens',people.owner,'POST',{id:'dispatch-garden',name:'Zahrada',address:'Blatná',notes:''}));
+  await ok(await call(env,'/api/jobs/dispatch-job',people.owner,'PUT',{version:0,title:'Soukromá zakázka',gardenId:'dispatch-garden',address:'Blatná',assignedTo:people.worker.id,dueDate:'2027-01-15',status:'planned'}));
+  await ok(await call(env,base,people.owner,'POST',{id:'dispatch-group',title:'Tým',memberIds:[people.worker.id,people.reader.id]}));
+  const path=base+'/dispatch-group';
+  assert.ok((await ok(await call(env,path+'/jobs',people.owner))).jobs.some(j=>j.id==='dispatch-job'));
+  assert.ok(!(await ok(await call(env,path+'/jobs',people.reader))).jobs.some(j=>j.id==='dispatch-job'));
+  const payload={id:'shared-job',text:'Připraveno.',jobId:'dispatch-job'};
+  await ok(await call(env,path+'/messages',people.owner,'POST',payload));
+  await ok(await call(env,path+'/messages',people.owner,'POST',payload));
+  const worker=await ok(await call(env,path+'/messages',people.worker));
+  assert.equal(worker.messages.length,1);assert.equal(worker.messages[0].job.id,'dispatch-job');
+  const reader=await ok(await call(env,path+'/messages',people.reader));
+  assert.equal(reader.messages[0].jobUnavailable,true);assert.equal(reader.messages[0].job,undefined);
+  assert.ok(!JSON.stringify(reader).includes('Soukromá zakázka'));
+  assert.equal((await call(env,path+'/messages',people.reader,'POST',{id:'forbidden-job',text:'Test',jobId:'dispatch-job'})).status,404);
+  assert.equal((await call(env,path+'/messages',people.owner,'POST',{id:'forged-job',text:'[dispatch-job:v1:dispatch-job]\nTest'})).status,400);
+  env.sqlite.prepare("UPDATE jobs SET deleted=1 WHERE id=?").run('dispatch-job');
+  assert.equal((await ok(await call(env,path+'/messages',people.worker))).messages[0].jobUnavailable,true);
+ }finally{env.sqlite.close();}
+});
