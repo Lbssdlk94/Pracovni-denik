@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
+import Photos
+import UIKit
 
 private struct OfficeSelection: Identifiable {
     let id: String
@@ -14,6 +17,12 @@ struct APIOfficeDetail: View {
     @State private var details: APIValue = .null
     @State private var action: OfficeSelection?
     @State private var picking = false
+    @State private var camera = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var photoScope = ""
+    @State private var pendingPhoto: Data?
+    @State private var pendingPhotoID = UUID().uuidString
+    @State private var photoMessage = ""
     @State private var busy = false
     @State private var problem = ""
     @State private var preview: URL?
@@ -76,7 +85,19 @@ struct APIOfficeDetail: View {
                     ForEach(details["receipts"].array, id: \.id) { file in
                         Button(file.title) { Task { await open(base + "/receipt/" + file.id, name: file.title) } }
                     }
-                    if store.writer { Button("Přidat doklad") { picking = true } }
+                    if store.writer && !store.isRolePreview && store.online && (store.manager || row["ownerId"].string == store.userID) {
+                        if pendingPhoto != nil {
+                            Button("Znovu odeslat účtenku") { Task { await sendReceiptPhoto() } }
+                            Button("Zahodit neodeslanou přílohu", role: .destructive) { pendingPhoto = nil }
+                        } else {
+                            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                                Button { photoScope = store.scope; camera = true } label: { Label("Vyfotit účtenku", systemImage: "camera") }
+                            }
+                            PhotosPicker(selection: $pickedPhoto, matching: .images) { Label("Vybrat z Fotek", systemImage: "photo") }
+                            Button { picking = true } label: { Label("Přidat soubor nebo PDF", systemImage: "doc") }
+                        }
+                    }
+                    if !photoMessage.isEmpty { Text(photoMessage).font(.caption).foregroundStyle(.secondary) }
                 }
             }
             if !actions.isEmpty {
@@ -107,6 +128,26 @@ struct APIOfficeDetail: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: kind == .bill ? [.pdf] : [.jpeg, .png, .pdf]) { result in
             Task { await upload(result) }
         }
+        .sheet(isPresented: $camera) {
+            APICamera { bytes in
+                let scope = photoScope
+                Task { await prepareReceiptPhoto(bytes, saveToPhotos: true, scope: scope) }
+            }
+        }
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            let scope = store.scope
+            Task {
+                defer { pickedPhoto = nil }
+                do {
+                    guard let bytes = try await item.loadTransferable(type: Data.self) else { throw APIError.local("Fotografii nelze načíst.") }
+                    await prepareReceiptPhoto(bytes, saveToPhotos: false, scope: scope)
+                } catch { if scope == store.scope { problem = error.localizedDescription } }
+            }
+        }
+        .onChange(of: store.scope) { _, _ in
+            pendingPhoto = nil; photoScope = ""; pickedPhoto = nil; camera = false; photoMessage = ""; details = .null
+        }
         .sheet(isPresented: $showFile, onDismiss: cleanup) {
             if let preview { APIQuickLook(url: preview) }
         }
@@ -134,6 +175,44 @@ struct APIOfficeDetail: View {
             try file.data.write(to: url, options: [.atomic, .completeFileProtection])
             preview = url; showFile = true
         } catch { problem = error.localizedDescription }
+    }
+    private func prepareReceiptPhoto(_ bytes: Data, saveToPhotos: Bool, scope: String) async {
+        guard scope == store.scope, !busy, pendingPhoto == nil, kind == .purchase, store.writer, !store.isRolePreview else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            guard let image = APIImage.thumbnail(bytes, maxPixels: 2048), let jpeg = APIImage.jpeg(image), jpeg.count <= 4 * 1024 * 1024 else { throw APIError.local("Fotografii nelze připravit do 4 MB.") }
+            pendingPhoto = jpeg; pendingPhotoID = UUID().uuidString; photoScope = scope
+            if saveToPhotos {
+                let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                guard scope == store.scope else { return }
+                if status == .authorized || status == .limited {
+                    do {
+                        try await PHPhotoLibrary.shared().performChanges {
+                            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: bytes, options: nil)
+                        }
+                        if scope == store.scope { photoMessage = "Kopie uložena do Fotek." }
+                    } catch { if scope == store.scope { photoMessage = "Kopii do Fotek se nepodařilo uložit." } }
+                } else { photoMessage = "Uložení do Fotek není povolené." }
+            }
+            guard scope == store.scope else { return }
+            try await uploadPendingReceipt()
+        } catch { if scope == store.scope { problem = error.localizedDescription } }
+    }
+    private func sendReceiptPhoto() async {
+        guard !busy, photoScope == store.scope else { return }
+        busy = true
+        defer { busy = false }
+        do { try await uploadPendingReceipt() }
+        catch { if photoScope == store.scope { problem = error.localizedDescription } }
+    }
+    private func uploadPendingReceipt() async throws {
+        let scope = photoScope
+        guard scope == store.scope, let bytes = pendingPhoto, store.online, store.writer, !store.isRolePreview else { throw APIError.local("Připojte se k internetu a ověřte přístup.") }
+        try await store.upload(base + "/receipts/" + pendingPhotoID, bytes: bytes, type: "image/jpeg", headers: ["if-match": row["version"].string, "x-file-name": "uctenka.jpg"])
+        guard scope == store.scope else { return }
+        pendingPhoto = nil
+        await load()
     }
     private func upload(_ result: Result<URL, Error>) async {
         guard !busy else { return }
