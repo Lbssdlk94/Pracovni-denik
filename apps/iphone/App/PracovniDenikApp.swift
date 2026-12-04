@@ -12,7 +12,9 @@ struct PracovniDenikApp:App {
         #else
         let fixture=false
         #endif
-        _store=StateObject(wrappedValue:APIStore(fixture:fixture))
+        let instance=APIStore(fixture:fixture)
+        _store=StateObject(wrappedValue:instance)
+        DiaryWidgetService.store=instance
     }
     var body:some Scene{WindowGroup{
         #if DEBUG
