@@ -5,6 +5,9 @@ struct DiaryWidgetState: Codable {
     let checkedAt: Date
     let working: Bool
     let canPunch: Bool
+    var jobID: String? = nil
+    var canTravel: Bool? = nil
+    var canStart: Bool? = nil
     static let group = "group.cz.pracovnidenik.app.widget"
     static let key = "attendance-state"
     static func read() -> Self? {
