@@ -176,3 +176,5 @@ export const dispatchMembers=sqliteTable('dispatch_members',{
 export const dispatchMessages=sqliteTable('dispatch_messages',{
  id:text('id').primaryKey(),conversationId:text('conversation_id').notNull().references(()=>dispatchConversations.id,{onDelete:'cascade'}),authorId:text('author_id').notNull(),body:text('body').notNull(),createdAt:integer('created_at').notNull()
 },t=>[check('dispatch_body',sql`length(trim(${t.body})) BETWEEN 1 AND 4000`),index('dispatch_messages_history_idx').on(t.conversationId,t.createdAt,t.id)]);
+
+export const dispatchReads=sqliteTable('dispatch_reads',{messageId:text('message_id').notNull().references(()=>dispatchMessages.id,{onDelete:'cascade'}),userId:text('user_id').notNull(),readAt:integer('read_at').notNull()},t=>[primaryKey({columns:[t.messageId,t.userId]}),index('dispatch_reads_user_idx').on(t.userId,t.messageId)]);

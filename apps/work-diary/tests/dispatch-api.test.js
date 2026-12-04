@@ -11,7 +11,9 @@ test('Dispatch stays off until the company enables it', async()=>{
   const env = environment();
   try{
     await call(env, '/api/me', people.owner);
-    const team = {id:'team', title:'Test', memberIds:[]};
+    await call(env, '/api/invitations', people.owner, 'POST', {email:people.worker.email, role:'worker'});
+    await call(env, '/api/me', people.worker);
+    const team = {id:'team', title:'Test', memberIds:[people.worker.id]};
     assert.equal((await call(env, '/api/dispatch/conversations', people.owner, 'POST', team)).status, 403);
     assert.equal((await call(env, '/api/dispatch/conversations', people.owner)).status, 403);
     assert.equal((await call(env, '/api/dispatch/conversations/team/messages', people.owner, 'POST', {id:'m1', text:'Ahoj'})).status, 403);
