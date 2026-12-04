@@ -1,3 +1,5 @@
+import {scheduleDates} from './job-selection.js';
+import {pragueToday} from './job-schedule.js?v=workspace-roles-v1';
 import {jobExactPosition} from './map-links.js?v=workspace-roles-v1';
 import {normalizeAddress,automaticCandidate,validCoordinates} from './nearby.js?v=workspace-roles-v1';
 // Use only the job's saved address, never a customer's unrelated second address.
@@ -7,3 +9,9 @@ export function jobMapLocation(job){const position=jobExactPosition(job);if(posi
 // Unconfirmed matches remain visible, but cannot silently become the location used for distances.
 export function jobMapPoints(job){const location=jobMapLocation(job);return location?[{candidate:location,confirmed:true}]:jobMapCandidates(job).map(candidate=>({candidate,confirmed:false}));}
 export function groupedJobMapPoints(jobs){const groups=new Map();jobs.forEach((job,index)=>{for(const point of jobMapPoints(job)){const p=point.candidate.position,key=p.latitude.toFixed(6)+','+p.longitude.toFixed(6);if(!groups.has(key))groups.set(key,{position:p,entries:[]});groups.get(key).entries.push({job,index,...point});}});return [...groups.values()];}
+
+export const JOB_MAP_STATES={waiting:{label:'Bez plánu',color:'#b33232',symbol:''},planned:{label:'Naplánováno',color:'#65736c',symbol:''},on_way:{label:'Na cestě',color:'#2563b8',symbol:'↗'},in_progress:{label:'Probíhá',color:'#b66309',symbol:''},done:{label:'Dokončeno',color:'#247343',symbol:'✓'},problem:{label:'Problém',color:'#b33232',symbol:'!'}};
+export function jobMapState(job){if(job.status==='done')return 'done';if(job.status==='incomplete')return 'problem';if(['on_way','in_progress'].includes(job.status))return job.status;return scheduleDates(job).length&&(job.assignedTo||(job.assignedTos||[]).length)?'planned':'waiting';}
+export function visibleJobMapJobs(jobs,{history=false,now=new Date()}={}){const today=pragueToday(now);return jobs.filter(j=>!j.deleted&&(j.status!=='done'||history||Number.isFinite(j.completedAt)&&pragueToday(new Date(j.completedAt))===today));}
+// Cluster in screen pixels so nearby jobs separate naturally as the map is zoomed.
+export function clusterJobMapPoints(groups,project,cellSize=60){const cells=new Map();for(const group of groups){const p=project(group.position),key=Math.floor(p.x/cellSize)+','+Math.floor(p.y/cellSize);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(group);}return [...cells.values()].map(parts=>({position:{latitude:parts.reduce((s,g)=>s+g.position.latitude,0)/parts.length,longitude:parts.reduce((s,g)=>s+g.position.longitude,0)/parts.length},entries:parts.flatMap(g=>g.entries),groups:parts,clustered:parts.length>1}));}

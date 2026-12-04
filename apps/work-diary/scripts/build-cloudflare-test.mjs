@@ -23,7 +23,7 @@ const generatedMigrations=path.join(out,'migrations');
 await mkdir(generatedMigrations,{recursive:true});
 await cp(generatedMigration,path.join(generatedMigrations,'0001_initial.sql'));
 // Existing D1 installations have already applied the original baseline.
-for (const [source, target] of [['0067_dispatch','0002_dispatch'], ['0068_dispatch_reads','0003_dispatch_reads']]) {
+for (const [source, target] of [['0067_dispatch','0002_dispatch'], ['0068_dispatch_reads','0003_dispatch_reads'], ['0069_job_map_completion','0004_job_map_completion']]) {
   const sql = await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
   await writeFile(path.join(generatedMigrations,target+'.sql'),sql.replace(/CREATE (TABLE|INDEX) /g,'CREATE $1 IF NOT EXISTS '));
 }
