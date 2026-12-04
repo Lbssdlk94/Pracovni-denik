@@ -179,6 +179,9 @@ struct APIJobsScreen:View {
     var initialProtocols=false
     @State private var date=Date()
     @State private var allDates=false
+    @State private var monthOnly=false
+    @State private var undated=false
+    @State private var calendarData:APIValue = .null
     @State private var mine=true
     @State private var state="all"
     @State private var protocolState=""
@@ -192,30 +195,39 @@ struct APIJobsScreen:View {
     @State private var problem:String?
     @State private var loading=false
     @State private var requestID=UUID()
-    private var day:String{let f=DateFormatter();f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="yyyy-MM-dd";return f.string(from:date)}
-    private var filterKey:String{[day,String(allDates),String(mine),state,protocolState,String(query.prefix(100)),store.scope,store.revision.uuidString].joined(separator:"|")}
+    private var day:String{DiaryDate.iso(date)}
+    private var month:String{String(day.prefix(7))}
+    private var selectedDay:String{undated ? "undated" : day}
+    private var calendarMonth:String{calendarData["month"].string}
+    private var filterKey:String{[day,String(allDates),String(monthOnly),String(undated),String(mine),state,protocolState,String(query.prefix(100)),store.scope,store.revision.uuidString].joined(separator:"|")}
     private var count:Int{(state=="all" ? 0 : 1)+(protocolState.isEmpty ? 0 : 1)}
     var body:some View{List{
         Section{
-            HStack{Button("Dnes"){date=Date();allDates=false};Button("Zítra"){date=Calendar.current.date(byAdding:.day,value:1,to:Date())!;allDates=false};if store.enabled("jobCalendar"){Button("Kalendář"){calendar=true}};Spacer();Button{filters=true}label:{Label("Filtry\(count>0 ? " (\(count))" : "")",systemImage:"line.3.horizontal.decrease")}}
+            HStack{Button("Dnes"){date=Date();allDates=false;monthOnly=false;undated=false};Button("Zítra"){date=DiaryDate.parse(DiaryDate.shifted(store.today,days:1)) ?? Date();allDates=false;monthOnly=false;undated=false};if store.enabled("jobCalendar"){Button("Kalendář"){calendar=true}};Spacer();Button{filters=true}label:{Label("Filtry\(count>0 ? " (\(count))" : "")",systemImage:"line.3.horizontal.decrease")}}
             if store.manager{Picker("Tým",selection:$mine){Text("Moje").tag(true);Text("Celý tým").tag(false)}.pickerStyle(.segmented)}
             if store.manager&&store.enabled("jobMap")&&store.enabled("location"){Button("Mapa zakázek"){map=true}}
-            if store.enabled("jobList"){Toggle("Všechny dny",isOn:$allDates)}
+            if store.enabled("jobList"){Toggle("Všechny dny",isOn:$allDates).onChange(of:allDates){_,value in if value{monthOnly=false;undated=false}}}
+            if store.enabled("jobCalendar") && !allDates {
+                HStack{Button{moveMonth(-1)}label:{Image(systemName:"chevron.left")}.accessibilityLabel("Předchozí měsíc");Spacer();Text(month).font(.headline);Spacer();Button{moveMonth(1)}label:{Image(systemName:"chevron.right")}.accessibilityLabel("Další měsíc")}.buttonStyle(.borderless)
+                Picker("Rozsah",selection:Binding(get:{undated ? "undated" : monthOnly ? "month" : "day"},set:{value in undated=value=="undated";monthOnly=value=="month"})){Text("Den").tag("day");Text("Měsíc").tag("month");Text("Bez termínu").tag("undated")}.pickerStyle(.segmented)
+                if calendarMonth==month {if undated{Text("Bez termínu: \(calendarData["undatedCount"].int)").font(.caption)}else if monthOnly{Text("Návštěvy v měsíci: \(calendarData["days"].array.reduce(0){$0+$1["count"].int})").font(.caption)}else{Text(DiaryDate.localized(day)+" · "+String(calendarData["days"].array.first{$0["date"].string==day}?["count"].int ?? 0)+" návštěv").font(.caption)}}
+            }
         }.listRowBackground(Color.clear)
         if !cacheStatus.isNull{Text("\(cacheStatus["offline"].bool ? "Offline kopie" : "Uložená kopie") · \(Date(timeIntervalSince1970:cacheStatus["at"].double/1000).formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundStyle(.secondary)}
         if loading&&rows.isEmpty{ProgressView("Načítám zakázky…")}
         ForEach(rows,id:\.id){job in APIJobListRow(store:store,job:job)}
-        if rows.isEmpty && !loading{Text("Pro tento výběr nejsou návštěvy.").foregroundStyle(.secondary);if day==store.today && !allDates{APIUpcomingVisits(store:store,mine:mine)}}
+        if rows.isEmpty && !loading{Text("Pro tento výběr nejsou návštěvy.").foregroundStyle(.secondary);if day==store.today && !allDates && !monthOnly && !undated{APIUpcomingVisits(store:store,mine:mine)}}
         if !cursor.isEmpty{Button("Načíst další zakázky"){Task{await load(more:true)}}}
         if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
     }.listStyle(.insetGrouped).scrollContentBackground(.hidden).background(DiaryStyle.background).navigationTitle("Zakázky").navigationBarTitleDisplayMode(.inline).searchable(text:$query,prompt:"Hledat")
         .toolbar{APIHeader(store:store);if store.manager{ToolbarItem(placement:.topBarTrailing){Button{let r=APIResource(entity:.jobs);store.route=APIRoute(resource:r,value:r.initial(store),isNew:true)}label:{Image(systemName:"plus")}.accessibilityLabel("Nová zakázka")}}}
         .onAppear{if initialCalendar{calendar=true};if initialProtocols{state="done";protocolState="unfinished";allDates=true}}.task(id:filterKey){await load()}.refreshable{await store.resume();await load(refresh:true)}
-        .sheet(isPresented:$calendar){NavigationStack{DatePicker("Den návštěvy",selection:$date,displayedComponents:.date).datePickerStyle(.graphical).padding().toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){allDates=false;calendar=false}}}}}
+        .sheet(isPresented:$calendar){NavigationStack{ScrollView{VStack(alignment:.leading,spacing:16){DatePicker("Den návštěvy",selection:$date,displayedComponents:.date).datePickerStyle(.graphical).environment(\.timeZone,TimeZone(identifier:"Europe/Prague")!).padding();if calendarMonth==month{ForEach(Array(calendarData["days"].array.enumerated()),id:\.offset){_,entry in Button{if let selected=DiaryDate.parse(entry["date"].string){date=selected;allDates=false;monthOnly=false;undated=false;calendar=false}}label:{HStack{Text(DiaryDate.localized(entry["date"].string));Spacer();Text("\(entry["count"].int) návštěv")}}.padding(.horizontal)};Button("Bez termínu (\(calendarData["undatedCount"].int))"){allDates=false;monthOnly=false;undated=true;calendar=false}.padding(.horizontal)}}}.navigationTitle("Kalendář").toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){allDates=false;monthOnly=false;undated=false;calendar=false}}}}}
         .sheet(isPresented:$filters){NavigationStack{Form{Picker("Stav",selection:$state){ForEach(["all","planned","on_way","in_progress","incomplete","done"],id:\.self){Text($0=="all" ? "Všechny" : APIFormat.status($0)).tag($0)}};Picker("Protokol",selection:$protocolState){Text("Všechny").tag("");Text("Chybí nebo rozpracovaný").tag("unfinished");Text("Chybí").tag("missing");Text("Rozpracovaný").tag("draft");Text("Hotový").tag("ready")};Button("Vymazat filtry"){state="all";protocolState=""}}.navigationTitle("Filtry").toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){filters=false}}}}}
         .sheet(isPresented:$map){NavigationStack{APIJobsMap(store:store,jobs:rows)}}
     }
-    func load(more:Bool=false,refresh:Bool=false)async{if more && loading{return};let ticket=UUID();requestID=ticket;loading=true;defer{if requestID==ticket{loading=false}};let scope=store.scope;do{var c=URLComponents(string:"/api/jobs")!;var q=[URLQueryItem(name:"state",value:state),URLQueryItem(name:"order",value:"schedule")];if !allDates{q += [URLQueryItem(name:"month",value:String(day.prefix(7))),URLQueryItem(name:"day",value:day)]};if mine || !store.manager{q.append(URLQueryItem(name:"assignee",value:store.userID))};if !protocolState.isEmpty{q.append(URLQueryItem(name:"protocol",value:protocolState))};if more{q.append(URLQueryItem(name:"cursor",value:cursor))};if !query.isEmpty{q.append(URLQueryItem(name:"q",value:String(query.prefix(100))));if !more{try await Task.sleep(for:.milliseconds(300))}};c.queryItems=q;let page=try await store.get(c.string!,refresh:refresh);guard scope==store.scope,requestID==ticket else{return};rows=more ? rows+page["jobs"].array.filter{j in !rows.contains{$0.id==j.id}} : page["jobs"].array;cursor=page["nextCursor"].string;cacheStatus=page["_jobCache"];problem=nil}catch is CancellationError{}catch{if requestID==ticket{problem=error.localizedDescription}}}
+    private func moveMonth(_ offset:Int){var c=Calendar(identifier:.gregorian);c.timeZone=TimeZone(identifier:"Europe/Prague")!;if let first=DiaryDate.parse(month+"-01"),let next=c.date(byAdding:.month,value:offset,to:first){date=next;allDates=false}}
+    func load(more:Bool=false,refresh:Bool=false)async{if more && loading{return};let ticket=UUID();requestID=ticket;loading=true;defer{if requestID==ticket{loading=false}};let scope=store.scope;do{var c=URLComponents(string:"/api/jobs")!;var q=[URLQueryItem(name:"state",value:state),URLQueryItem(name:"order",value:"schedule")];if !allDates{q.append(URLQueryItem(name:"month",value:month));if !monthOnly{q.append(URLQueryItem(name:"day",value:selectedDay))}};if mine || !store.manager{q.append(URLQueryItem(name:"assignee",value:store.userID))};if !protocolState.isEmpty{q.append(URLQueryItem(name:"protocol",value:protocolState))};if more{q.append(URLQueryItem(name:"cursor",value:cursor))};if !query.isEmpty{q.append(URLQueryItem(name:"q",value:String(query.prefix(100))));if !more{try await Task.sleep(for:.milliseconds(300))}};c.queryItems=q;let page=try await store.get(c.string!,refresh:refresh);guard scope==store.scope,requestID==ticket else{return};rows=more ? rows+page["jobs"].array.filter{j in !rows.contains{$0.id==j.id}} : page["jobs"].array;cursor=page["nextCursor"].string;cacheStatus=page["_jobCache"];calendarData=page["calendar"].isNull ? .null : page["calendar"].merged(["month":.s(month)]);problem=nil}catch is CancellationError{}catch{if requestID==ticket{problem=error.localizedDescription}}}
 }
 struct APIMore:View {
     @ObservedObject var store:APIStore
