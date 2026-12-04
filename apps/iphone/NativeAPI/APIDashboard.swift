@@ -10,6 +10,9 @@ struct APIOverview:View {
     @State private var requestID=UUID()
     @State private var inquirySummary:APIValue = .null
     @State private var inquiryScope=""
+    @State private var tileOrder:[String]=[]
+    @State private var hiddenTiles:Set<String>=[]
+    @State private var showTileSettings=false
     private let previewData:APIValue?
     init(store:APIStore,previewData:APIValue?=nil){
         self.store=store;self.previewData=store.fixture ? previewData : nil
@@ -40,13 +43,15 @@ struct APIOverview:View {
                 if loading && data.isNull{ProgressView("Načítám pracovní přehled…").frame(maxWidth:.infinity,minHeight:100)}
                 if !data.isNull {
                     APIDashboardFreshness(store:store,asOf:data["asOf"])
-                    if mode=="company"{companyContent}else{personalContent}
+                    tileContent
                 }
                 if let problem{DiaryStatusBanner(text:problem,warning:true);Button("Zkusit znovu"){Task{await load(refresh:true)}}.diaryBubble()}
             }.padding(18)
         }.background(DiaryStyle.background).navigationTitle(store.company).navigationBarTitleDisplayMode(.inline)
             .toolbar{APIHeader(store:store,unread:data["unread"].isNull ? nil : data["unread"].int)}
             .onChange(of:mode){_,value in if let previewData{snapshot=previewData[value].isNull ? previewData : previewData[value];snapshotScope=store.scope+value}}
+            .task(id:tilePreferenceKey){loadTilePreferences()}
+            .sheet(isPresented:$showTileSettings){tileSettings}
             .task(id:key){if previewData==nil{await load()}}
             .task(id:key+String(store.manager)+String(store.isRolePreview)){await loadInquiries()}
             .refreshable{if previewData==nil{await store.resume(refreshViews:false);await load(refresh:true);await loadInquiries()}}
@@ -84,14 +89,69 @@ struct APIOverview:View {
         VStack(alignment:.leading,spacing:8){
             Text(APIJobDetailPresentation.date(store.today)).font(.subheadline).foregroundStyle(.secondary)
             Text(mode=="company" ? "Firemní přehled" : APIDashboardLogic.greeting(name:store.me["user"]["name"].string)).font(.title2.weight(.bold)).accessibilityIdentifier("native-overview-title")
+            Button{showTileSettings=true}label:{Label("Upravit dlaždice",systemImage:"slider.horizontal.3").font(.subheadline)}
             if store.manager {
                 Picker("Zobrazení přehledu",selection:$company){Text("Firma").tag(true);Text("Moje práce").tag(false)}.pickerStyle(.segmented).accessibilityIdentifier("dashboard-mode")
             }
         }
     }
-    private var companyContent:some View {
+    private var tilePreferenceKey:String {"diary-dashboard-tiles-v1:"+store.scope+"|"+mode}
+    private var tileDefaults:[String] {
+        mode=="company" ? ["stats","people","active","attention"] : ["attendance","stats","current","timeline","attention","notices"]
+    }
+    private var tileTitles:[String:String] {
+        ["stats":"Přehled práce","people":"Pracovníci v terénu","active":"Aktivní realizace","attention":"Upozornění","attendance":"Docházka","current":"Aktuální zakázka","timeline":"Dnešní návštěvy","notices":"Moje oznámení"]
+    }
+    private var orderedTiles:[String] {
+        let known=tileOrder.filter{tileDefaults.contains($0)}
+        return known+tileDefaults.filter{!known.contains($0)}
+    }
+    private func loadTilePreferences(){
+        let defaults=UserDefaults.standard
+        tileOrder=defaults.stringArray(forKey:tilePreferenceKey+".order") ?? tileDefaults
+        hiddenTiles=Set(defaults.stringArray(forKey:tilePreferenceKey+".hidden") ?? [])
+    }
+    private func saveTilePreferences(){
+        UserDefaults.standard.set(tileOrder,forKey:tilePreferenceKey+".order")
+        UserDefaults.standard.set(Array(hiddenTiles),forKey:tilePreferenceKey+".hidden")
+    }
+    private var tileSettings:some View {
+        NavigationStack {
+            List {
+                ForEach(orderedTiles,id:\.self){tile in
+                    HStack {
+                        Toggle(tileTitles[tile] ?? tile,isOn:Binding(get:{!hiddenTiles.contains(tile)},set:{visible in if visible{hiddenTiles.remove(tile)}else{hiddenTiles.insert(tile)};saveTilePreferences()}))
+                        Button{moveTile(tile,-1)}label:{Image(systemName:"arrow.up")}.buttonStyle(.borderless).disabled(orderedTiles.first==tile)
+                        Button{moveTile(tile,1)}label:{Image(systemName:"arrow.down")}.buttonStyle(.borderless).disabled(orderedTiles.last==tile)
+                    }
+                }
+                Button("Obnovit výchozí nastavení"){tileOrder=tileDefaults;hiddenTiles=[];saveTilePreferences()}
+            }.navigationTitle("Dlaždice přehledu").toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){showTileSettings=false}}}
+        }
+    }
+    private func moveTile(_ tile:String,_ offset:Int){
+        var order=orderedTiles
+        guard let i=order.firstIndex(of:tile),order.indices.contains(i+offset)else{return}
+        order.swapAt(i,i+offset);tileOrder=order;saveTilePreferences()
+    }
+    private var tileContent:some View {
         VStack(alignment:.leading,spacing:18){
-            APIDashboardStats(store:store,data:data,company:true)
+            ForEach(orderedTiles.filter{!hiddenTiles.contains($0)},id:\.self){tile in
+                switch tile {
+                case "stats": APIDashboardStats(store:store,data:data,company:mode=="company")
+                case "people": peopleTile
+                case "active": activeTile
+                case "attention": attention
+                case "attendance": if store.enabled("attendance"){APIDashboardAttendanceCard(store:store,data:data,job:displayJob,snapshot:projected)}
+                case "current": currentTile
+                case "timeline": if store.enabled("jobs")&&store.enabled("jobDay"){timeline}
+                case "notices": noticesTile
+                default: EmptyView()
+                }
+            }
+        }
+    }
+    @ViewBuilder private var peopleTile:some View {
             if store.enabled("attendance") {
                 APIDashboardSection(title:"Pracovníci v terénu"){
                     if data["people"].array.isEmpty{Text("Žádní dostupní pracovníci.").font(.subheadline).foregroundStyle(.secondary)}
@@ -101,6 +161,8 @@ struct APIOverview:View {
                     if data["people"].array.count>8{NavigationLink("Všichni pracovníci"){APIAttendanceView(store:store,initialUser:"all",initialDay:store.today)}.diaryBubble()}
                 }
             }
+    }
+    @ViewBuilder private var activeTile:some View {
             if store.enabled("jobs") {
                 APIDashboardSection(title:"Aktivní realizace"){
                     if data["activeJobs"].array.isEmpty{Text("Žádné probíhající realizace.").font(.subheadline).foregroundStyle(.secondary)}
@@ -112,24 +174,16 @@ struct APIOverview:View {
                     }
                 }
             }
-            attention
-        }
     }
-    @ViewBuilder private func personDestination(_ person:APIValue)->some View {
-        if store.enabled("teamManagement"){APIEntityDetail(store:store,resource:APIResource(entity:.team),initial:person)}else{APIAttendanceView(store:store,initialUser:person.id,initialDay:store.today)}
-    }
-    private var personalContent:some View {
-        VStack(alignment:.leading,spacing:18){
-            if store.enabled("attendance"){APIDashboardAttendanceCard(store:store,data:data,job:displayJob,snapshot:projected)}
-            APIDashboardStats(store:store,data:data,company:false)
+    @ViewBuilder private var currentTile:some View {
             if !displayJob.isNull,store.enabled("jobs") {
                 APIDashboardCurrentJob(store:store,job:displayJob,snapshot:projected)
             }else if store.enabled("jobs"){
                 let active=projected["states"].array.first{$0["userId"].string==store.userID}?["active"] ?? data["myState"]["active"]
                 Text(active.isNull ? "Nemáte další naplánovanou návštěvu." : "Aktivní zakázka není v tomto přehledu dostupná. Podrobnosti se obnoví po synchronizaci; docházka zůstává přístupná.").font(.subheadline).foregroundStyle(.secondary)
             }
-            if store.enabled("jobs")&&store.enabled("jobDay"){timeline}
-            attention
+    }
+    @ViewBuilder private var noticesTile:some View {
             if store.enabled("notifications"),data["notifications"].array.contains(where:{$0["readAt"].isNull}) {
                 APIDashboardSection(title:"Moje oznámení"){
                     ForEach(Array(data["notifications"].array.filter{$0["readAt"].isNull}.prefix(5)),id:\.id){notice in
@@ -137,7 +191,9 @@ struct APIOverview:View {
                     }
                 }
             }
-        }
+    }
+    @ViewBuilder private func personDestination(_ person:APIValue)->some View {
+        if store.enabled("teamManagement"){APIEntityDetail(store:store,resource:APIResource(entity:.team),initial:person)}else{APIAttendanceView(store:store,initialUser:person.id,initialDay:store.today)}
     }
     private var timeline:some View {
         APIDashboardSection(title:"Dnešní návštěvy") {
