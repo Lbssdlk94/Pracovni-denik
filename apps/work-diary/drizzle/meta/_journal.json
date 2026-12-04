@@ -449,6 +449,13 @@
       "when": 1796406000000,
       "tag": "0063_finance_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1796407000000,
+      "tag": "0064_finance_settlements",
+      "breakpoints": true
     }
   ]
 }
