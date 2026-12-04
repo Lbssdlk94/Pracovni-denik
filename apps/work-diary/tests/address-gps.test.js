@@ -12,7 +12,7 @@ test('Automatic address GPS is saved, refreshed on address changes, and never ov
  }finally{globalThis.fetch=original;}});
 test('GPS provider is isolated to its installation, manager only, cached and sanitised',async()=>{
  const env={INSTALLATION_ID:'gps-test',GPS_DOZOR_INSTALLATION_ID:'gps-test',GPS_DOZOR_USER:'test',GPS_DOZOR_PASSWORD:'private'},req=new Request('https://app.test/api/vehicles/gps'),original=fetch;let calls=0;
- globalThis.fetch=async url=>{calls++;return Response.json(String(url).endsWith('/groups')?[{Code:'TEST'}]:[{Code:'car',Name:'Auto',SPZ:'TEST',LastPosition:{Latitude:'50',Longitude:'14'},LastPositionTimestamp:new Date().toISOString(),Speed:30,Secret:'never'}]);};try{
+ globalThis.fetch=async (url,options)=>{assert.equal(options.redirect,'manual');calls++;return Response.json(String(url).endsWith('/groups')?[{Code:'TEST'}]:[{Code:'car',Name:'Auto',SPZ:'TEST',LastPosition:{Latitude:'50',Longitude:'14'},LastPositionTimestamp:new Date().toISOString(),Speed:30,Secret:'never'}]);};try{
  await assert.rejects(()=>handleGpsDozor(req,env,{role:'worker'},h,{}),{status:403});assert.equal(calls,0);
  const mismatch=await(await handleGpsDozor(req,{...env,INSTALLATION_ID:'other'},{role:'owner'},h,{})).json();assert.equal(mismatch.configured,false);assert.equal(calls,0);
  const result=await(await handleGpsDozor(req,env,{role:'owner'},h,{})).json();assert.equal(result.vehicles.length,1);assert.equal(result.vehicles[0].speed,30);assert.doesNotMatch(JSON.stringify(result),/Secret|private/);assert.equal(calls,2);
