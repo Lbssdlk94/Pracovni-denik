@@ -1,5 +1,6 @@
 // Presentation only; all actions retain their existing handlers and permissions.
 const paths={
+ sprinter:'<path d="M2 17V6Q2 4 4 4h11q2 0 3 2l4 6v5h-3m-6 0H9m-6 0H2m13-11v6h6M5 7h7v7H5"/><circle cx="6" cy="17" r="3"/><circle cx="16" cy="17" r="3"/>',
  overview:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18M8 15h2M14 15h2"/>',
  chevron:'<path d="m9 5 7 7-7 7"/>',

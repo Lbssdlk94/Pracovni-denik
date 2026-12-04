@@ -14,10 +14,10 @@ struct APIRoot:View {
             if store.needsPasswordChange{APIPasswordView(store:store,mandatory:true)}
             else if store.authenticated{
                 TabView(selection:$store.tab){
-                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Přehled",systemImage:"square.grid.2x2")}.tag(0)
-                    if store.enabled("jobs"){NavigationStack{APIJobsScreen(store:store)}.tabItem{Label("Zakázky",systemImage:"list.clipboard")}.tag(1)}
-                    if store.enabled("attendance"){NavigationStack{APIAttendanceView(store:store)}.tabItem{Label("Docházka",systemImage:"clock")}.tag(2)}
-                    if store.enabled("customers"){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.customers))}.tabItem{Label("Zákazníci",systemImage:"person.crop.rectangle")}.tag(3)}
+                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Dnes",systemImage:"square.grid.2x2")}.tag(0)
+                    NavigationStack{APIAssistantNavigation(store:store)}.tabItem{Label("Asistent",systemImage:"sparkles")}.tag(5)
+                    if store.manager{NavigationStack{APIFinanceNavigation(store:store)}.tabItem{Label("Finance",systemImage:"wallet.bifold")}.tag(6)}
+                    else if store.role=="worker"{NavigationStack{APIFinanceNavigation(store:store)}.tabItem{Label("Nákupy a zálohy",systemImage:"basket")}.tag(6)}
                     NavigationStack{APIMore(store:store)}.tabItem{Label("Více",systemImage:"ellipsis")}.tag(4)
                 }.id(store.presentationID)
             }else{APILogin(store:store)}
@@ -79,14 +79,87 @@ struct APIOverview:View {
     @State private var jobs:[APIValue]=[]
     @State private var next:APIValue = .null
     @State private var problem:String?
-    var body:some View{ScrollView{VStack(alignment:.leading,spacing:18){HStack(spacing:16){Image("DiaryMark").resizable().frame(width:62,height:62).clipShape(RoundedRectangle(cornerRadius:18));VStack(alignment:.leading,spacing:4){Text("Pracovní deník").font(.largeTitle.bold()).accessibilityIdentifier("native-overview-title");Text("Vše pro dnešní práci.").foregroundStyle(.secondary)}}.padding(.vertical,12)
-        if store.enabled("attendance"){DiaryTile(title:"Docházka",subtitle:"Příchod, odchod a pracovní dny",symbol:"clock"){store.tab=2}}
-        if store.enabled("jobs")&&store.enabled("jobDay"){DiaryTile(title:"Dnešní návštěvy",subtitle:"\(jobs.count) aktivních",symbol:"calendar"){store.tab=1}}
-        if store.enabled("jobs"){DiaryTile(title:"Zakázky",subtitle:"Přehled a plánování práce",symbol:"list.clipboard"){store.tab=1}}
-        if store.enabled("customers"){DiaryTile(title:"Zákazníci",subtitle:"Kontakty a jejich zahrady",symbol:"person.crop.rectangle"){store.tab=3}}
-        if !next.isNull{Text("Další návštěva").font(.title3.bold());NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next).diaryCard()}.buttonStyle(.plain)}else if store.enabled("jobs"){Text("Na dnešek není naplánovaná další aktivní návštěva.").foregroundStyle(.secondary)}
-        if let problem{Text(problem).font(.footnote).foregroundStyle(.secondary)}
-    }.padding(20)}.background(DiaryStyle.background).navigationTitle(store.company).navigationBarTitleDisplayMode(.inline).toolbar{APIHeader(store:store)}.task(id:store.revision){await load()}.refreshable{await store.resume();await load(refresh:true)}}
+    @State private var departure=false
+    @State private var configuredTiles:[String]?
+    @State private var tileScope=""
+    private var visibleTiles:[String]{
+        let defaults=["today","jobs","attendance",store.manager && store.enabled("customers") ? "customers":"calendar"]
+        let selected=store.role=="worker" && tileScope==store.scope ? configuredTiles ?? defaults : defaults
+        return Array(selected.filter{key in
+            switch key{case "today":return store.enabled("jobs") && store.enabled("jobDay");case "jobs","protocols":return store.enabled("jobs");case "calendar":return store.enabled("jobs") && store.enabled("jobCalendar");case "customers":return store.manager && store.enabled("customers");case "attendance","materials","gardens","vehicles","defects","subscriptions":return store.enabled(key);default:return false}
+        }.prefix(4))
+    }
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                HStack(spacing:12) {
+                    Image("DiaryMark").resizable().frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:13))
+                    VStack(alignment:.leading){Text("Pracovní deník").font(.headline).accessibilityIdentifier("native-overview-title");Text(store.company).font(.caption)}
+                    Spacer(minLength:0)
+                    if store.enabled("dispatch") && !store.isRolePreview {NavigationLink{APIDispatchScreen(store:store)}label:{Image(systemName:"bubble.left.and.bubble.right").padding(8)}.accessibilityLabel("Dispečink")}
+                    if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell").padding(8)}.accessibilityLabel("Upozornění")}
+                }.padding(14).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:22))
+                HStack {
+                    VStack(alignment:.leading,spacing:6){Text("Dnes").font(.largeTitle.bold());Label(Date().formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier:"cs_CZ"))),systemImage:"calendar").font(.subheadline)}
+                    Spacer()
+                    Canvas { context,size in
+                        let x=size.width/2,y=size.height*0.72
+                        var spray=Path()
+                        for direction in [-1.0,1.0] { for reach in [0.26,0.46] { spray.move(to:CGPoint(x:x,y:y));spray.addQuadCurve(to:CGPoint(x:x+direction*size.width*reach,y:size.height*0.42),control:CGPoint(x:x+direction*size.width*reach*0.65,y:-size.height*0.18)) } }
+                        context.stroke(spray,with:.color(DiaryStyle.accent.opacity(0.25)),style:StrokeStyle(lineWidth:2,lineCap:.round,dash:[3,5]))
+                        context.fill(Path(roundedRect:CGRect(x:x-4,y:y,width:8,height:20),cornerRadius:3),with:.color(DiaryStyle.accent.opacity(0.25)))
+                        context.fill(Path(roundedRect:CGRect(x:x-11,y:y-3,width:22,height:7),cornerRadius:3),with:.color(DiaryStyle.accent.opacity(0.35)))
+                    }.frame(width:105,height:68).accessibilityHidden(true)
+                }
+                if store.enabled("attendance"){OverviewAttendanceCard(store:store)}
+                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
+                    ForEach(visibleTiles,id:\.self){key in
+                        switch key {
+                        case "today": NavigationLink{APIJobsScreen(store:store)}label:{tileContent("Dnešní návštěvy","\(jobs.count) aktivních","calendar")}.buttonStyle(.plain)
+                        case "jobs": NavigationLink{APIJobsScreen(store:store)}label:{tileContent("Zakázky","Přehled a plánování práce","list.clipboard")}.buttonStyle(.plain)
+                        case "attendance": NavigationLink{APIAttendanceView(store:store)}label:{tileContent("Docházka","Přehled pracovní doby","clock")}.buttonStyle(.plain)
+                        case "customers": resourceTile(.customers)
+                        case "calendar": NavigationLink{APIJobsScreen(store:store,initialCalendar:true)}label:{tileContent("Kalendář","Plán návštěv a termínů","calendar")}.buttonStyle(.plain)
+                        case "materials": resourceTile(.materials)
+                        case "gardens": resourceTile(.gardens)
+                        case "vehicles": NavigationLink{APIVehiclesHome(store:store)}label:{tileContent("Vozidla","Přehled vozidel","truck.box")}.buttonStyle(.plain)
+                        case "defects": resourceTile(.defects)
+                        case "subscriptions": resourceTile(.subscriptions)
+                        case "protocols": NavigationLink{APIJobsScreen(store:store,initialProtocols:true)}label:{tileContent("Servisní protokoly","Servisní historie","doc.text")}.buttonStyle(.plain)
+                        default: EmptyView()
+                        }
+                    }
+                }
+                if store.enabled("jobs"){
+                    HStack{Text("Nejbližší návštěva").font(.title3.bold());Spacer();NavigationLink("Zobrazit vše"){APIJobsScreen(store:store)}.font(.subheadline)}
+                    if !next.isNull{
+                        VStack(alignment:.leading,spacing:12){
+                            NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next)}.buttonStyle(.plain)
+                            HStack{
+                                if store.writer && store.enabled("jobTravel") && (store.manager || next["assignedTos"].array.contains(.s(store.userID)) || next["assignedTo"].string==store.userID){Button{departure=true}label:{HStack{OverviewVanIcon().frame(width:30,height:23).accessibilityHidden(true);Text("Vyrazit na zakázku")}.font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)}
+                                if let url=APIFormat.navigation(next["address"].string){Link(destination:url){Label("Navigace",systemImage:"location").font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12))}}
+                            }
+                        }.diaryCard()
+                    }else{Text("Není naplánovaná další aktivní návštěva.").foregroundStyle(.secondary)}
+                }
+                if let problem{Text(problem).font(.footnote).foregroundStyle(.secondary)}
+            }.padding(16)
+        }.background(DiaryStyle.background).navigationBarTitleDisplayMode(.inline).toolbar{if store.canPreviewRoles{ToolbarItem(placement:.topBarTrailing){APIRolePreviewPicker(store:store)}}}.task(id:store.scope+store.revision.uuidString){await loadTiles();await load()}.refreshable{await store.resume();await loadTiles();await load(refresh:true)}.sheet(isPresented:$departure){APIDepartureEditor(store:store,job:next)}
+    }
+    private func homeTile(_ title:String,_ subtitle:String,_ symbol:String,action:@escaping ()->Void)->some View {
+        Button(action:action){tileContent(title,subtitle,symbol)}.buttonStyle(.plain)
+    }
+    private func tileContent(_ title:String,_ subtitle:String,_ symbol:String)->some View {
+        VStack(alignment:.leading,spacing:6){HStack{Image(systemName:symbol).font(.title2).foregroundStyle(DiaryStyle.accent).padding(8).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12));Spacer();Image(systemName:"chevron.right").font(.caption)};Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true);Spacer(minLength:0)}.frame(minHeight:100,alignment:.topLeading).diaryCard()
+    }
+    private func resourceTile(_ entity:APIEntity)->some View {
+        NavigationLink{APIResourceList(store:store,resource:APIResource(entity:entity))}label:{tileContent(entity.title,"Otevřít přehled",entity.symbol)}.buttonStyle(.plain)
+    }
+    private func loadTiles() async {
+        let scope=store.scope
+        guard store.role=="worker" else{configuredTiles=nil;tileScope="";return}
+        do{let result=try await store.get("/api/dashboard-tiles",refresh:true);guard scope==store.scope,store.role=="worker" else{return};configuredTiles=result["tiles"].isNull ? nil : result["tiles"].array.map{$0.string};tileScope=scope}catch{}
+    }
     func load(refresh:Bool=false)async{guard store.enabled("jobs")&&store.enabled("jobDay")else{return};do{let page=try await store.get("/api/jobs?state=all&order=schedule&month="+String(store.today.prefix(7))+"&day="+store.today+"&assignee="+store.userID,refresh:refresh);jobs=page["jobs"].array.filter{!["done","incomplete"].contains($0["status"].string)};next=jobs.first ?? .null;if next.isNull{let future=try await store.get("/api/jobs?state=active&order=schedule&after="+store.today+"&assignee="+store.userID);next=future["jobs"].array.first{!["done","incomplete"].contains($0["status"].string)} ?? .null};problem=nil}catch{problem=error.localizedDescription}}
 }
 struct APIHeader:ToolbarContent {
@@ -99,6 +172,8 @@ struct APIHeader:ToolbarContent {
 }
 struct APIJobsScreen:View {
     @ObservedObject var store:APIStore
+    var initialCalendar=false
+    var initialProtocols=false
     @State private var date=Date()
     @State private var allDates=false
     @State private var mine=true
@@ -132,7 +207,7 @@ struct APIJobsScreen:View {
         if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
     }.listStyle(.insetGrouped).scrollContentBackground(.hidden).background(DiaryStyle.background).navigationTitle("Zakázky").navigationBarTitleDisplayMode(.inline).searchable(text:$query,prompt:"Hledat")
         .toolbar{APIHeader(store:store);if store.manager{ToolbarItem(placement:.topBarTrailing){Button{let r=APIResource(entity:.jobs);store.route=APIRoute(resource:r,value:r.initial(store),isNew:true)}label:{Image(systemName:"plus")}.accessibilityLabel("Nová zakázka")}}}
-        .task(id:filterKey){await load()}.refreshable{await store.resume();await load(refresh:true)}
+        .onAppear{if initialCalendar{calendar=true};if initialProtocols{state="done";protocolState="unfinished";allDates=true}}.task(id:filterKey){await load()}.refreshable{await store.resume();await load(refresh:true)}
         .sheet(isPresented:$calendar){NavigationStack{DatePicker("Den návštěvy",selection:$date,displayedComponents:.date).datePickerStyle(.graphical).padding().toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){allDates=false;calendar=false}}}}}
         .sheet(isPresented:$filters){NavigationStack{Form{Picker("Stav",selection:$state){ForEach(["all","planned","on_way","in_progress","incomplete","done"],id:\.self){Text($0=="all" ? "Všechny" : APIFormat.status($0)).tag($0)}};Picker("Protokol",selection:$protocolState){Text("Všechny").tag("");Text("Chybí nebo rozpracovaný").tag("unfinished");Text("Chybí").tag("missing");Text("Rozpracovaný").tag("draft");Text("Hotový").tag("ready")};Button("Vymazat filtry"){state="all";protocolState=""}}.navigationTitle("Filtry").toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){filters=false}}}}}
         .sheet(isPresented:$map){NavigationStack{APIJobsMap(store:store,jobs:rows)}}
@@ -142,6 +217,9 @@ struct APIJobsScreen:View {
 struct APIMore:View {
     @ObservedObject var store:APIStore
     var body:some View{ScrollView{VStack(spacing:16){HStack{Image(systemName:"person.crop.circle.fill").font(.largeTitle);VStack(alignment:.leading){Text(store.me["user"]["name"].string).font(.headline);Text(store.company).foregroundStyle(.secondary)}}.diaryCard()
+        if store.enabled("jobs"){NavigationLink{APIJobsScreen(store:store)}label:{row("Zakázky","list.clipboard")}}
+        if store.enabled("attendance"){NavigationLink{APIAttendanceView(store:store)}label:{row("Docházka","clock")}}
+        if store.manager && store.enabled("customers"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.customers))}label:{row("Zákazníci","person.crop.rectangle")}}
         category("Práce v terénu","leaf",entities:[.gardens,.defects,.shafts])
         category("Firemní agenda","building.2",entities:[.materials,.vehicles,.subscriptions])
         if store.manager && store.enabled("teamManagement"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.team))}label:{row("Tým","person.2")}}
@@ -154,3 +232,70 @@ struct APIMore:View {
 }
 
 struct APIPhoneFollowUp:Identifiable{let id=UUID();let job:APIValue;let action:String}
+
+private struct OverviewVanIcon: View {
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width / 32, size.height / 24)
+            var drawing = context
+            drawing.translateBy(x:(size.width-32*scale)/2,y:(size.height-24*scale)/2)
+            drawing.scaleBy(x:scale,y:scale)
+            var body = Path()
+            body.move(to:CGPoint(x:2,y:18))
+            body.addLine(to:CGPoint(x:2,y:5))
+            body.addQuadCurve(to:CGPoint(x:5,y:2),control:CGPoint(x:2,y:2))
+            body.addLine(to:CGPoint(x:20,y:2))
+            body.addQuadCurve(to:CGPoint(x:24,y:5),control:CGPoint(x:23,y:2))
+            body.addLine(to:CGPoint(x:30,y:12))
+            body.addLine(to:CGPoint(x:30,y:18))
+            body.addLine(to:CGPoint(x:27,y:18))
+            body.move(to:CGPoint(x:19,y:18))
+            body.addLine(to:CGPoint(x:11,y:18))
+            body.move(to:CGPoint(x:5,y:18))
+            body.addLine(to:CGPoint(x:2,y:18))
+            body.move(to:CGPoint(x:20,y:5))
+            body.addLine(to:CGPoint(x:20,y:12))
+            body.addLine(to:CGPoint(x:29,y:12))
+            body.move(to:CGPoint(x:16,y:5))
+            body.addLine(to:CGPoint(x:16,y:15))
+            body.addEllipse(in:CGRect(x:5,y:15,width:7,height:7))
+            body.addEllipse(in:CGRect(x:19,y:15,width:7,height:7))
+            drawing.stroke(body,with:.foreground,style:StrokeStyle(lineWidth:1.5,lineCap:.round,lineJoin:.round))
+        }
+    }
+}
+
+private struct APIAssistantNavigation:View {
+    @ObservedObject var store:APIStore
+    var body:some View {
+        List {
+            Section{Text("AI asistent není v této verzi dostupný.").foregroundStyle(.secondary)}
+            Section("Rychlé odkazy"){
+                if store.enabled("jobs"){NavigationLink("Zakázky"){APIJobsScreen(store:store)}}
+                if store.enabled("attendance"){NavigationLink("Docházka"){APIAttendanceView(store:store)}}
+            }
+        }.navigationTitle("Asistent")
+    }
+}
+private struct APIFinanceNavigation:View {
+    @ObservedObject var store:APIStore
+    var body:some View {
+        List {
+            if store.manager {
+                Section("Firemní finance"){
+                    NavigationLink("Firma a fakturace"){APIConfigView(store:store,spec:.invoice)}
+                    if store.owner && store.enabled("workCharges"){NavigationLink("Sazby práce a cesty"){APIConfigView(store:store,spec:.rates)}}
+                    if store.enabled("subscriptions"){NavigationLink("Předplatné"){APIResourceList(store:store,resource:APIResource(entity:.subscriptions))}}
+                }
+            }else if store.role=="worker"{
+                Section{Text("Samostatná evidence nákupů a záloh není v této verzi dostupná.").foregroundStyle(.secondary)}
+            }
+            if store.manager || store.role=="worker"{
+                Section("Související agenda"){
+                    if store.enabled("materials"){NavigationLink("Materiál"){APIResourceList(store:store,resource:APIResource(entity:.materials))}}
+                    if store.enabled("vehicles"){NavigationLink("Vozidla"){APIVehiclesHome(store:store)}}
+                }
+            }
+        }.navigationTitle(store.manager ? "Finance":"Nákupy a zálohy")
+    }
+}

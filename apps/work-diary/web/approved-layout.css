@@ -235,3 +235,40 @@ dialog#modal.job-detail-dialog .modal-head{margin-bottom:22px}
  .shell:not(.admin-shell)>.sidebar>.nav>.nav-overflow{bottom:calc(100% + 8px);max-height:calc(100dvh - var(--bottom-navigation-height,88px) - 24px);overscroll-behavior:contain}
  .shell:not(.admin-shell)>.main{padding-bottom:calc(var(--bottom-navigation-height,calc(80px + env(safe-area-inset-bottom))) + 24px)}
 }
+
+
+/* Approved mobile dashboard — decorative artwork has no interaction. */
+#overview .overview-brand{position:relative;min-height:88px;overflow:hidden;isolation:isolate;margin:0 0 16px}
+#overview .overview-brand>div{z-index:1}
+#overview .overview-brand h1{font-size:clamp(30px,8vw,42px);font-weight:800}
+#overview .overview-brand p{display:flex;align-items:center;gap:8px}
+#overview .overview-brand p svg{width:20px;height:20px}
+.overview-sprinkler{position:absolute;right:0;bottom:0;width:45%;height:100%;color:#70bb8b;opacity:.24;pointer-events:none;z-index:-1}
+#overview .overview-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#overview .overview-links .overview-link{position:relative;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;min-height:110px}
+#overview .overview-links .overview-link>.interface-icon{position:absolute;right:12px;top:24px}
+#overview .overview-links .overview-tile-icon{background:#e2f2e7;color:#164e3e}
+#overview .overview-links .overview-link strong{font-size:16px}
+#overview .overview-visit-time{background:#e2f2e7;padding:8px;border-radius:12px}
+@media(prefers-color-scheme:dark){#overview .overview-sprinkler{opacity:.35}#overview .overview-link,#overview .overview-visit{background:#172a27;border-color:#30443e;color:#edf5ef}#overview .overview-brand h1,#overview .overview-link strong,#overview .overview-next-heading h2{color:#d8f1e4}#overview .overview-brand p,#overview .overview-link small,#overview .overview-visit-content>span,#overview .overview-visit-content small{color:#b4c8bd}}
+
+
+/* Home attendance and mobile header */
+.overview-attendance-card{padding:18px;border:1px solid #dfe9e2;border-radius:22px;background:#fff;margin-bottom:16px;box-shadow:0 4px 16px #193f3b08}
+.overview-attendance-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.overview-attendance-head strong{display:block;font-size:17px;color:#193f3b}
+.overview-attendance-head small{display:block;color:#63726c;margin-top:4px;font-size:12px}
+.overview-shift-state{padding:6px 10px;border-radius:20px;background:#edf0ed;color:#56655d;font-size:12px;font-weight:600;white-space:nowrap}
+.overview-shift-state.is-active{background:#e2f4e7;color:#18643d}
+.overview-punch-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.overview-punch-actions .btn{min-height:54px;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:14px;gap:4px}
+.overview-punch-actions .btn small{font-size:14px}
+.overview-punch-actions .btn:disabled{opacity:.72;cursor:default}
+@media(max-width:760px){.topbar.overview-topbar{background:#153f35;color:#fff;border-radius:0 0 22px 22px;padding:calc(10px + env(safe-area-inset-top)) 12px 12px;gap:8px}.overview-topbar .mobile-brand .brand,.overview-topbar .mobile-brand .brand small,.overview-topbar .top-status{color:#fff}.overview-topbar button:not(.btn){color:inherit}}
+@media(prefers-color-scheme:dark){.overview-attendance-card{background:#172a27;border-color:#30443e}.overview-attendance-head strong{color:#e2f4e7}.overview-attendance-head small{color:#b4c8bd}}
+
+
+#overview .overview-visit-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+#overview .overview-visit-actions .btn{flex:1 1 125px;min-height:48px;display:flex;justify-content:center;align-items:center;gap:8px;border-radius:14px;text-decoration:none;font-weight:650}
+#overview .overview-visit-actions .interface-icon{width:24px;height:24px;flex-shrink:0}
+#overview .overview-visit-actions .btn.primary{background:#153f35;color:#fff;flex-grow:1.6}
