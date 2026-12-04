@@ -295,3 +295,26 @@ struct APIDispatchGroup:View {
         catch{if generation==store.generation{problem=error.localizedDescription}}
     }
 }
+
+struct APIDispatchBadge:View {
+    @ObservedObject var store:APIStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var count=0
+    var body:some View {
+        Image(systemName:"bubble.left.and.bubble.right")
+            .overlay(alignment:.topTrailing){if count>0{Text(count>99 ? "99+":String(count)).font(.system(size:10,weight:.bold)).padding(4).foregroundStyle(.white).background(Color.red,in:Capsule()).offset(x:9,y:-9)}}
+            .accessibilityLabel(count>0 ? "Dispečink, nepřečtené zprávy: "+String(count):"Dispečink")
+            .task(id:String(store.generation)+"|"+String(scenePhase == .active)){
+                count=0
+                guard scenePhase == .active else{return}
+                while !Task.isCancelled {
+                    let ticket=store.generation
+                    if store.online && store.enabled("dispatch") && !store.isRolePreview {
+                        do{let result=try await store.dispatchRequest("/api/dispatch/conversations/unread");if !Task.isCancelled && ticket==store.generation{count=result["unreadCount"].int}}
+                        catch{count=0}
+                    }else{count=0}
+                    do{try await Task.sleep(for:.seconds(15))}catch{return}
+                }
+            }
+    }
+}
