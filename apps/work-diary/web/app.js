@@ -1,4 +1,4 @@
-import {createDispatchUI} from './dispatch-ui.js?v=dispatch-060';
+import {createDispatchUI} from './dispatch-ui.js?v=dispatch-071';
 import {navigationPolicy} from './navigation-policy.js';
 import {createTeamOfficeUI} from './team-office-ui.js?v=invoice-read-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';

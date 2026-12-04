@@ -33,3 +33,28 @@
 .dispatch-job-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;margin:8px 0;padding:12px;border:1px solid currentColor;border-radius:12px;background:transparent;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}.dispatch-job-card span{font-weight:600;text-decoration:underline}.dispatch-attachment{grid-column:1/-1;flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dispatch-attachment:empty{display:none}.dispatch-attachment [data-dispatch-job-results]{max-height:180px;overflow:auto;display:grid;gap:4px;width:100%}.dispatch-compose{flex-wrap:wrap}
 
 .dispatch-message.dispatch-urgent{border:2px solid #c24141}.dispatch-urgent-label{color:#c24141;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em}.dispatch-urgent-option{display:flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}.dispatch-urgent-option input{accent-color:#c24141}.dispatch-urgent-label:where(.own *){color:inherit}
+
+/* Compact composer: keep the conversation visible, expand only on demand. */
+#dispatch-center .dispatch-compose{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;padding:10px 12px}
+#dispatch-center .dispatch-compose-row{display:flex;align-items:center;gap:7px;min-width:0}
+#dispatch-center .dispatch-compose-row textarea{flex:1 1 0;width:0;min-width:0;min-height:44px;max-height:110px;margin:0;padding:11px 12px;resize:none;border-radius:22px;box-sizing:border-box;line-height:20px}
+#dispatch-center .dispatch-icon-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;padding:0;border:1px solid var(--pd-gray);border-radius:50%;background:var(--pd-surface);color:var(--pd-forest);font-size:22px;cursor:pointer}
+#dispatch-center .dispatch-icon-button[aria-expanded=true]{background:var(--pd-sage-soft)}
+#dispatch-center .dispatch-send{background:#193f3b;border-color:#193f3b;color:white}
+#dispatch-center .dispatch-compose-menu{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;border:1px solid var(--pd-gray);border-radius:14px;max-height:35dvh;overflow:auto}
+#dispatch-center .dispatch-compose [hidden]{display:none!important}
+#dispatch-center .dispatch-menu-choice{display:inline-flex;position:relative;overflow:hidden;align-items:center;justify-content:center;flex:1;min-height:44px;border:1px solid var(--pd-gray);border-radius:12px;padding:8px 12px;font-weight:600;cursor:pointer}
+#dispatch-center .dispatch-menu-choice input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#dispatch-center .dispatch-menu-choice:focus-within{outline:2px solid var(--pd-forest)}
+#dispatch-center .dispatch-file-chip,#dispatch-center .dispatch-attachment{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:8px 10px;border-radius:12px;background:var(--pd-sage-soft);font-size:13px}
+#dispatch-center .dispatch-attachment:empty,#dispatch-center .dispatch-active-options:empty{display:none}
+#dispatch-center .dispatch-file-chip span{flex:1;min-width:0;overflow-wrap:anywhere}
+#dispatch-center .dispatch-file-chip .dispatch-icon-button{width:32px;height:32px;flex-basis:32px}
+#dispatch-center .dispatch-attachment label,#dispatch-center .dispatch-schedule-option{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%;font-size:13px}
+#dispatch-center .dispatch-attachment select,#dispatch-center .dispatch-schedule-option input{min-width:0;max-width:100%;padding:6px;border:1px solid var(--pd-gray);border-radius:9px;background:var(--pd-surface);color:var(--pd-text);font-size:16px}
+#dispatch-center .dispatch-active-options{font-size:12px;color:var(--pd-muted);overflow-wrap:anywhere}
+#dispatch-center .dispatch-scheduled-list{flex-basis:100%;max-height:160px;overflow:auto}
+#dispatch-center .dispatch-scheduled-item{border-top:1px solid var(--pd-gray);padding:8px 0}
+#dispatch-center .dispatch-scheduled-item time{display:block;font-size:12px;color:var(--pd-muted)}
+#dispatch-center .dispatch-status:empty{display:none}
+@media(max-width:380px){#dispatch-center .dispatch-compose-row{gap:5px}#dispatch-center .dispatch-icon-button{width:38px;height:38px;flex-basis:38px}#dispatch-center .dispatch-compose{padding:8px}}
