@@ -16,10 +16,12 @@ export async function handleDispatch(request,env,m,h){
  const eligible=(discipline,id)=>read("SELECT actor.user_id FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND "+dispatchScope(),discipline,id);
  const directDiscipline=()=>{const d=directScope();if(!['local','irrigation','garden'].includes(d)||m._workspace&&d==='local')fail(400,'Vyberte pracovní obor.');return d;};
  const jobPrefix='[dispatch-job:v1:';
- const decodeJob=value=>{const match=value.match(/^\[dispatch-job:v1:([-\w]{1,100})\]\n([\s\S]*)$/);return match?{id:match[1],text:match[2]}:null;};
+ const decisionPrefix='[dispatch-job:v2:';
+ const decisionValues=['pending','confirmed','cancelled','rescheduled'];
+ const decodeJob=value=>{const decision=value.match(/^\[dispatch-job:v2:([-\w]{1,100}):(pending|confirmed|cancelled|rescheduled)\]\n([\s\S]*)$/);if(decision)return {id:decision[1],decision:decision[2],text:decision[3]};const match=value.match(/^\[dispatch-job:v1:([-\w]{1,100})\]\n([\s\S]*)$/);return match?{id:match[1],text:match[2]}:null;};
  const message=async r=>{
   const link=decodeJob(r.body),dto={id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:link?link.text:r.body,createdAt:r.created_at,readCount:Number(r.read_count||0)};
-  if(link){dto.jobUnavailable=true;if(h.features?.jobs!==false){const job=await read("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",link.id,r.conversation_id,actor,actor);if(job){dto.job={id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,status:job.status};dto.jobUnavailable=false;}}}
+  if(link){dto.jobUnavailable=true;if(h.features?.jobs!==false){const job=await read("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",link.id,r.conversation_id,actor,actor);if(job){dto.job={id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,status:job.status};dto.jobUnavailable=false;if(link.decision)dto.jobDecision=link.decision;}}}
   return dto;
  };
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
@@ -106,14 +108,16 @@ export async function handleDispatch(request,env,m,h){
  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
  const b=await body(request,24000);if(!b||!idOk(b.id)||typeof b.text!=='string'||!b.text.trim()||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
  const text=b.text.trim(),now=Date.now();
- if(text.startsWith(jobPrefix))fail(400,'Neplatný formát zprávy.');
+ if(text.startsWith(jobPrefix)||text.startsWith(decisionPrefix))fail(400,'Neplatný formát zprávy.');
  let value=text;
+ if(b.jobDecision!=null&&(!decisionValues.includes(b.jobDecision)||!idOk(b.jobId)))fail(400,'Neplatný stav zakázky.');
+ if(b.jobDecision!=null&&!['owner','administrator','admin'].includes(m.role))fail(403,'Stav výjezdu oznamuje správce.');
  if(b.jobId!==undefined&&b.jobId!==null){
   if(!idOk(b.jobId)||h.features?.jobs===false)fail(400,'Zakázka není dostupná.');
   if(!await read("SELECT j.id FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",b.jobId,cid,actor,actor))fail(404,'Zakázka není dostupná.');
-  value=jobPrefix+b.jobId+']\n'+text;if(value.length>4000)fail(400,'Zpráva je příliš dlouhá.');
+  value=(b.jobDecision?decisionPrefix+b.jobId+':'+b.jobDecision:jobPrefix+b.jobId)+']\n'+text;if(value.length>4000)fail(400,'Zpráva je příliš dlouhá.');
  }
- await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,actor).run();
+ await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.jobDecision?1:0,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
  if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
  // Enqueue only generic notices for current authorized recipients, never message text.
