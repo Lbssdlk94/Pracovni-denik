@@ -13,6 +13,38 @@ export async function handleOffice(request,env,m,h){
  const access="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql('r.discipline')+" AND "+(isInquiry?"actor.role IN ('owner','administrator','admin')":"(actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND r.user_id=actor.user_id AND r.kind IN ('purchase','advance')))")+")";
  const selected=m._workspace?.selectedDiscipline;
  const read=id=>env.DB.prepare('SELECT r.* FROM '+table+' r WHERE r.id=? AND '+access).bind(id,m.user_id).first();
+ // Settlement ledger is independent of month filtering: carried balances never reset.
+ if(path==='/api/finances/balances'||path==='/api/finances/settlements'){
+  const scope=alias=>"EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql(alias+'.discipline')+" AND (actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND "+alias+".user_id=actor.user_id)))";
+  const where=alias=>scope(alias)+(selected&&selected!=='all'?' AND '+alias+'.discipline=?':'');
+  const args=selected&&selected!=='all'?[m.user_id,selected]:[m.user_id];
+  if(method==='GET'&&path.endsWith('/balances')){
+   const entries=(await env.DB.prepare("SELECT r.user_id,r.discipline,SUM(CASE WHEN r.kind='advance' AND r.status='approved' THEN r.amount_minor ELSE 0 END) AS advances,SUM(CASE WHEN r.kind='purchase' AND r.status='approved' THEN r.amount_minor ELSE 0 END) AS purchases,SUM(CASE WHEN r.kind='purchase' AND r.status='pending' THEN r.amount_minor ELSE 0 END) AS pending,0 AS returned,0 AS reimbursed FROM work_finances r WHERE r.kind IN ('advance','purchase') AND "+where('r')+" GROUP BY r.user_id,r.discipline UNION ALL SELECT s.user_id,s.discipline,0,0,0,SUM(CASE WHEN s.direction='returned' THEN s.amount_minor ELSE 0 END),SUM(CASE WHEN s.direction='reimbursed' THEN s.amount_minor ELSE 0 END) FROM finance_settlements s WHERE "+where('s')+" GROUP BY s.user_id,s.discipline").bind(...args,...args).all()).results;
+   const totals=new Map();
+   for(const row of entries){const key=row.user_id+'|'+row.discipline;const value=totals.get(key)||{id:key,userId:row.user_id,discipline:row.discipline,advances:0,purchases:0,pending:0,returned:0,reimbursed:0};for(const field of ['advances','purchases','pending','returned','reimbursed'])value[field]+=Number(row[field]||0);totals.set(key,value);}
+   const balances=[];for(const value of totals.values()){const member=await env.DB.prepare('SELECT name FROM members WHERE user_id=?').bind(value.userId).first();balances.push({...value,name:member?.name||'Bývalý pracovník',balance:value.advances-value.purchases-value.returned+value.reimbursed});}
+   return json({balances});
+  }
+  if(method==='GET'&&path.endsWith('/settlements')){
+   const rows=(await env.DB.prepare("SELECT s.id,s.user_id AS userId,s.discipline,s.direction,s.amount_minor AS amountMinor,s.date,s.note FROM finance_settlements s WHERE "+where('s')+" ORDER BY s.date DESC,s.created_at DESC LIMIT 501").bind(...args).all()).results;
+   return json({items:rows.slice(0,500),partial:rows.length>500});
+  }
+  if(method!=='POST'||!path.endsWith('/settlements'))fail(405,'Nepodporovaná operace.');
+  if(!manager)fail(403,'Vyúčtování potvrzuje správce.');
+  const b=await body(request,12000),id=validId(b.id),userId=validId(b.userId);
+  if(!['returned','reimbursed'].includes(b.direction)||!Number.isSafeInteger(b.amountMinor)||b.amountMinor<1||b.amountMinor>100000000000||!validDate(b.date))fail(400,'Neplatné vyúčtování.');
+  const discipline=workspaceWriteDiscipline(m,b,null,fail)||'local',note=cleanText(b.note??'',2000);
+  const old=await env.DB.prepare('SELECT * FROM finance_settlements s WHERE s.id=? AND '+scope('s')).bind(id,m.user_id).first();
+  if(old){if(old.user_id!==userId||old.discipline!==discipline||old.direction!==b.direction||old.amount_minor!==b.amountMinor||old.date!==b.date||old.note!==note)fail(409,'ID vyúčtování již existuje.');return json({id,replayed:true});}
+  // The balance check and insertion share one SQL statement, so concurrent
+  // settlements cannot return or reimburse the same money twice.
+  const balance="COALESCE((SELECT SUM(CASE kind WHEN 'advance' THEN amount_minor WHEN 'purchase' THEN -amount_minor ELSE 0 END) FROM work_finances WHERE user_id=? AND discipline=? AND status='approved'),0)+COALESCE((SELECT SUM(CASE direction WHEN 'returned' THEN -amount_minor ELSE amount_minor END) FROM finance_settlements WHERE user_id=? AND discipline=?),0)";
+  const gate="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))";
+  const target="EXISTS(SELECT 1 FROM members WHERE user_id=?)";
+  const result=await env.DB.prepare("INSERT OR IGNORE INTO finance_settlements(id,user_id,discipline,direction,amount_minor,date,note,created_at,created_by) SELECT ?,?,?,?,?,?,?,?,? WHERE "+gate+" AND "+target+" AND "+(b.direction==='returned'?'('+balance+')>=?':'-('+balance+')>=?')).bind(id,userId,discipline,b.direction,b.amountMinor,b.date,note,Date.now(),m.user_id,m.user_id,userId,userId,discipline,userId,discipline,b.amountMinor).run();
+  if(!result.meta.changes)fail(409,'Částka překračuje aktuální zůstatek nebo se změnilo oprávnění. Obnovte přehled.');
+  return json({id});
+ }
  const receiptMatch=path.match(/^\/api\/finances\/([-\w]{1,100})\/receipts(?:\/([-\w]{1,100}))?$/);
  if(receiptMatch){
   const [,financeId,receiptId]=receiptMatch,entry=await read(financeId);
