@@ -116,7 +116,7 @@ struct APIOverview:View {
                         VStack(alignment:.leading,spacing:12){
                             NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next)}.buttonStyle(.plain)
                             HStack{
-                                if store.writer && store.enabled("jobTravel") && (store.manager || next["assignedTos"].array.contains(.s(store.userID)) || next["assignedTo"].string==store.userID){Button{departure=true}label:{HStack{Image(systemName:"truck.box");Text("Vyrazit na zakázku")}.font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)}
+                                if store.writer && store.enabled("jobTravel") && (store.manager || next["assignedTos"].array.contains(.s(store.userID)) || next["assignedTo"].string==store.userID){Button{departure=true}label:{HStack{OverviewVanIcon().frame(width:30,height:23).accessibilityHidden(true);Text("Vyrazit na zakázku")}.font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)}
                                 if let url=APIFormat.navigation(next["address"].string){Link(destination:url){Label("Navigace",systemImage:"location").font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12))}}
                             }
                         }.diaryCard()
@@ -196,3 +196,35 @@ struct APIMore:View {
 }
 
 struct APIPhoneFollowUp:Identifiable{let id=UUID();let job:APIValue;let action:String}
+
+private struct OverviewVanIcon: View {
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width / 32, size.height / 24)
+            var drawing = context
+            drawing.translateBy(x:(size.width-32*scale)/2,y:(size.height-24*scale)/2)
+            drawing.scaleBy(x:scale,y:scale)
+            var body = Path()
+            body.move(to:CGPoint(x:2,y:18))
+            body.addLine(to:CGPoint(x:2,y:5))
+            body.addQuadCurve(to:CGPoint(x:5,y:2),control:CGPoint(x:2,y:2))
+            body.addLine(to:CGPoint(x:20,y:2))
+            body.addQuadCurve(to:CGPoint(x:24,y:5),control:CGPoint(x:23,y:2))
+            body.addLine(to:CGPoint(x:30,y:12))
+            body.addLine(to:CGPoint(x:30,y:18))
+            body.addLine(to:CGPoint(x:27,y:18))
+            body.move(to:CGPoint(x:19,y:18))
+            body.addLine(to:CGPoint(x:11,y:18))
+            body.move(to:CGPoint(x:5,y:18))
+            body.addLine(to:CGPoint(x:2,y:18))
+            body.move(to:CGPoint(x:20,y:5))
+            body.addLine(to:CGPoint(x:20,y:12))
+            body.addLine(to:CGPoint(x:29,y:12))
+            body.move(to:CGPoint(x:16,y:5))
+            body.addLine(to:CGPoint(x:16,y:15))
+            body.addEllipse(in:CGRect(x:5,y:15,width:7,height:7))
+            body.addEllipse(in:CGRect(x:19,y:15,width:7,height:7))
+            drawing.stroke(body,with:.foreground,style:StrokeStyle(lineWidth:1.5,lineCap:.round,lineJoin:.round))
+        }
+    }
+}
