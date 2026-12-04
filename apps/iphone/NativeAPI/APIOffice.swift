@@ -109,6 +109,9 @@ private struct APIOfficeDetail:View {
                     }
                     Text(officeStatus(record["status"].string))
                 }
+                if !inquiries && ["purchase","expense"].contains(record["kind"].string){
+                    APIFinanceReceipts(store:store,record:record).id(store.scope+"|"+record.id)
+                }
                 if store.manager{
                     if inquiries && record["jobId"].string.isEmpty{
                         Section("Vyřízení"){
@@ -195,6 +198,8 @@ private struct APIOfficeEditor:View {
     @State private var busy=false
     @State private var problem:String?
     @State private var scope=""
+    @State private var receiptDrafts:[OfficeReceiptDraft]=[]
+    @State private var entryCreated=false
     var body:some View{
         NavigationStack{Form{
             if inquiries{
@@ -213,12 +218,15 @@ private struct APIOfficeEditor:View {
                 }
                 TextField("Poznámka",text:$note,axis:.vertical)
             }
+            if !inquiries && ["purchase","expense"].contains(kind){
+                Section("Účtenky"){OfficeReceiptPicker(store:store,drafts:$receiptDrafts).disabled(busy)}
+            }
             if !store.me["workspace"].isNull{
                 Picker("Obor",selection:$discipline){ForEach(store.me["workspace"]["disciplines"].array.map(\.string),id:\.self){key in Text(key=="garden" ? "Garden":"Závlaha").tag(key)}}
             }
             if let problem{Text(problem).foregroundStyle(.red)}
             if busy{ProgressView()}
-        }.navigationTitle(inquiries ? "Nová poptávka":"Nový finanční záznam")
+        }.disabled(busy).navigationTitle(inquiries ? "Nová poptávka":"Nový finanční záznam")
         .toolbar{ToolbarItem(placement:.cancellationAction){Button("Zrušit"){dismiss()}.disabled(busy)};ToolbarItem(placement:.confirmationAction){Button("Uložit"){Task{await save()}}.disabled(busy || title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}}
         .task{scope=store.scope;if let first=store.me["workspace"]["disciplines"].array.first{discipline=first.string};if store.manager && !inquiries{do{let result=try await store.officeRead("/api/jobs/people");guard scope==store.scope else{return};people=result["people"].array}catch{problem=error.localizedDescription}}}
         .onChange(of:store.scope){_,_ in dismiss()}
@@ -239,7 +247,18 @@ private struct APIOfficeEditor:View {
                 guard rounded==minor else{throw APIError.local("Částka může mít nejvýše dvě desetinná místa.")}
                 payload=payload.merged(["kind":.s(kind),"title":.s(title),"amountMinor":.number(NSDecimalNumber(decimal:rounded).doubleValue),"date":.s(DiaryDate.iso(date)),"note":.s(note),"userId":.s(userId)])
             }
-            _=try await store.write((inquiries ? "/api/inquiries/":"/api/finances/")+id,method:"PUT",body:payload)
+            if !entryCreated{
+                _=try await store.write((inquiries ? "/api/inquiries/":"/api/finances/")+id,method:"PUT",body:payload)
+                guard scope==store.scope else{return};entryCreated=true
+            }
+            if !inquiries{
+                for draft in receiptDrafts where ["purchase","expense"].contains(kind){
+                    guard scope==store.scope else{return}
+                    try await store.upload("/api/finances/"+id+"/receipts/"+draft.id,bytes:draft.data,type:"image/jpeg")
+                    guard scope==store.scope else{return}
+                    receiptDrafts.removeAll{$0.id==draft.id}
+                }
+            }
             guard scope==store.scope else{return};dismiss()
         }catch{if scope==store.scope{problem=error.localizedDescription}}
     }
