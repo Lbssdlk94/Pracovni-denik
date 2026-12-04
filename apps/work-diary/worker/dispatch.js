@@ -1,6 +1,8 @@
 import {workspaceDisciplineSql,workspaceJobScope} from './workspace-policy.js';
 import {tenantFeaturePolicy} from './tenant-platform.js';
 import {normalizeFeatures} from '../web/features.js';
+export const dispatchParseAttachment=value=>{const match=value.match(/^\[dispatch-file:v1:([A-Za-z0-9_-]+)\]\n([\s\S]*)$/);if(!match)return null;try{const meta=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(match[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));if(!meta||!/^([a-f0-9]{64})$/.test(meta.hash)||typeof meta.name!=='string'||!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>5*1024*1024)return null;return {meta,text:match[2]};}catch{return null;}};
+export function dispatchAttachmentKey(id,body){if(typeof id!=='string'||!/^[-\w]{1,100}$/.test(id)||typeof body!=='string')return null;const prefix='[dispatch-urgent:v1]\n',file=dispatchParseAttachment(body.startsWith(prefix)?body.slice(prefix.length):body);return file?'dispatch-files/'+id+'/'+file.meta.hash:null;}
 const dispatchRoles="('owner','administrator','admin','worker','reader')";
 const dispatchManagers="('owner','administrator','admin')";
 export const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor,'dispatch')})))`;
@@ -25,7 +27,7 @@ export async function handleDispatch(request,env,m,h){
  const urgentPrefix='[dispatch-urgent:v1]';
  const urgentAudience=" FROM members recipient CROSS JOIN dispatch_conversations c LEFT JOIN dispatch_acknowledgements a ON a.message_id=? AND a.user_id=recipient.user_id WHERE c.id=? AND recipient.user_id<>? AND "+dispatchScope('recipient')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id))";
  const attachmentPrefix='[dispatch-file:v1:';
- const parseAttachment=value=>{const match=value.match(/^\[dispatch-file:v1:([A-Za-z0-9_-]+)\]\n([\s\S]*)$/);if(!match)return null;try{const meta=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(match[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));if(!meta||!/^([a-f0-9]{64})$/.test(meta.hash)||typeof meta.name!=='string'||!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>5*1024*1024)return null;return {meta,text:match[2]};}catch{return null;}};
+ const parseAttachment=dispatchParseAttachment;
  const unpackAttachment=value=>{const raw=value.startsWith(urgentPrefix+'\n')?value.slice(urgentPrefix.length+1):value;const link=decodeJob(raw);return parseAttachment(link?link.text:raw);};
  const message=async r=>{
   const urgent=r.body.startsWith(urgentPrefix+'\n'),raw=urgent?r.body.slice(urgentPrefix.length+1):r.body,link=decodeJob(raw),dto={id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:link?link.text:raw,createdAt:r.created_at,readCount:Number(r.read_count||0)};
@@ -180,7 +182,7 @@ export async function handleDispatch(request,env,m,h){
   if(type==='image/jpeg'&&!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)||type==='image/png'&&![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)||type==='image/webp'&&!(head.startsWith('RIFF')&&head.slice(8,12)==='WEBP')||type==='application/pdf'&&!head.startsWith('%PDF-')||type.includes('openxmlformats')&&!(bytes[0]===80&&bytes[1]===75&&bytes[2]===3&&bytes[3]===4))fail(400,'Obsah přílohy neodpovídá formátu.');
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
   const meta={name:a.name,mimeType:type,size:bytes.length,hash};const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(meta)))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
-  value=attachmentPrefix+encoded+']\\n'+text;upload={key:'dispatch-files/'+b.id+'/'+hash,bytes};
+  value=attachmentPrefix+encoded+']\n'+text;upload={key:'dispatch-files/'+b.id+'/'+hash,bytes};
  }
  if(b.urgent!=null&&typeof b.urgent!=='boolean')fail(400,'Neplatná priorita.');
  if(b.urgent&&!['owner','administrator','admin'].includes(m.role))fail(403,'Urgentní oznámení odesílá správce.');
@@ -206,7 +208,7 @@ export async function handleDispatch(request,env,m,h){
   const existing=await read("SELECT author_id,conversation_id,body FROM dispatch_messages WHERE id=?",b.id);
   if(existing&&(existing.author_id!==actor||existing.conversation_id!==cid||existing.body!==value))fail(409,'Identifikátor zprávy již byl použit.');
   if(!env.BUCKET)fail(503,'Úložiště není dostupné.');
-  await env.BUCKET.put(upload.key,upload.bytes);
+  await env.BUCKET.put(upload.key,upload.bytes,{httpMetadata:{contentType:'application/octet-stream'},onlyIf:{etagDoesNotMatch:'*'}});
  }
  await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND NOT EXISTS(SELECT 1 FROM dispatch_scheduled WHERE id=?) AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.id,b.jobDecision||b.urgent?1:0,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
