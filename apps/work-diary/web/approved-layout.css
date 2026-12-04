@@ -235,3 +235,19 @@ dialog#modal.job-detail-dialog .modal-head{margin-bottom:22px}
  .shell:not(.admin-shell)>.sidebar>.nav>.nav-overflow{bottom:calc(100% + 8px);max-height:calc(100dvh - var(--bottom-navigation-height,88px) - 24px);overscroll-behavior:contain}
  .shell:not(.admin-shell)>.main{padding-bottom:calc(var(--bottom-navigation-height,calc(80px + env(safe-area-inset-bottom))) + 24px)}
 }
+
+
+/* Approved mobile dashboard — decorative artwork has no interaction. */
+#overview .overview-brand{position:relative;min-height:88px;overflow:hidden;isolation:isolate;margin:0 0 16px}
+#overview .overview-brand>div{z-index:1}
+#overview .overview-brand h1{font-size:clamp(30px,8vw,42px);font-weight:800}
+#overview .overview-brand p{display:flex;align-items:center;gap:8px}
+#overview .overview-brand p svg{width:20px;height:20px}
+.overview-sprinkler{position:absolute;right:0;bottom:0;width:45%;height:100%;color:#70bb8b;opacity:.24;pointer-events:none;z-index:-1}
+#overview .overview-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#overview .overview-links .overview-link{position:relative;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;min-height:110px}
+#overview .overview-links .overview-link>.interface-icon{position:absolute;right:12px;top:24px}
+#overview .overview-links .overview-tile-icon{background:#e2f2e7;color:#164e3e}
+#overview .overview-links .overview-link strong{font-size:16px}
+#overview .overview-visit-time{background:#e2f2e7;padding:8px;border-radius:12px}
+@media(prefers-color-scheme:dark){#overview .overview-sprinkler{opacity:.35}#overview .overview-link,#overview .overview-visit{background:#172a27;border-color:#30443e;color:#edf5ef}#overview .overview-brand h1,#overview .overview-link strong,#overview .overview-next-heading h2{color:#d8f1e4}#overview .overview-brand p,#overview .overview-link small,#overview .overview-visit-content>span,#overview .overview-visit-content small{color:#b4c8bd}}
