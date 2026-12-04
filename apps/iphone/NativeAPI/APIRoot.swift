@@ -127,6 +127,11 @@ struct APIHeader:ToolbarContent {
     var unread:Int?=nil
     var body:some ToolbarContent{
         ToolbarItem(placement:.topBarTrailing){if store.canPreviewRoles{APIRolePreviewPicker(store:store)}}
+        ToolbarItem(placement: .topBarTrailing) {
+            if store.enabled("dispatch"), !store.isRolePreview {
+                NavigationLink { APIDispatchScreen(store: store) } label: { APIDispatchBadge(store: store) }
+            }
+        }
         ToolbarItem(placement:.topBarTrailing){if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell").overlay(alignment:.topTrailing){if let unread,unread>0{Text(unread>99 ? "99+" : String(unread)).font(.caption2.bold()).padding(4).foregroundStyle(Color.white).background(DiaryStyle.actionFill,in:Capsule()).offset(x:12,y:-10)}}}.accessibilityLabel("Upozornění").accessibilityValue(unread.map{"\($0) nepřečtených"} ?? "")}}
     }
 }

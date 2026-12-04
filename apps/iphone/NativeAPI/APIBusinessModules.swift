@@ -92,6 +92,9 @@ struct APINoticeContent:View {
     let notice:APIValue
     @State private var problem:String?
     var body:some View{VStack(alignment:.leading,spacing:14){Text(notice["title"].string).font(.title2.bold());Text(notice["body"].string)
+        if notice["kind"].string == "dispatch_message", store.enabled("dispatch"), !store.isRolePreview {
+            NavigationLink("Otevřít Dispečink") { APIDispatchScreen(store: store) }
+        }
         if store.manager && !store.isRolePreview && notice["kind"].string.hasPrefix("inquiry") {
             NavigationLink("Otevřít poptávku") { APIInquiryFromNotice(store: store, id: notice["resourceId"].string) }
         }
