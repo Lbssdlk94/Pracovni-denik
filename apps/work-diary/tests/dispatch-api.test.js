@@ -64,7 +64,7 @@ test('Dispatch 0.5.0 shares live job cards only with users who can access the jo
   const path=base+'/dispatch-group';
   assert.ok((await ok(await call(env,path+'/jobs',people.owner))).jobs.some(j=>j.id==='dispatch-job'));
   assert.ok(!(await ok(await call(env,path+'/jobs',people.reader))).jobs.some(j=>j.id==='dispatch-job'));
-  const payload={id:'shared-job',text:'Připraveno.',jobId:'dispatch-job'};
+  const payload={id:'shared-job',text:'',jobId:'dispatch-job'};
   await ok(await call(env,path+'/messages',people.owner,'POST',payload));
   await ok(await call(env,path+'/messages',people.owner,'POST',payload));
   const worker=await ok(await call(env,path+'/messages',people.worker));

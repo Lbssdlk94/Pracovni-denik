@@ -58,3 +58,14 @@
 #dispatch-center .dispatch-scheduled-item time{display:block;font-size:12px;color:var(--pd-muted)}
 #dispatch-center .dispatch-status:empty{display:none}
 @media(max-width:380px){#dispatch-center .dispatch-compose-row{gap:5px}#dispatch-center .dispatch-icon-button{width:38px;height:38px;flex-basis:38px}#dispatch-center .dispatch-compose{padding:8px}}
+
+/* Fix the legacy 100% flex-basis after switching the composer to column layout. */
+#dispatch-center .dispatch-compose{flex:0 0 auto;flex-wrap:nowrap;box-sizing:border-box;width:100%;max-width:100%;overflow:visible}
+#dispatch-center .dispatch-compose>.dispatch-attachment,#dispatch-center .dispatch-compose>.dispatch-file-chip,#dispatch-center .dispatch-compose>.dispatch-active-options,#dispatch-center .dispatch-compose>.dispatch-compose-menu{flex:0 0 auto;box-sizing:border-box;width:100%;max-width:100%}
+#dispatch-center .dispatch-compose>.dispatch-compose-row{flex:0 0 auto;width:100%;box-sizing:border-box;min-height:44px}
+#dispatch-center .dispatch-thread{min-width:0;overflow:hidden}
+#dispatch-center .dispatch-attachment{max-height:24dvh;overflow:auto}
+#dispatch-center .dispatch-attachment [data-dispatch-detach]{min-height:32px;padding:4px 9px}
+#dispatch-center .dispatch-attachment label{flex:1 1 100%;min-width:0}
+#dispatch-center .dispatch-attachment select{flex:1;min-width:0}
+#dispatch-center .dispatch-history{min-height:0;flex:1 1 0}
