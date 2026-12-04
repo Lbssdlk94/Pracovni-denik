@@ -62,6 +62,8 @@ struct APIDispatchThread: View {
     @State private var retryJob=""
     @State private var jobDecision=""
     @State private var retryDecision=""
+    @State private var urgent=false
+    @State private var retryUrgent=false
     private let decisionLabels=["":"Sdílet bez rozhodnutí","pending":"Čeká na potvrzení","confirmed":"Výjezd potvrzen","cancelled":"Výjezd zrušen","rescheduled":"Změna termínu"]
     @State private var retryText=""
     @State private var retryID=""
@@ -83,10 +85,11 @@ struct APIDispatchThread: View {
                     if message["authorId"].string == store.userID { Spacer(minLength:24) }
                     VStack(alignment:.leading,spacing:4) {
                         Text(message["authorId"].string == store.userID ? "Vy" : (message["authorName"].string.isEmpty ? "Člen týmu" : message["authorName"].string)).font(.caption).foregroundStyle(.secondary)
+                        if message["urgent"].bool { Label("Urgentní oznámení",systemImage:"exclamationmark.triangle.fill").font(.caption.bold()).foregroundStyle(.red) }
                         Text(message["text"].string)
                         if !message["job"].id.isEmpty { NavigationLink { APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:message["job"]) } label: { VStack(alignment:.leading,spacing:4){ Label(message["job"].title,systemImage:"clipboard"); if let label=decisionLabels[message["jobDecision"].string], !message["jobDecision"].string.isEmpty { Text(label).font(.caption.bold()) }; Text(message["job"]["dueDate"].string+" "+message["job"]["plannedStart"].string).font(.caption); Text("Otevřít zakázku").font(.caption.bold()) }.padding(8) }.buttonStyle(.borderless) } else if message["jobUnavailable"].bool { Text("Zakázka není dostupná.").font(.caption).foregroundStyle(.secondary) }
                         if message["authorId"].string == store.userID && message["readCount"].int>0 { Text(conversation["kind"].string=="direct" ? "Přečteno ✓✓" : "Přečetlo: "+String(message["readCount"].int)).font(.caption2).foregroundStyle(.secondary) }
-                        if !message["jobDecision"].string.isEmpty {
+                        if !message["jobDecision"].string.isEmpty || message["urgent"].bool {
                             if message["canAcknowledge"].bool {
                                 if message["acknowledgedAt"].double>0 { Label("Beru na vědomí",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
                                 else { Button("Beru na vědomí"){Task{await confirmDecision(message)}}.buttonStyle(.borderedProminent).disabled(busy || !canSend) }
@@ -109,6 +112,7 @@ struct APIDispatchThread: View {
         .safeAreaInset(edge:.bottom) {
             if canSend {
                 VStack(alignment:.leading,spacing:8) {
+                    if store.manager { Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy) }
                     if let attachedJob { HStack { Label(attachedJob.title,systemImage:"clipboard"); Spacer(); Button("Odebrat"){self.attachedJob=nil;jobDecision=""}.disabled(busy) }.font(.caption); if store.manager { Picker("Oznámení týmu",selection:$jobDecision){ForEach(["","pending","confirmed","cancelled","rescheduled"],id:\.self){key in Text(decisionLabels[key] ?? key).tag(key)}}.disabled(busy) } }
                     HStack(alignment:.bottom) {
                     if store.enabled("jobs") { Button { jobPicker=true } label: { Image(systemName:"paperclip") }.accessibilityLabel("Připojit zakázku").disabled(busy) }
@@ -180,7 +184,7 @@ struct APIDispatchThread: View {
             acknowledged.insert(id)
         }catch{}
     }
-    private func reset() { attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
+    private func reset() { urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
@@ -202,13 +206,15 @@ struct APIDispatchThread: View {
         let ticket=store.generation
         let jobID=attachedJob?.id ?? ""
         let decision=store.manager && !jobID.isEmpty ? jobDecision : ""
-        if retryText != value || retryJob != jobID || retryDecision != decision || retryID.isEmpty { retryID=UUID().uuidString;retryText=value;retryJob=jobID;retryDecision=decision }
+        let urgentFlag=store.manager && urgent
+        if retryText != value || retryJob != jobID || retryDecision != decision || retryUrgent != urgentFlag || retryID.isEmpty { retryID=UUID().uuidString;retryText=value;retryJob=jobID;retryDecision=decision;retryUrgent=urgentFlag }
         busy=true;problem=nil
         defer { busy=false }
         do {
             var payload:[String:APIValue]=["id":.s(retryID),"text":.s(value)]
             if !jobID.isEmpty{payload["jobId"] = .s(jobID)}
             if !decision.isEmpty{payload["jobDecision"] = .s(decision)}
+            if urgentFlag{payload["urgent"] = .bool(true)}
             let result=try await store.dispatchRequest(path,body:.object(payload))
             guard !Task.isCancelled,ticket==store.generation,store.online else { return }
             let message=result["message"]
