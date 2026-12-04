@@ -57,6 +57,9 @@ struct APIDispatchThread: View {
     @State private var messages:[APIValue]=[]
     @State private var cursor=""
     @State private var draft=""
+    @State private var jobPicker=false
+    @State private var attachedJob:APIValue?
+    @State private var retryJob=""
     @State private var retryText=""
     @State private var retryID=""
     @State private var busy=false
@@ -78,6 +81,7 @@ struct APIDispatchThread: View {
                     VStack(alignment:.leading,spacing:4) {
                         Text(message["authorId"].string == store.userID ? "Vy" : (message["authorName"].string.isEmpty ? "Člen týmu" : message["authorName"].string)).font(.caption).foregroundStyle(.secondary)
                         Text(message["text"].string)
+                        if !message["job"].id.isEmpty { NavigationLink { APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:message["job"]) } label: { VStack(alignment:.leading,spacing:4){ Label(message["job"].title,systemImage:"clipboard"); Text(message["job"]["dueDate"].string+" "+message["job"]["plannedStart"].string).font(.caption); Text("Otevřít zakázku").font(.caption.bold()) }.padding(8) }.buttonStyle(.borderless) } else if message["jobUnavailable"].bool { Text("Zakázka není dostupná.").font(.caption).foregroundStyle(.secondary) }
                         if message["authorId"].string == store.userID && message["readCount"].int>0 { Text(conversation["kind"].string=="direct" ? "Přečteno ✓✓" : "Přečetlo: "+String(message["readCount"].int)).font(.caption2).foregroundStyle(.secondary) }
                         Text(Date(timeIntervalSince1970:message["createdAt"].double/1000).formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
                     }.padding(12).background(message["authorId"].string == store.userID ? DiaryStyle.soft : Color.secondary.opacity(0.1),in:RoundedRectangle(cornerRadius:16))
@@ -89,12 +93,17 @@ struct APIDispatchThread: View {
         .toolbar { ToolbarItem(placement:.topBarTrailing) { Button { Task { await load() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Obnovit zprávy").disabled(busy) } }
         .safeAreaInset(edge:.bottom) {
             if canSend {
-                HStack(alignment:.bottom) {
+                VStack(alignment:.leading,spacing:8) {
+                    if let attachedJob { HStack { Label(attachedJob.title,systemImage:"clipboard"); Spacer(); Button("Odebrat"){self.attachedJob=nil}.disabled(busy) }.font(.caption) }
+                    HStack(alignment:.bottom) {
+                    if store.enabled("jobs") { Button { jobPicker=true } label: { Image(systemName:"paperclip") }.accessibilityLabel("Připojit zakázku").disabled(busy) }
                     TextField("Napsat zprávu…",text:$draft,axis:.vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(busy)
                     Button { Task { await send() } } label: { Image(systemName:"paperplane.fill").padding(8) }.accessibilityLabel("Odeslat zprávu").disabled(busy || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || draft.utf16.count>4000)
+                    }
                 }.padding().background(.regularMaterial)
             }
         }
+        .sheet(isPresented:$jobPicker) { NavigationStack { APIDispatchJobPicker(store:store,conversationID:conversation.id){job in attachedJob=job;jobPicker=false} } }
         .task(id:store.generation) { reset();await load() }
         .refreshable { await load() }
         .task(id:scenePhase) {
@@ -144,7 +153,7 @@ struct APIDispatchThread: View {
             acknowledged.insert(id)
         }catch{}
     }
-    private func reset() { acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;draft="";retryID="";retryText="" }
+    private func reset() { attachedJob=nil;jobPicker=false;retryJob="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;draft="";retryID="";retryText="";retryJob="";attachedJob=nil }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
@@ -164,11 +173,14 @@ struct APIDispatchThread: View {
         let value=draft.trimmingCharacters(in:.whitespacesAndNewlines)
         guard canSend,!busy,!value.isEmpty,value.utf16.count<=4000 else { return }
         let ticket=store.generation
-        if retryText != value || retryID.isEmpty { retryID=UUID().uuidString;retryText=value }
+        let jobID=attachedJob?.id ?? ""
+        if retryText != value || retryJob != jobID || retryID.isEmpty { retryID=UUID().uuidString;retryText=value;retryJob=jobID }
         busy=true;problem=nil
         defer { busy=false }
         do {
-            let result=try await store.dispatchRequest(path,body:.object(["id":.s(retryID),"text":.s(value)]))
+            var payload:[String:APIValue]=["id":.s(retryID),"text":.s(value)]
+            if !jobID.isEmpty{payload["jobId"] = .s(jobID)}
+            let result=try await store.dispatchRequest(path,body:.object(payload))
             guard !Task.isCancelled,ticket==store.generation,store.online else { return }
             let message=result["message"]
             messages=[message]+messages.filter{$0.id != message.id}
@@ -178,6 +190,40 @@ struct APIDispatchThread: View {
             if let failure=error as? APIError,[401,403,404].contains(failure.status) { reset() }
             problem=error.localizedDescription
         }
+    }
+}
+
+struct APIDispatchJobPicker:View {
+    @ObservedObject var store:APIStore
+    let conversationID:String
+    let onPick:(APIValue)->Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query=""
+    @State private var jobs:[APIValue]=[]
+    @State private var problem:String?
+    @State private var loading=false
+    var body:some View {
+        List {
+            if loading { ProgressView() }
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+            if !loading && jobs.isEmpty && problem==nil { Text("Žádné dostupné zakázky.") }
+            ForEach(jobs,id:\.id){job in Button { onPick(job) } label: { VStack(alignment:.leading){Text(job.title);Text(job["dueDate"].string+" "+job["plannedStart"].string).font(.caption).foregroundStyle(.secondary)} }.disabled(loading)}
+        }.navigationTitle("Připojit zakázku").searchable(text:$query,prompt:"Vyhledat zakázku")
+        .toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}}}
+        .task(id:query+"|"+String(store.generation)){await load()}
+    }
+    @MainActor private func load()async{
+        let generation=store.generation
+        loading=true;jobs=[];problem=nil
+        defer{if !Task.isCancelled{loading=false}}
+        do{
+            try await Task.sleep(for:.milliseconds(250))
+            var url=URLComponents(string:"/api/dispatch/conversations/"+conversationID+"/jobs")!
+            url.queryItems=[URLQueryItem(name:"q",value:String(query.prefix(100)))]
+            let result=try await store.dispatchRequest(url.string!)
+            guard !Task.isCancelled,generation==store.generation else{return}
+            jobs=result["jobs"].array
+        }catch{if !Task.isCancelled,generation==store.generation{problem=error.localizedDescription}}
     }
 }
 
