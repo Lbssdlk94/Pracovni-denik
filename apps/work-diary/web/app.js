@@ -1,4 +1,4 @@
-import {createDispatchUI} from './dispatch-ui.js?v=dispatch-073';
+import {createDispatchUI} from './dispatch-ui.js?v=dispatch-080';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
 import {mountWorkAssistant} from './assistant-ui.js?v=assistant-v1';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
