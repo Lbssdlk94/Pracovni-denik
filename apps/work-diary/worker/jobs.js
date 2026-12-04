@@ -1,3 +1,4 @@
+import {runAttendanceRules} from './attendance-policy.js';
 import {attendanceDayBounds,attendanceInstant} from '../web/attendance-model.js';
 import {handleJobCloseout,assertJobCloseoutReviewed} from './job-closeout.js';
 import {jobProjection} from './job-projection.js';
@@ -132,16 +133,17 @@ export async function handleJobs(request,env,m,h){
  if(match[2]==='/geocode')return await handleJobGeocode(request,env,m,h,()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+managerGate,id,m.user_id));
  if(method==='GET'&&!statusOnly&&!departure&&!['/completion','/completion-target'].includes(match[2])){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');const terms=await jobTermRows(env,id),job={...record(row),attempts:await jobAttempts(env,id),terms};return json({job:{...job,workPhase:workPhase(job),workPhaseLabel:statusLabel(job)}});}
  if(['/completion','/completion-target'].includes(match[2])){const result=await handleJobCompletion(request,env,m,id,h);const row=await find();if(!row)fail(404,'Zakázka již není dostupná.');return json({job:record(row),...result});}
- if(departure&&method==='POST'){
+ if(departure&&method==='POST'){await runAttendanceRules(env,{reminders:false});
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Odjezd může zaznamenat přiřazený pracovník nebo správce.');
   const b=await body(request,4000);checkKeys(b,['version','arrivalDate','arrivalTime']);const version=expectedVersion(b.version),arrivalDate=cleanText(b.arrivalDate,10,true),arrivalTime=cleanText(b.arrivalTime,5,true);
-  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value])),today=parts.year+'-'+parts.month+'-'+parts.day,tomorrow=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10),nowTime=parts.hour+':'+parts.minute;
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(Date.now())).map(p=>[p.type,p.value])),today=parts.year+'-'+parts.month+'-'+parts.day,tomorrow=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10),nowTime=parts.hour+':'+parts.minute;
   if(!calendarDate(arrivalDate)||!clock(arrivalTime)||arrivalDate<today||arrivalDate>tomorrow||arrivalDate===today&&arrivalTime<nowTime)fail(400,'Zadejte předpokládaný příjezd dnes nebo zítra, který ještě nenastal.');
   if(old.status==='incomplete')fail(409,'Pokus skončil. Nejdříve zakázku znovu naplánujte nebo vraťte do práce.');
   if(old.status==='done')fail(409,'Dokončenou zakázku nejdříve znovu otevřete.');
   if(old.status==='on_way'&&old.version===version+1&&old.departure_by===m.user_id&&old.arrival_date===arrivalDate&&old.arrival_time===arrivalTime)return json({job:record(old),replayed:true});
   const gate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND (actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND (jobs.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(jobs.assigned_users) selected WHERE selected.value=actor.user_id)) AND jobs.service_approval='confirmed')))";
   if(old.version!==version)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji.');
+  if(h.features?.attendance!==false&&!await env.DB.prepare('SELECT id FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL').bind(m.user_id).first())fail(409,'Před odjezdem zaznamenejte příchod v docházce.',{code:'attendance_required'});
   const time= h.timeTracking&&h.features?.attendance!==false?await timeLegacyStatements(env,m,old,'travel',fail,{arrivalDate,arrivalTime}):[];
   const result=(await timeBatch(env,[...time,env.DB.prepare("UPDATE jobs SET status='on_way',incomplete_reason='',arrival_date=?,arrival_time=?,departure_at=?,departure_by=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND status<>'done' AND "+gate).bind(arrivalDate,arrivalTime,Date.now(),m.user_id,Date.now(),m.user_id,id,version,m.user_id)],fail)).at(-1);if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji a čas příjezdu zkontrolujte.');const row=await find();if(!row)fail(404,'Zakázka už vám není přiřazená.');return json({job:record(row)});

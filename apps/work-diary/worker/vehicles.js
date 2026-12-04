@@ -1,4 +1,4 @@
-import {handleGpsDozor} from './gps-dozor.js';
+import {handleGpsDozor,handleGpsMapSettings} from './gps-dozor.js';
 import {featureEnabled,normalizeFeatures} from '../web/features.js';
 import {fleetConsumption,fleetDeadline} from '../web/fleet-model.js';
 import {tenantFeaturePolicy} from './tenant-platform.js';
@@ -15,6 +15,7 @@ export async function handleVehicles(request,env,m,h,features){
  const {fail,json,body,validId,cleanText,boundedBytes}=h,url=new URL(request.url),path=url.pathname,method=request.method,manager=fleetManager(m),writable=manager||m.role==='worker';
  if(!featureEnabled('vehicles',features))fail(403,'Vozidla nejsou pro firmu zapnutá.',{code:'feature_disabled',feature:'vehicles'});
  const requireFeature=key=>{if(!featureEnabled(key,features))fail(403,'Tato část vozidel je vypnutá.',{code:'feature_disabled',feature:key});};
+ const gpsSettingPath=path.match(/^\/api\/vehicles\/gps-settings\/([a-zA-Z0-9_-]{1,100})$/);if(gpsSettingPath)return handleGpsMapSettings(request,env,m,h,gpsSettingPath[1]);
  if(path==='/api/vehicles/gps')return handleGpsDozor(request,env,m,h,features);
  const driver=await fleetOne(env.DB,'SELECT * FROM vehicle_drivers WHERE user_id=?',m.user_id);
  const accessSQL="EXISTS(SELECT 1 FROM members a WHERE a.user_id=? AND (a.role IN ('owner','administrator','admin') OR (a.role='worker' AND EXISTS(SELECT 1 FROM vehicle_drivers d WHERE d.user_id=a.user_id AND d.enabled=1 AND d.vehicle_id=?))))";

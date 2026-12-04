@@ -8,10 +8,10 @@ test('Map planner follows calendar weeks, months and term-specific workers and h
  const j=mapJobOnDay({assignedTos:['a'],mapTerms:[{date:'2026-12-04',start:'09:00',end:'11:30',people:['b']}]},'2026-12-04');
  assert.deepEqual(j.assignedTos,['b']);assert.equal(j.estimatedMinutes,150);assert.equal(j.plannedStart,'09:00');
 });
-test('Every planner view renders selectable jobs without rescheduling controls',()=>{
+test('Map timeline exposes worker/date drop targets while job cards retain selection',()=>{
  const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
  for(const range of ['day','week','month','all']){
  const html=jobMapPlannerMarkup({jobs:[{id:'one',title:'Work',customerName:'<unsafe>',dueDate:'2026-12-04',assignedTo:'a',assignedTos:['a'],plannedStart:'09:00',estimatedMinutes:60}],people:[{id:'a',name:'Technik'}],range,day:'2026-12-04',to:'2026-12-04',esc});
- assert.match(html,/data-map-plan-select="one"/);assert.match(html,/&lt;unsafe>/);assert.doesNotMatch(html,/draggable|data-planner-drag/);
+ assert.match(html,/data-map-plan-select="one"/);assert.match(html,/&lt;unsafe>/);assert.doesNotMatch(html,/draggable|data-planner-drag/);if(range!=='all'){assert.match(html,/data-planner-drop data-drop-person="a"/);assert.match(html,/data-drop-date="2026-12-04"/);}
  }
 });

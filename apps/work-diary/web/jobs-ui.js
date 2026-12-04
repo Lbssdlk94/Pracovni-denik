@@ -1,3 +1,4 @@
+import {attendanceBeforeTravel} from './attendance-travel.js?v=attendance-controls-v1';
 import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-planner.js?v=map-planner-v1';
 import {bindDialogBack,pushViewBack} from './view-back-stack.js';
 import {completionMiniMarkup} from './job-completion-model.js?v=completion-v1';
@@ -198,6 +199,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  }
  async function depart(id,{inDetail=false,detailView=null,detailScroll=0}={}){
   const job=await fresh(id);if(!job)return;if(!canTravel(job))throw Error('Odjezd může zaznamenat pracovník nebo správce u nedokončené zakázky.');
+  if(!await attendanceBeforeTravel({db,getSession,showModal,modal,onContinue:()=>depart(id,{inDetail,detailView,detailScroll})})){if(inDetail)bindDetailReturn(id,detailView,detailScroll);return;}
   const who=actor(),today=pragueToday();
   showModal('Jsem na cestě',`<form id="job-departure-form" data-jobs-dialog><h3>${esc(scheduledJobTitle(job))}</h3><p>${esc(job.customerName||'')}${job.address?'<br>'+esc(job.address):''}</p><label class="field">Předpokládaný čas příjezdu<input id="job-arrival-time" name="arrivalTime" type="time" step="60" required value="${job.status==='on_way'&&job.arrivalDate===today?esc(job.arrivalTime):''}"></label><p class="mini-empty">Příjezd dnes ${esc(date(today))}, v českém čase. Po potvrzení bude čas vidět správci a můžete připravit SMS zákazníkovi.</p><p class="form-message" role="alert"></p><div class="modal-actions"><button type="submit" class="btn primary">Potvrdit odjezd</button></div></form>`);
   const form=modal.querySelector('#job-departure-form'),guard=guardDialog(form);if(inDetail)bindDetailReturn(id,detailView,detailScroll,guard);

@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';
+import test,{before,after} from 'node:test';
+const realNow=Date.now;before(()=>{Date.now=()=>Date.parse('2026-12-04T12:00:00Z');});after(()=>{Date.now=realNow;});import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';import {environment,people,request} from './fixtures.mjs';
 import {attendanceLocal} from '../web/attendance-model.js';
 const ctx={waitUntil:p=>p.catch(()=>{})};
@@ -44,12 +45,16 @@ test('Stale activity version rolls back atomically; offline punches retain captu
 test('0059 preserves populated 0058 data and restores overlap, shift and departure guards',async()=>{
  const {readFileSync}=await import('node:fs'),env=environment(':memory:',58);
  const call=async(path,method='GET',body)=>{const r=await api(request(path,people.owner,method,body),env,ctx);assert.equal(r.status,200,await r.clone().text());return r.json();};
- await call('/api/me');await call('/api/jobs/a','PUT',{version:0,title:'Preserved',assignedTo:people.owner.id,status:'planned'});
- await call('/api/jobs/a/time/actions','POST',{operationId:'existing-work',action:'work',at:Date.now()-60000,workers:[{userId:people.owner.id,version:0}]});
+ env.sqlite.prepare("INSERT INTO members(user_id,email,name,role,created_at) VALUES(?,?,'Owner','owner',?)").run(people.owner.id,people.owner.email,Date.now());
+ env.sqlite.prepare("INSERT INTO jobs(id,title,description,address,assigned_to,assigned_name,due_date,status,created_at,updated_at,created_by,updated_by) VALUES('a','Preserved','','',?,'Owner','','in_progress',?,?,?,?)").run(people.owner.id,Date.now(),Date.now(),people.owner.id,people.owner.id);
+ env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,start_gps_status,created_at,updated_at) VALUES('s',?,'Owner',?,'captured',?,?)").run(people.owner.id,Date.now()-60000,Date.now(),Date.now());
+ env.sqlite.prepare("INSERT INTO job_time_intervals(id,job_id,user_id,user_name,kind,start_at,shift_id,created_by,created_at,updated_by,updated_at) VALUES('i','a',?,'Owner','work',?,'s',?,?,?,?)").run(people.owner.id,Date.now()-60000,people.owner.id,Date.now(),people.owner.id,Date.now());
+ env.sqlite.prepare('INSERT INTO job_time_states(user_id,version) VALUES(?,1)').run(people.owner.id);
  const tables=['jobs','attendance_shifts','job_time_intervals','job_time_events','job_time_operations','job_time_states'],before=Object.fromEntries(tables.map(t=>[t,env.sqlite.prepare('SELECT * FROM '+t).all()]));
  env.sqlite.exec(readFileSync('drizzle/0059_attendance_activities.sql','utf8'));
  for(const t of tables)assert.deepEqual(env.sqlite.prepare('SELECT * FROM '+t).all(),before[t]);assert.deepEqual(env.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE type='trigger' AND name LIKE 'job_time_%'").get().n,9);
+ for(const entry of JSON.parse(readFileSync('drizzle/meta/_journal.json')).entries.filter(e=>e.idx>59))env.sqlite.exec(readFileSync('drizzle/'+entry.tag+'.sql','utf8'));
  const s=env.sqlite.prepare('SELECT * FROM attendance_shifts').get();const paused=await call('/api/attendance/activities','POST',{operationId:'p',action:'break',at:Date.now()-10000,shiftId:s.id,shiftVersion:s.version,version:1});assert.equal(paused.state.active.kind,'break');
  await call('/api/attendance/punch','POST',{mutationId:'close',kind:'departure',shiftId:s.id,version:s.version,gpsStatus:'disabled'});
  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals WHERE end_at IS NULL').get().n,0);
