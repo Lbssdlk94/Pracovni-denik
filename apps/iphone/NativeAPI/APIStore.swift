@@ -53,7 +53,7 @@ final class APIStore: ObservableObject {
             temporary.state.session=source.state.session;temporary.state.verifiedAt=source.state.verifiedAt;temporary.state.cache=source.state.cache;temporary.state.jobMonths=source.state.jobMonths
             liveVault=source;vault=temporary
         }else{vault=source;liveVault=nil}
-        generation+=1;previewRole=role;transport.previewRole=role;route=nil;tab=0;revision=UUID();updateOutbox();resetDirectory();resetJobMonthWork()
+        if !fixture{DiaryWidgetState.publish(nil)};generation+=1;previewRole=role;transport.previewRole=role;route=nil;tab=0;revision=UUID();updateOutbox();resetDirectory();resetJobMonthWork()
         NativePushController.shared.invalidatePresentation();WatchPhoneCoordinator.shared.invalidate()
     }
     func requireLiveRole()throws{if isRolePreview{throw APIError.local("V náhledu role nelze ukládat změny. Vraťte se ke své roli.")}}
@@ -157,7 +157,7 @@ final class APIStore: ObservableObject {
         transport.discipline = discipline
         do { try bind(await transport.request("/api/me")); revision = UUID() } catch { lock(); throw error }
     }
-    func lock() { resetDirectory();resetJobMonthWork();liveVault=nil;previewRole=nil;transport.previewRole=nil;generation += 1; authenticated = false; me = .null; vault = nil; activeScope = nil; outbox = []; route = nil; NativePushController.shared.invalidatePresentation(); WatchPhoneCoordinator.shared.invalidate() }
+    func lock() { if !fixture{DiaryWidgetState.publish(nil)};resetDirectory();resetJobMonthWork();liveVault=nil;previewRole=nil;transport.previewRole=nil;generation += 1; authenticated = false; me = .null; vault = nil; activeScope = nil; outbox = []; route = nil; NativePushController.shared.invalidatePresentation(); WatchPhoneCoordinator.shared.invalidate() }
     func logout() async throws {
         try requireLiveRole()
         guard vault?.state.outbox.isEmpty != false else { throw APIError.local("Nejdříve synchronizujte neodeslanou práci.") }
@@ -298,6 +298,7 @@ final class APIStore: ObservableObject {
         return fallback.merged(cached.object)
     }
     func applyAcknowledgement(path:String,result:APIValue){
+        if !fixture && (path.hasPrefix("/api/attendance/") || path.hasSuffix("/time/actions")) { Task{await DiaryWidgetService.refresh(self,force:true)} }
         if path == "/api/assistant" && result["mutated"].string == "customers" { purgeDirectory() }
         if path.hasSuffix("/convert") && path.hasPrefix("/api/inquiries/") && !result["jobId"].string.isEmpty {
             purgeDirectory()
