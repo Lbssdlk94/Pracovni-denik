@@ -1,4 +1,4 @@
-import {createDispatchUI} from './dispatch-ui.js?v=dispatch-060';
+import {createDispatchUI} from './dispatch-ui.js?v=dispatch-071';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
