@@ -1,0 +1,1 @@
+ALTER TABLE jobs ADD COLUMN daily_schedule TEXT NOT NULL DEFAULT '[]';
