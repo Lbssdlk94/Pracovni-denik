@@ -58,6 +58,13 @@ struct APIResourceList: View {
         } catch is CancellationError{} catch {if requestID==ticket{problem=error.localizedDescription}}
     }
 }
+struct CustomerReliabilityLabel:View {
+    let status:String
+    var body:some View {
+        let values:[String:(String,Color)]=["reliable":("Spolehlivý",.green),"unverified":("Neověřený",.gray),"problematic":("Problematický",.orange),"unreliable":("Nespolehlivý",.red)]
+        if let value=values[status]{Label(value.0,systemImage:"circle.fill").font(.caption).foregroundStyle(value.1)}
+    }
+}
 struct APIRecordRow: View {
     let entity: APIEntity
     let value: APIValue
@@ -67,6 +74,7 @@ struct APIRecordRow: View {
             Image(systemName:entity.symbol).font(.title3).foregroundStyle(DiaryStyle.accent).frame(width:42,height:42).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:13))
             VStack(alignment:.leading,spacing:5) {
                 Text(entity == .jobs && !value["customerName"].string.isEmpty ? value["customerName"].string : value.title).font(.headline).fixedSize(horizontal:false,vertical:true)
+                if entity == .customers && !value["reliabilityStatus"].isNull {CustomerReliabilityLabel(status:value["reliabilityStatus"].string)}
                 if let distance{Text(distance).font(.caption).foregroundStyle(.secondary)}
                 if entity == .jobs {
                     if value.title != value["customerName"].string {Text(value.title).font(.subheadline).foregroundStyle(.secondary)}
@@ -151,6 +159,9 @@ struct APIEntityDetail: View {
                 APIReadFields(value:record,fields:resource.fields.filter{["name","email","phones","addresses","contactNotes"].contains($0.id)})
                 ForEach(Array(record["phones"].array.enumerated()),id:\.offset){_,p in if let url=URL(string:"tel:"+p["number"].string.filter{"+0123456789".contains($0)}){Link("Zavolat "+p["number"].string,destination:url).frame(minHeight:44)}}
             }.diaryCard()
+            if store.manager && !store.isRolePreview && !record["reliabilityStatus"].isNull {
+                VStack(alignment:.leading,spacing:10){Text("Interní hodnocení").font(.headline);CustomerReliabilityLabel(status:record["reliabilityStatus"].string);APIReadFields(value:record,fields:resource.fields.filter{["reliabilityReason","reliabilityNote"].contains($0.id)})}.diaryCard()
+            }
             link("Zahrady",.gardens,seed:.object(["customerId":.s(record.id)]))
             link("Zakázky",.jobs,seed:.object(["customerId":.s(record.id)]))
             if store.enabled("subscriptions") { link("Servisní předplatné",.subscriptions,seed:.object(["customerId":.s(record.id)])) }
