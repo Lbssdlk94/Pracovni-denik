@@ -15,9 +15,9 @@ struct APIRoot:View {
             else if store.authenticated{
                 TabView(selection:$store.tab){
                     NavigationStack{APIOverview(store:store)}.tabItem{Label("Dnes",systemImage:"square.grid.2x2")}.tag(0)
-                    if store.enabled("jobs"){NavigationStack{APIJobsScreen(store:store)}.tabItem{Label("Zakázky",systemImage:"list.clipboard")}.tag(1)}
-                    if store.enabled("attendance"){NavigationStack{APIAttendanceView(store:store)}.tabItem{Label("Docházka",systemImage:"clock")}.tag(2)}
-                    if store.manager && store.enabled("customers"){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.customers))}.tabItem{Label("Zákazníci",systemImage:"person.crop.rectangle")}.tag(3)}
+                    NavigationStack{APIAssistantNavigation(store:store)}.tabItem{Label("Asistent",systemImage:"sparkles")}.tag(5)
+                    if store.manager{NavigationStack{APIFinanceNavigation(store:store)}.tabItem{Label("Finance",systemImage:"wallet.bifold")}.tag(6)}
+                    else if store.role=="worker"{NavigationStack{APIFinanceNavigation(store:store)}.tabItem{Label("Nákupy a zálohy",systemImage:"basket")}.tag(6)}
                     NavigationStack{APIMore(store:store)}.tabItem{Label("Více",systemImage:"ellipsis")}.tag(4)
                 }.id(store.presentationID)
             }else{APILogin(store:store)}
@@ -115,10 +115,10 @@ struct APIOverview:View {
                 LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
                     ForEach(visibleTiles,id:\.self){key in
                         switch key {
-                        case "today": homeTile("Dnešní návštěvy","\(jobs.count) aktivních","calendar"){store.tab=1}
-                        case "jobs": homeTile("Zakázky","Přehled a plánování práce","list.clipboard"){store.tab=1}
-                        case "attendance": homeTile("Docházka","Přehled pracovní doby","clock"){store.tab=2}
-                        case "customers": homeTile("Zákazníci","Kontakty a jejich zahrady","person.crop.rectangle"){store.tab=3}
+                        case "today": NavigationLink{APIJobsScreen(store:store)}label:{tileContent("Dnešní návštěvy","\(jobs.count) aktivních","calendar")}.buttonStyle(.plain)
+                        case "jobs": NavigationLink{APIJobsScreen(store:store)}label:{tileContent("Zakázky","Přehled a plánování práce","list.clipboard")}.buttonStyle(.plain)
+                        case "attendance": NavigationLink{APIAttendanceView(store:store)}label:{tileContent("Docházka","Přehled pracovní doby","clock")}.buttonStyle(.plain)
+                        case "customers": resourceTile(.customers)
                         case "calendar": NavigationLink{APIJobsScreen(store:store,initialCalendar:true)}label:{tileContent("Kalendář","Plán návštěv a termínů","calendar")}.buttonStyle(.plain)
                         case "materials": resourceTile(.materials)
                         case "gardens": resourceTile(.gardens)
@@ -131,7 +131,7 @@ struct APIOverview:View {
                     }
                 }
                 if store.enabled("jobs"){
-                    HStack{Text("Nejbližší návštěva").font(.title3.bold());Spacer();Button("Zobrazit vše"){store.tab=1}.font(.subheadline)}
+                    HStack{Text("Nejbližší návštěva").font(.title3.bold());Spacer();NavigationLink("Zobrazit vše"){APIJobsScreen(store:store)}.font(.subheadline)}
                     if !next.isNull{
                         VStack(alignment:.leading,spacing:12){
                             NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next)}.buttonStyle(.plain)
@@ -217,6 +217,9 @@ struct APIJobsScreen:View {
 struct APIMore:View {
     @ObservedObject var store:APIStore
     var body:some View{ScrollView{VStack(spacing:16){HStack{Image(systemName:"person.crop.circle.fill").font(.largeTitle);VStack(alignment:.leading){Text(store.me["user"]["name"].string).font(.headline);Text(store.company).foregroundStyle(.secondary)}}.diaryCard()
+        if store.enabled("jobs"){NavigationLink{APIJobsScreen(store:store)}label:{row("Zakázky","list.clipboard")}}
+        if store.enabled("attendance"){NavigationLink{APIAttendanceView(store:store)}label:{row("Docházka","clock")}}
+        if store.manager && store.enabled("customers"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.customers))}label:{row("Zákazníci","person.crop.rectangle")}}
         category("Práce v terénu","leaf",entities:[.gardens,.defects,.shafts])
         category("Firemní agenda","building.2",entities:[.materials,.vehicles,.subscriptions])
         if store.manager && store.enabled("teamManagement"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.team))}label:{row("Tým","person.2")}}
@@ -259,5 +262,40 @@ private struct OverviewVanIcon: View {
             body.addEllipse(in:CGRect(x:19,y:15,width:7,height:7))
             drawing.stroke(body,with:.foreground,style:StrokeStyle(lineWidth:1.5,lineCap:.round,lineJoin:.round))
         }
+    }
+}
+
+private struct APIAssistantNavigation:View {
+    @ObservedObject var store:APIStore
+    var body:some View {
+        List {
+            Section{Text("AI asistent není v této verzi dostupný.").foregroundStyle(.secondary)}
+            Section("Rychlé odkazy"){
+                if store.enabled("jobs"){NavigationLink("Zakázky"){APIJobsScreen(store:store)}}
+                if store.enabled("attendance"){NavigationLink("Docházka"){APIAttendanceView(store:store)}}
+            }
+        }.navigationTitle("Asistent")
+    }
+}
+private struct APIFinanceNavigation:View {
+    @ObservedObject var store:APIStore
+    var body:some View {
+        List {
+            if store.manager {
+                Section("Firemní finance"){
+                    NavigationLink("Firma a fakturace"){APIConfigView(store:store,spec:.invoice)}
+                    if store.owner && store.enabled("workCharges"){NavigationLink("Sazby práce a cesty"){APIConfigView(store:store,spec:.rates)}}
+                    if store.enabled("subscriptions"){NavigationLink("Předplatné"){APIResourceList(store:store,resource:APIResource(entity:.subscriptions))}}
+                }
+            }else if store.role=="worker"{
+                Section{Text("Samostatná evidence nákupů a záloh není v této verzi dostupná.").foregroundStyle(.secondary)}
+            }
+            if store.manager || store.role=="worker"{
+                Section("Související agenda"){
+                    if store.enabled("materials"){NavigationLink("Materiál"){APIResourceList(store:store,resource:APIResource(entity:.materials))}}
+                    if store.enabled("vehicles"){NavigationLink("Vozidla"){APIVehiclesHome(store:store)}}
+                }
+            }
+        }.navigationTitle(store.manager ? "Finance":"Nákupy a zálohy")
     }
 }
