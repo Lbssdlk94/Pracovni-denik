@@ -214,6 +214,17 @@ final class APIStore: ObservableObject {
         catch let e as APIError { if e.status == 401, ticket == generation { lock() }; throw e }
         guard ticket == generation else { throw APIError.local("Účet se změnil.") }
         applyAcknowledgement(path:path,result:result)
+        if path=="/api/assistant",["jobs","customers","materials","attendance"].contains(result["mutated"].string){
+            // Assistant confirmations use the same server data, but do not return complete records.
+            // Invalidate derived caches instead of inventing or patching partial data.
+            beginJobMonthChange()
+            if ["jobs","customers"].contains(result["mutated"].string){purgeJobMonthCopies()}
+            if let local=self.vault {
+                let roots=result["mutated"].string=="customers" ? ["customers","gardens","jobs"] : result["mutated"].string=="materials" ? ["materials","jobs"] : [result["mutated"].string]
+                for key in Array(local.state.cache.keys) where roots.contains(where:{key=="/api/"+$0 || key.hasPrefix("/api/"+$0+"?") || key.hasPrefix("/api/"+$0+"/")}){local.state.cache.removeValue(forKey:key)}
+            }
+            scheduleJobMonths()
+        }
         if let draftKey { self.vault?.state.drafts.removeValue(forKey:draftKey) }
         try self.vault?.persist(); revision = UUID(); return result
     }
