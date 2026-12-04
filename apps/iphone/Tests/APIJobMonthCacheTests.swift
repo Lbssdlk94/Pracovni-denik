@@ -7,6 +7,18 @@ final class APIJobMonthCacheTests:XCTestCase {
     func job(_ id:String,_ day:String,status:String="planned")->APIValue{
         .object(["id":.s(id),"title":.s("Servis"),"dueDate":.s(day),"status":.s(status),"version":.n(1),"assignedTo":.s("worker"),"discipline":.s("irrigation"),"customerContact":.object(["id":.s("customer"),"name":.s("Kontakt"),"phones":.array([.s("PRIVATE")])]),"gardenNotes":.s("PRIVATE")])
     }
+    func testCalendarMonthAndUndatedFiltersUseSameAuthorizedCounts(){
+        let rows=[job("first",today),job("second","2026-11-13"),job("undated",""),job("private",today).merged(["assignedTo":.s("other")])]
+        let state=APIJobMonthState(months:["2026-11":APIJobMonthSnapshot(jobs:rows,savedAt:Date(),revision:1)])
+        let prefix="/api/jobs?order=schedule&state=all&month=2026-11&assignee=worker"
+        let month=APIJobMonthCache.result(path:prefix,state:state,today:today)!
+        let undated=APIJobMonthCache.result(path:prefix+"&day=undated",state:state,today:today)!
+        XCTAssertEqual(Set(month["jobs"].array.map(\.id)),Set(["first","second","undated"]))
+        XCTAssertEqual(undated["jobs"].array.map(\.id),["undated"])
+        XCTAssertEqual(month["calendar"],undated["calendar"])
+        XCTAssertEqual(month["calendar"]["undatedCount"],.n(1))
+        XCTAssertEqual(month["calendar"]["days"].array.map{$0["count"].int},[1,1])
+    }
     func testThreeMonthsAndYearBoundary(){
         XCTAssertEqual(APIJobMonthCache.months(containing:today),["2026-11","2026-10","2026-12"])
         XCTAssertEqual(APIJobMonthCache.months(containing:"2027-01-01"),["2027-01","2026-12","2027-02"])
