@@ -13,6 +13,33 @@ export async function handleOffice(request,env,m,h){
  const access="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql('r.discipline')+" AND "+(isInquiry?"actor.role IN ('owner','administrator','admin')":"(actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND r.user_id=actor.user_id AND r.kind IN ('purchase','advance')))")+")";
  const selected=m._workspace?.selectedDiscipline;
  const read=id=>env.DB.prepare('SELECT r.* FROM '+table+' r WHERE r.id=? AND '+access).bind(id,m.user_id).first();
+ const receiptMatch=path.match(/^\/api\/finances\/([-\w]{1,100})\/receipts(?:\/([-\w]{1,100}))?$/);
+ if(receiptMatch){
+  const [,financeId,receiptId]=receiptMatch,entry=await read(financeId);
+  if(!entry)fail(404,'Záznam nenalezen.');
+  if(method==='GET'){
+   if(!receiptId){const rows=(await env.DB.prepare('SELECT id,type,size FROM finance_receipts WHERE finance_id=? ORDER BY created_at').bind(financeId).all()).results;return json({receipts:rows});}
+   const r=await env.DB.prepare('SELECT * FROM finance_receipts WHERE id=? AND finance_id=?').bind(receiptId,financeId).first();
+   if(!r)fail(404,'Účtenka nenalezena.');
+   const obj=await env.BUCKET.get(r.object_key);if(!obj||!await read(financeId))fail(404,'Účtenka není dostupná.');
+   return new Response(obj.body,{headers:{'content-type':r.type,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  }
+  if(method!=='PUT'||!receiptId)fail(405,'Nepodporovaná operace.');
+  if(h.features?.photoUploads===false)fail(403,'Fotografie jsou vypnuté.');
+  if(!['purchase','expense'].includes(entry.kind)||!manager&&(entry.user_id!==m.user_id||entry.status!=='pending'))fail(403,'Účtenku lze přidat k vlastnímu čekajícímu nákupu nebo výdaji správce.');
+  const bytes=await h.boundedBytes(request,8*1024*1024),type=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':'';
+  if(!type)fail(400,'Vyberte fotografii JPG do 8 MB.');
+  const old=await env.DB.prepare('SELECT * FROM finance_receipts WHERE id=?').bind(receiptId).first();
+  if(old){if(old.finance_id!==financeId)fail(409,'ID účtenky už existuje.');const obj=await env.BUCKET.get(old.object_key);if(!obj)fail(409,'Soubor chybí.');const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).join(',');if(await hash(await obj.arrayBuffer())!==await hash(bytes))fail(409,'Pod tímto ID je jiná fotografie.');return json({id:receiptId,replayed:true});}
+  const key='finance-receipts/'+financeId+'/'+crypto.randomUUID();
+  await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:type}});
+  try{
+   const gate="EXISTS(SELECT 1 FROM work_finances r WHERE r.id=? AND "+access+" AND r.kind IN ('purchase','expense') AND (EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin')) OR r.user_id=? AND r.status='pending'))";
+   const result=await env.DB.prepare('INSERT OR IGNORE INTO finance_receipts(id,finance_id,object_key,type,size,created_at,created_by) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM finance_receipts WHERE finance_id=?)<5 AND '+gate).bind(receiptId,financeId,key,type,bytes.length,Date.now(),m.user_id,financeId,financeId,m.user_id,m.user_id,m.user_id).run();
+   if(!result.meta.changes)fail(409,'Nejvýše pět účtenek nebo se změnilo oprávnění.');
+  }catch(e){await env.BUCKET.delete(key);throw e;}
+  return json({id:receiptId});
+ }
  const match=path.match(/^\/api\/(inquiries|finances)(?:\/([-\w]{1,100}))?$/);
  if(!match)fail(404,'Záznam nenalezen.');
  if(method==='GET'&&!match[2]){
