@@ -27,7 +27,7 @@ test('manual address and missing or mismatched customer use text fallback',()=>{
  assert.equal(addressNavigationLink('',''),null);
 });
 test('confirmed exact position supplies map point without geocoding',async()=>{
- const model=await import(data((await source('web/job-map-model.js')).replace('./nearby.js?v=workspace-roles-v1',nearby).replace('./map-links.js?v=workspace-roles-v1',maps)));
+ const model=await import('../web/job-map-model.js');
  assert.deepEqual(model.jobMapLocation(job).position,{latitude:50,longitude:14});
  assert.equal(model.jobMapPoints(job)[0].confirmed,true);
  assert.equal(model.jobMapLocation({...job,customerAddressId:'missing'}),null);

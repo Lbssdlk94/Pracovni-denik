@@ -142,3 +142,5 @@
 @media(max-width:760px){.map-plan-scroll{max-height:280px}.map-plan-row{grid-template-columns:110px minmax(0,1fr)}.map-plan-period{min-width:calc(110px + var(--map-plan-days)*100px)}.map-plan-person{padding:9px 6px}}
 
 .job-map-period-nav{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
+
+.job-map-car{background:#fff;border:2px solid #244e82;border-radius:50%;display:grid;place-items:center;box-shadow:0 2px 6px #0005;font-size:23px}.job-map-car.is-stale{filter:grayscale(1);opacity:.65}
