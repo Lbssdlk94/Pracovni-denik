@@ -32,6 +32,14 @@ enum APIJobMonthCache {
         if let proto=p["protocol"],!proto.isEmpty,!["missing","draft","ready","unfinished"].contains(proto){return nil}
         return p
     }
+    static func occurs(_ job:APIValue,on day:String)->Bool {
+        let start=job["dueDate"].string,end=job["dueEndDate"].string
+        return !start.isEmpty && start<=day && (end.isEmpty ? start:end)>=day
+    }
+    static func inMonth(_ job:APIValue,_ month:String)->Bool{
+        let start=job["dueDate"].string,end=job["dueEndDate"].string
+        return start.isEmpty || start<=month+"-31" && (end.isEmpty ? start:end)>=month+"-01"
+    }
     static func isList(_ path:String)->Bool{URLComponents(string:path)?.path=="/api/jobs"}
     static func lean(_ job:APIValue)->APIValue{
         var fields=job.object;fields.removeValue(forKey:"gardenNotes")
@@ -55,14 +63,24 @@ enum APIJobMonthCache {
             }
             return search.isEmpty || ["title","description","address","customerName"].contains{ascii(job[$0].string).contains(search)}
         }
-        let counts=Dictionary(grouping:rows,by:{$0["dueDate"].string})
-        if let day=p["day"],!day.isEmpty{rows=rows.filter{$0["dueDate"].string==(day=="undated" ? "" : day)}}
+        var counts:[String:Int]=[:]
+        let month=p["month"] ?? ""
+        for job in rows{
+            if job["dueDate"].string.isEmpty{counts["",default:0]+=1;continue}
+            var day=month+"-01"
+            for _ in 0..<31{
+                guard day.hasPrefix(month+"-") else{break}
+                if occurs(job,on:day){counts[day,default:0]+=1}
+                let next=DiaryDate.shifted(day,days:1);if next==day{break};day=next
+            }
+        }
+        if let day=p["day"],!day.isEmpty{rows=rows.filter{day=="undated" ? $0["dueDate"].string.isEmpty : occurs($0,on:day)}}
         guard rows.count<=500 else{return nil} // Preserve server pagination for large results.
         func rank(_ j:APIValue)->Int{j["status"].string=="in_progress" ? 0 : j["status"].string=="incomplete" ? 2 : j["status"].string=="done" ? 3 : 1}
         func order(_ j:APIValue)->[String]{[j["dueDate"].string.isEmpty ? "9999-99-99" : j["dueDate"].string,j["plannedStart"].string.isEmpty ? (j["startTime"].string.isEmpty ? "24:00" : j["startTime"].string) : j["plannedStart"].string,j.id]}
         rows.sort{rank($0)==rank($1) ? order($0).lexicographicallyPrecedes(order($1)) : rank($0)<rank($1)}
-        let days=counts.keys.filter{!$0.isEmpty}.sorted().map{day in APIValue.object(["date":.s(day),"count":.n(counts[day]!.count)])}
-        return .object(["jobs":.array(rows),"nextCursor":.null,"calendar":.object(["days":.array(days),"undatedCount":.n(counts[""]?.count ?? 0)]),"_jobCache":.object(["at":.number(snapshot.savedAt.timeIntervalSince1970*1000),"offline":.bool(offline),"stale":.bool(snapshot.dirty || now.timeIntervalSince(snapshot.savedAt)>=60)])])
+        let days=counts.keys.filter{!$0.isEmpty}.sorted().map{day in APIValue.object(["date":.s(day),"count":.n(counts[day]!)])}
+        return .object(["jobs":.array(rows),"nextCursor":.null,"calendar":.object(["days":.array(days),"undatedCount":.n(counts[""] ?? 0)]),"_jobCache":.object(["at":.number(snapshot.savedAt.timeIntervalSince1970*1000),"offline":.bool(offline),"stale":.bool(snapshot.dirty || now.timeIntervalSince(snapshot.savedAt)>=60)])])
     }
 }
 
@@ -151,7 +169,7 @@ extension APIStore {
         beginJobMonthChange();guard let local=vault,var state=local.state.jobMonths else{return}
         let parts=route.split(separator:"/"),deleted=result["deleted"].bool && parts.count==3 && parts[1]=="jobs" ? String(parts[2]) : ""
         let replacements=([result["job"]]+result["jobs"].array).filter{!$0.id.isEmpty && !$0["title"].isNull && !$0["dueDate"].isNull};let ids=Set(replacements.map(\.id))
-        for month in Array(state.months.keys){guard var snapshot=state.months[month]else{continue};snapshot.jobs.removeAll{$0.id==deleted || ids.contains($0.id)};snapshot.jobs += replacements.filter{$0["dueDate"].string.isEmpty || $0["dueDate"].string.hasPrefix(month+"-")}.map(APIJobMonthCache.lean);snapshot.dirty=true;state.months[month]=snapshot}
+        for month in Array(state.months.keys){guard var snapshot=state.months[month]else{continue};snapshot.jobs.removeAll{$0.id==deleted || ids.contains($0.id)};snapshot.jobs += replacements.filter{APIJobMonthCache.inMonth($0,month)}.map(APIJobMonthCache.lean);snapshot.dirty=true;state.months[month]=snapshot}
         local.state.jobMonths=state;for key in Array(local.state.cache.keys) where APIJobMonthCache.isList(key){local.state.cache.removeValue(forKey:key)}
     }
 }
