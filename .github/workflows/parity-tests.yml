@@ -1,0 +1,45 @@
+name: Parity validation (no IPA or deploy)
+on:
+  push:
+    branches: ['feat/web-ios-parity-attendance']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/work-diary
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/work-diary/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run test:planning-worker
+      - run: npm run test:dispatch-worker
+      - run: npm run build
+  ios-simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: cd apps/iphone && xcodegen generate
+      - name: Prepare simulators
+        run: python3 apps/iphone/prepare_simulators.py
+      - name: Simulator tests only
+        run: |
+          set -o pipefail
+          xcodebuild -project apps/iphone/PracovniDenik.xcodeproj -scheme PracovniDenik -destination "platform=iOS Simulator,id=$DIARY_PHONE_SIMULATOR_ID" -derivedDataPath build/parity -resultBundlePath build/ParityTests.xcresult test CODE_SIGNING_ALLOWED=NO
