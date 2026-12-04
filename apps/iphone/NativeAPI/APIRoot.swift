@@ -10,23 +10,26 @@ struct APIRoot:View {
     @State private var inbox=false
     @State private var followUp:APIPhoneFollowUp?
     @State private var assistant=false
+    @State private var previousTab=0
     @StateObject private var assistantMemory=APIAssistantMemory()
     var body:some View {
         ZStack{
             if store.needsPasswordChange{APIPasswordView(store:store,mandatory:true)}
             else if store.authenticated{
                 TabView(selection:$store.tab){
-                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Přehled",systemImage:"square.grid.2x2")}.tag(0)
-                    if store.enabled("jobs"){NavigationStack{APIJobsScreen(store:store)}.tabItem{Label("Zakázky",systemImage:"list.clipboard")}.tag(1)}
-                    if store.enabled("attendance"){NavigationStack{APIAttendanceView(store:store)}.tabItem{Label("Docházka",systemImage:"clock")}.tag(2)}
-                    if store.enabled("customers"){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.customers))}.tabItem{Label("Zákazníci",systemImage:"person.crop.rectangle")}.tag(3)}
+                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Dnes",systemImage:"square.grid.2x2")}.tag(0)
+                    Color.clear.tabItem{Label("Asistent",systemImage:"sparkles")}.tag(5)
+                    if (store.manager || store.role=="worker") && !store.isRolePreview {
+                        NavigationStack{APIOffice(store:store)}.tabItem{Label(store.manager ? "Finance":"Nákupy a zálohy",systemImage:store.manager ? "creditcard":"basket")}.tag(6)
+                    }
                     NavigationStack{APIMore(store:store)}.tabItem{Label("Více",systemImage:"ellipsis")}.tag(4)
-                }.id(store.presentationID)
+                }.id(store.presentationID).onChange(of:store.tab){old,next in
+                    if next==5 { previousTab = [0,4,6].contains(old) ? old : 0; store.tab=previousTab; assistant=true }
+                    else if ![0,4,6].contains(next){store.tab=0}
+                }
             }else{APILogin(store:store)}
             if scenePhase != .active{DiaryStyle.background.ignoresSafeArea().overlay{Text("Pracovní deník").font(.title2.bold())}}
-            if store.authenticated && !store.needsPasswordChange {
-                VStack { Spacer(); HStack { Spacer(); Button { assistant=true } label: { Image(systemName:"sparkles").font(.title2).frame(width:56, height:56).background(DiaryStyle.accent, in:Circle()).foregroundStyle(.white) }.accessibilityLabel("Pracovní asistent").padding(.trailing, 16).padding(.bottom, 72) } }
-            }
+
         }.tint(DiaryStyle.accent)
             .safeAreaInset(edge:.top,spacing:0){VStack(spacing:0){if store.authenticated && store.isRolePreview{APIRolePreviewBanner(store:store)};if store.authenticated && !store.isRolePreview && (!store.online || !store.outbox.isEmpty){Button{outbox=true}label:{HStack{Image(systemName:store.online ? "arrow.triangle.2.circlepath" : "wifi.slash");Text(store.online ? "\(store.outbox.count) neodeslaných změn" : "Offline · změny zůstávají v iPhonu").font(.caption);Spacer();Image(systemName:"chevron.right")}.padding(12).background(DiaryStyle.soft)}}}}
             .safeAreaInset(edge:.bottom){if store.authenticated,let error=store.error {Text(error).font(.caption).padding(8).background(.regularMaterial).onTapGesture{store.error=nil}}}
@@ -49,7 +52,7 @@ struct APIRoot:View {
             .onChange(of:store.authenticated){_,authenticated in if authenticated{openInbox()}}
             .onChange(of:store.editing){_,editing in if !editing{openInbox();Task{await openWatchRequest()}}}
             .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh()}}else{try? store.vault?.persist()}}
-            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;push.invalidatePresentation();watch.invalidate()}
+            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;assistant=false;previousTab=0;store.tab=0;push.invalidatePresentation();watch.invalidate()}
             .task{
                 await store.start();push.attach(store);watch.attach(store);await push.refresh()
                 // Keep work data current; resume does not rediscover permissions.
@@ -151,7 +154,11 @@ struct APIMore:View {
                     }
                 }.padding(.vertical, 4)
             }
-            Section("Práce v terénu") { resources([.gardens, .defects, .shafts]) }
+            Section("Práce v terénu") {
+                if store.enabled("jobs") && matches("Zakázky"){NavigationLink{APIJobsScreen(store:store)}label:{Label("Zakázky",systemImage:"list.clipboard")}}
+                if store.enabled("attendance") && matches("Docházka"){NavigationLink{APIAttendanceView(store:store)}label:{Label("Docházka",systemImage:"clock")}}
+                resources([.gardens, .defects, .shafts])
+            }
             Section("Firemní agenda") {
                 if store.manager && !store.isRolePreview && matches("Poptávky") {
                     NavigationLink { APIInquiries(store: store) } label: { Label("Poptávky", systemImage: "tray.full") }
@@ -160,6 +167,7 @@ struct APIMore:View {
                 if (store.manager || store.role == "worker") && !store.isRolePreview && matches(office) {
                     NavigationLink { APIOffice(store: store) } label: { Label(office, systemImage: "creditcard") }
                 }
+                if store.manager { resources([.customers]) }
                 resources([.materials, .vehicles, .subscriptions])
             }
             Section("Účet a tým") {
