@@ -80,6 +80,15 @@ struct APIOverview:View {
     @State private var next:APIValue = .null
     @State private var problem:String?
     @State private var departure=false
+    @State private var configuredTiles:[String]?
+    @State private var tileScope=""
+    private var visibleTiles:[String]{
+        let defaults=["today","jobs","attendance",store.manager && store.enabled("customers") ? "customers":"calendar"]
+        let selected=store.role=="worker" && tileScope==store.scope ? configuredTiles ?? defaults : defaults
+        return Array(selected.filter{key in
+            switch key{case "today":return store.enabled("jobs") && store.enabled("jobDay");case "jobs","protocols":return store.enabled("jobs");case "calendar":return store.enabled("jobs") && store.enabled("jobCalendar");case "customers":return store.manager && store.enabled("customers");case "attendance","materials","gardens","vehicles","defects","subscriptions":return store.enabled(key);default:return false}
+        }.prefix(4))
+    }
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
@@ -104,11 +113,22 @@ struct APIOverview:View {
                 }
                 if store.enabled("attendance"){OverviewAttendanceCard(store:store)}
                 LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
-                    if store.enabled("jobs") && store.enabled("jobDay"){homeTile("Dnešní návštěvy","\(jobs.count) aktivních","calendar"){store.tab=1}}
-                    if store.enabled("jobs"){homeTile("Zakázky","Přehled a plánování práce","list.clipboard"){store.tab=1}}
-                    if store.enabled("attendance"){homeTile("Docházka","Přehled pracovní doby","clock"){store.tab=2}}
-                    if store.manager && store.enabled("customers"){homeTile("Zákazníci","Kontakty a jejich zahrady","person.crop.rectangle"){store.tab=3}}
-                    else if store.enabled("jobs") && store.enabled("jobCalendar"){homeTile("Kalendář","Plán návštěv a termínů","calendar"){store.tab=1}}
+                    ForEach(visibleTiles,id:\.self){key in
+                        switch key {
+                        case "today": homeTile("Dnešní návštěvy","\(jobs.count) aktivních","calendar"){store.tab=1}
+                        case "jobs": homeTile("Zakázky","Přehled a plánování práce","list.clipboard"){store.tab=1}
+                        case "attendance": homeTile("Docházka","Přehled pracovní doby","clock"){store.tab=2}
+                        case "customers": homeTile("Zákazníci","Kontakty a jejich zahrady","person.crop.rectangle"){store.tab=3}
+                        case "calendar": NavigationLink{APIJobsScreen(store:store,initialCalendar:true)}label:{tileContent("Kalendář","Plán návštěv a termínů","calendar")}.buttonStyle(.plain)
+                        case "materials": resourceTile(.materials)
+                        case "gardens": resourceTile(.gardens)
+                        case "vehicles": NavigationLink{APIVehiclesHome(store:store)}label:{tileContent("Vozidla","Přehled vozidel","truck.box")}.buttonStyle(.plain)
+                        case "defects": resourceTile(.defects)
+                        case "subscriptions": resourceTile(.subscriptions)
+                        case "protocols": NavigationLink{APIJobsScreen(store:store,initialProtocols:true)}label:{tileContent("Servisní protokoly","Servisní historie","doc.text")}.buttonStyle(.plain)
+                        default: EmptyView()
+                        }
+                    }
                 }
                 if store.enabled("jobs"){
                     HStack{Text("Nejbližší návštěva").font(.title3.bold());Spacer();Button("Zobrazit vše"){store.tab=1}.font(.subheadline)}
@@ -124,10 +144,21 @@ struct APIOverview:View {
                 }
                 if let problem{Text(problem).font(.footnote).foregroundStyle(.secondary)}
             }.padding(16)
-        }.background(DiaryStyle.background).navigationBarTitleDisplayMode(.inline).toolbar{if store.canPreviewRoles{ToolbarItem(placement:.topBarTrailing){APIRolePreviewPicker(store:store)}}}.task(id:store.revision){await load()}.refreshable{await store.resume();await load(refresh:true)}.sheet(isPresented:$departure){APIDepartureEditor(store:store,job:next)}
+        }.background(DiaryStyle.background).navigationBarTitleDisplayMode(.inline).toolbar{if store.canPreviewRoles{ToolbarItem(placement:.topBarTrailing){APIRolePreviewPicker(store:store)}}}.task(id:store.scope+store.revision.uuidString){await loadTiles();await load()}.refreshable{await store.resume();await loadTiles();await load(refresh:true)}.sheet(isPresented:$departure){APIDepartureEditor(store:store,job:next)}
     }
     private func homeTile(_ title:String,_ subtitle:String,_ symbol:String,action:@escaping ()->Void)->some View {
-        Button(action:action){VStack(alignment:.leading,spacing:6){HStack{Image(systemName:symbol).font(.title2).foregroundStyle(DiaryStyle.accent).padding(8).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12));Spacer();Image(systemName:"chevron.right").font(.caption)};Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true);Spacer(minLength:0)}.frame(minHeight:100,alignment:.topLeading).diaryCard()}.buttonStyle(.plain)
+        Button(action:action){tileContent(title,subtitle,symbol)}.buttonStyle(.plain)
+    }
+    private func tileContent(_ title:String,_ subtitle:String,_ symbol:String)->some View {
+        VStack(alignment:.leading,spacing:6){HStack{Image(systemName:symbol).font(.title2).foregroundStyle(DiaryStyle.accent).padding(8).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12));Spacer();Image(systemName:"chevron.right").font(.caption)};Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true);Spacer(minLength:0)}.frame(minHeight:100,alignment:.topLeading).diaryCard()
+    }
+    private func resourceTile(_ entity:APIEntity)->some View {
+        NavigationLink{APIResourceList(store:store,resource:APIResource(entity:entity))}label:{tileContent(entity.title,"Otevřít přehled",entity.symbol)}.buttonStyle(.plain)
+    }
+    private func loadTiles() async {
+        let scope=store.scope
+        guard store.role=="worker" else{configuredTiles=nil;tileScope="";return}
+        do{let result=try await store.get("/api/dashboard-tiles",refresh:true);guard scope==store.scope,store.role=="worker" else{return};configuredTiles=result["tiles"].isNull ? nil : result["tiles"].array.map{$0.string};tileScope=scope}catch{}
     }
     func load(refresh:Bool=false)async{guard store.enabled("jobs")&&store.enabled("jobDay")else{return};do{let page=try await store.get("/api/jobs?state=all&order=schedule&month="+String(store.today.prefix(7))+"&day="+store.today+"&assignee="+store.userID,refresh:refresh);jobs=page["jobs"].array.filter{!["done","incomplete"].contains($0["status"].string)};next=jobs.first ?? .null;if next.isNull{let future=try await store.get("/api/jobs?state=active&order=schedule&after="+store.today+"&assignee="+store.userID);next=future["jobs"].array.first{!["done","incomplete"].contains($0["status"].string)} ?? .null};problem=nil}catch{problem=error.localizedDescription}}
 }
@@ -141,6 +172,8 @@ struct APIHeader:ToolbarContent {
 }
 struct APIJobsScreen:View {
     @ObservedObject var store:APIStore
+    var initialCalendar=false
+    var initialProtocols=false
     @State private var date=Date()
     @State private var allDates=false
     @State private var mine=true
@@ -174,7 +207,7 @@ struct APIJobsScreen:View {
         if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
     }.listStyle(.insetGrouped).scrollContentBackground(.hidden).background(DiaryStyle.background).navigationTitle("Zakázky").navigationBarTitleDisplayMode(.inline).searchable(text:$query,prompt:"Hledat")
         .toolbar{APIHeader(store:store);if store.manager{ToolbarItem(placement:.topBarTrailing){Button{let r=APIResource(entity:.jobs);store.route=APIRoute(resource:r,value:r.initial(store),isNew:true)}label:{Image(systemName:"plus")}.accessibilityLabel("Nová zakázka")}}}
-        .task(id:filterKey){await load()}.refreshable{await store.resume();await load(refresh:true)}
+        .onAppear{if initialCalendar{calendar=true};if initialProtocols{state="done";protocolState="unfinished";allDates=true}}.task(id:filterKey){await load()}.refreshable{await store.resume();await load(refresh:true)}
         .sheet(isPresented:$calendar){NavigationStack{DatePicker("Den návštěvy",selection:$date,displayedComponents:.date).datePickerStyle(.graphical).padding().toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){allDates=false;calendar=false}}}}}
         .sheet(isPresented:$filters){NavigationStack{Form{Picker("Stav",selection:$state){ForEach(["all","planned","on_way","in_progress","incomplete","done"],id:\.self){Text($0=="all" ? "Všechny" : APIFormat.status($0)).tag($0)}};Picker("Protokol",selection:$protocolState){Text("Všechny").tag("");Text("Chybí nebo rozpracovaný").tag("unfinished");Text("Chybí").tag("missing");Text("Rozpracovaný").tag("draft");Text("Hotový").tag("ready")};Button("Vymazat filtry"){state="all";protocolState=""}}.navigationTitle("Filtry").toolbar{ToolbarItem(placement:.confirmationAction){Button("Hotovo"){filters=false}}}}}
         .sheet(isPresented:$map){NavigationStack{APIJobsMap(store:store,jobs:rows)}}
