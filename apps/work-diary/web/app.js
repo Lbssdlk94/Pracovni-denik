@@ -1,4 +1,4 @@
-import {createDispatchUI} from './dispatch-ui.js?v=dispatch-031';
+import {createDispatchUI} from './dispatch-ui.js?v=dispatch-050';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
@@ -71,7 +71,7 @@ const workspaceRecoveryUI=createWorkspaceRecoveryUI({db,esc:v=>esc(v),getSession
 const workspaceUI=createWorkspaceUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,showModal,modal,toast,onChanged:async()=>{sessionInfo=await db.connect({refresh:true});if(page==='team')await loadTeam();render();}});
 const operationsUI=createOperationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,toast});
 const reminderSettingsUI=createReminderSettingsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast});
-const dispatchUI=createDispatchUI({db,getSession:()=>sessionInfo,esc:v=>esc(v)});
+const dispatchUI=createDispatchUI({db,getSession:()=>sessionInfo,esc:v=>esc(v),onOpenJob:async id=>{if(!leaveDraft())return;try{navigate('jobs');await jobsUI.open(id);}catch(e){report(e);}}});
 const notificationsUI=createNotificationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast,onOpenTarget:async n=>{if(!leaveDraft())return;for(const d of [...document.querySelectorAll('dialog[open]')].reverse()){const close=d.querySelector('[data-close]')||d.querySelector('[data-photo-viewer-close]')||d.querySelector('header button');if(close){close.click();if(d.open)return;}else return;}if(n.kind==='dispatch_message'){document.querySelector('[data-dispatch-open]')?.click();}else if(n.kind.startsWith('job_')){navigate('jobs');await jobsUI.open(n.resourceId);}else if(n.kind==='vehicle_deadline'){navigate('vehicles');await vehiclesUI.open(n.resourceId);}else navigate('attendance');}});
 const devicePermissionsUI=createDevicePermissionsUI({getSession:()=>sessionInfo,notifications:notificationsUI,esc:v=>esc(v)});
 const jobsUI=createJobsUI({onOpenGarden:async(id,tab)=>{if(!gardens.some(g=>g.id===id))throw Error('Zahrada už není dostupná.');activeGarden=id;gardenTabs.set(id,tab);navigate('home');},gardenHistory:()=>enabled('defects')?gardenHistoryUI:null,onOpenDrive:async()=>{await closeDialog(modal);navigate('settings');document.querySelector('#google-drive-settings')?.scrollIntoView({block:'start'});},onOpenWork:(id,options)=>serviceWorkUI.open(id,options),db,esc:v=>esc(v),getSession:()=>sessionInfo,getGardens:()=>gardens,showModal,modal,toast,isOnline:()=>mapOnline()});
