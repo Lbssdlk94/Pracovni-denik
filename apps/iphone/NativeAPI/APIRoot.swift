@@ -14,10 +14,10 @@ struct APIRoot:View {
             if store.needsPasswordChange{APIPasswordView(store:store,mandatory:true)}
             else if store.authenticated{
                 TabView(selection:$store.tab){
-                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Přehled",systemImage:"square.grid.2x2")}.tag(0)
+                    NavigationStack{APIOverview(store:store)}.tabItem{Label("Dnes",systemImage:"square.grid.2x2")}.tag(0)
                     if store.enabled("jobs"){NavigationStack{APIJobsScreen(store:store)}.tabItem{Label("Zakázky",systemImage:"list.clipboard")}.tag(1)}
                     if store.enabled("attendance"){NavigationStack{APIAttendanceView(store:store)}.tabItem{Label("Docházka",systemImage:"clock")}.tag(2)}
-                    if store.enabled("customers"){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.customers))}.tabItem{Label("Zákazníci",systemImage:"person.crop.rectangle")}.tag(3)}
+                    if store.manager && store.enabled("customers"){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.customers))}.tabItem{Label("Zákazníci",systemImage:"person.crop.rectangle")}.tag(3)}
                     NavigationStack{APIMore(store:store)}.tabItem{Label("Více",systemImage:"ellipsis")}.tag(4)
                 }.id(store.presentationID)
             }else{APILogin(store:store)}
@@ -79,14 +79,56 @@ struct APIOverview:View {
     @State private var jobs:[APIValue]=[]
     @State private var next:APIValue = .null
     @State private var problem:String?
-    var body:some View{ScrollView{VStack(alignment:.leading,spacing:18){HStack(spacing:16){Image("DiaryMark").resizable().frame(width:62,height:62).clipShape(RoundedRectangle(cornerRadius:18));VStack(alignment:.leading,spacing:4){Text("Pracovní deník").font(.largeTitle.bold()).accessibilityIdentifier("native-overview-title");Text("Vše pro dnešní práci.").foregroundStyle(.secondary)}}.padding(.vertical,12)
-        if store.enabled("attendance"){DiaryTile(title:"Docházka",subtitle:"Příchod, odchod a pracovní dny",symbol:"clock"){store.tab=2}}
-        if store.enabled("jobs")&&store.enabled("jobDay"){DiaryTile(title:"Dnešní návštěvy",subtitle:"\(jobs.count) aktivních",symbol:"calendar"){store.tab=1}}
-        if store.enabled("jobs"){DiaryTile(title:"Zakázky",subtitle:"Přehled a plánování práce",symbol:"list.clipboard"){store.tab=1}}
-        if store.enabled("customers"){DiaryTile(title:"Zákazníci",subtitle:"Kontakty a jejich zahrady",symbol:"person.crop.rectangle"){store.tab=3}}
-        if !next.isNull{Text("Další návštěva").font(.title3.bold());NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next).diaryCard()}.buttonStyle(.plain)}else if store.enabled("jobs"){Text("Na dnešek není naplánovaná další aktivní návštěva.").foregroundStyle(.secondary)}
-        if let problem{Text(problem).font(.footnote).foregroundStyle(.secondary)}
-    }.padding(20)}.background(DiaryStyle.background).navigationTitle(store.company).navigationBarTitleDisplayMode(.inline).toolbar{APIHeader(store:store)}.task(id:store.revision){await load()}.refreshable{await store.resume();await load(refresh:true)}}
+    @State private var departure=false
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                HStack(spacing:12) {
+                    Image("DiaryMark").resizable().frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:13))
+                    VStack(alignment:.leading){Text("Pracovní deník").font(.headline).accessibilityIdentifier("native-overview-title");Text(store.company).font(.caption)}
+                    Spacer(minLength:0)
+                    if store.enabled("dispatch") && !store.isRolePreview {NavigationLink{APIDispatchScreen(store:store)}label:{Image(systemName:"bubble.left.and.bubble.right").padding(8)}.accessibilityLabel("Dispečink")}
+                    if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell").padding(8)}.accessibilityLabel("Upozornění")}
+                }.padding(14).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:22))
+                HStack {
+                    VStack(alignment:.leading,spacing:6){Text("Dnes").font(.largeTitle.bold());Label(Date().formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier:"cs_CZ"))),systemImage:"calendar").font(.subheadline)}
+                    Spacer()
+                    Canvas { context,size in
+                        let x=size.width/2,y=size.height*0.72
+                        var spray=Path()
+                        for direction in [-1.0,1.0] { for reach in [0.26,0.46] { spray.move(to:CGPoint(x:x,y:y));spray.addQuadCurve(to:CGPoint(x:x+direction*size.width*reach,y:size.height*0.42),control:CGPoint(x:x+direction*size.width*reach*0.65,y:-size.height*0.18)) } }
+                        context.stroke(spray,with:.color(DiaryStyle.accent.opacity(0.25)),style:StrokeStyle(lineWidth:2,lineCap:.round,dash:[3,5]))
+                        context.fill(Path(roundedRect:CGRect(x:x-4,y:y,width:8,height:20),cornerRadius:3),with:.color(DiaryStyle.accent.opacity(0.25)))
+                        context.fill(Path(roundedRect:CGRect(x:x-11,y:y-3,width:22,height:7),cornerRadius:3),with:.color(DiaryStyle.accent.opacity(0.35)))
+                    }.frame(width:105,height:68).accessibilityHidden(true)
+                }
+                if store.enabled("attendance"){OverviewAttendanceCard(store:store)}
+                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
+                    if store.enabled("jobs") && store.enabled("jobDay"){homeTile("Dnešní návštěvy","\(jobs.count) aktivních","calendar"){store.tab=1}}
+                    if store.enabled("jobs"){homeTile("Zakázky","Přehled a plánování práce","list.clipboard"){store.tab=1}}
+                    if store.enabled("attendance"){homeTile("Docházka","Přehled pracovní doby","clock"){store.tab=2}}
+                    if store.manager && store.enabled("customers"){homeTile("Zákazníci","Kontakty a jejich zahrady","person.crop.rectangle"){store.tab=3}}
+                    else if store.enabled("jobs") && store.enabled("jobCalendar"){homeTile("Kalendář","Plán návštěv a termínů","calendar"){store.tab=1}}
+                }
+                if store.enabled("jobs"){
+                    HStack{Text("Nejbližší návštěva").font(.title3.bold());Spacer();Button("Zobrazit vše"){store.tab=1}.font(.subheadline)}
+                    if !next.isNull{
+                        VStack(alignment:.leading,spacing:12){
+                            NavigationLink{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:next)}label:{APIRecordRow(entity:.jobs,value:next)}.buttonStyle(.plain)
+                            HStack{
+                                if store.writer && store.enabled("jobTravel") && (store.manager || next["assignedTos"].array.contains(.s(store.userID)) || next["assignedTo"].string==store.userID){Button{departure=true}label:{HStack{Image(systemName:"truck.box");Text("Vyrazit na zakázku")}.font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)}
+                                if let url=APIFormat.navigation(next["address"].string){Link(destination:url){Label("Navigace",systemImage:"location").font(.caption.bold()).frame(maxWidth:.infinity,minHeight:44).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12))}}
+                            }
+                        }.diaryCard()
+                    }else{Text("Není naplánovaná další aktivní návštěva.").foregroundStyle(.secondary)}
+                }
+                if let problem{Text(problem).font(.footnote).foregroundStyle(.secondary)}
+            }.padding(16)
+        }.background(DiaryStyle.background).navigationBarTitleDisplayMode(.inline).toolbar{if store.canPreviewRoles{ToolbarItem(placement:.topBarTrailing){APIRolePreviewPicker(store:store)}}}.task(id:store.revision){await load()}.refreshable{await store.resume();await load(refresh:true)}.sheet(isPresented:$departure){APIDepartureEditor(store:store,job:next)}
+    }
+    private func homeTile(_ title:String,_ subtitle:String,_ symbol:String,action:@escaping ()->Void)->some View {
+        Button(action:action){VStack(alignment:.leading,spacing:6){HStack{Image(systemName:symbol).font(.title2).foregroundStyle(DiaryStyle.accent).padding(8).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12));Spacer();Image(systemName:"chevron.right").font(.caption)};Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true);Spacer(minLength:0)}.frame(minHeight:100,alignment:.topLeading).diaryCard()}.buttonStyle(.plain)
+    }
     func load(refresh:Bool=false)async{guard store.enabled("jobs")&&store.enabled("jobDay")else{return};do{let page=try await store.get("/api/jobs?state=all&order=schedule&month="+String(store.today.prefix(7))+"&day="+store.today+"&assignee="+store.userID,refresh:refresh);jobs=page["jobs"].array.filter{!["done","incomplete"].contains($0["status"].string)};next=jobs.first ?? .null;if next.isNull{let future=try await store.get("/api/jobs?state=active&order=schedule&after="+store.today+"&assignee="+store.userID);next=future["jobs"].array.first{!["done","incomplete"].contains($0["status"].string)} ?? .null};problem=nil}catch{problem=error.localizedDescription}}
 }
 struct APIHeader:ToolbarContent {
