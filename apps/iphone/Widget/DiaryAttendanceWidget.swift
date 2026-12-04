@@ -43,7 +43,7 @@ struct DiaryAttendanceWidgetView: View {
                 }
             }
         }.containerBackground(.fill.tertiary, for: .widget)
-            .widgetURL(URL(string: "pracovnidenik://widget/arrival"))
+            .widgetURL(URL(string: entry.snapshot?.working == true ? "pracovnidenik://widget/departure" : "pracovnidenik://widget/arrival"))
     }
     private func action(_ title: String, _ symbol: String, _ route: String, _ color: Color) -> some View {
         Group {
@@ -51,6 +51,8 @@ struct DiaryAttendanceWidgetView: View {
                 Button(intent: DiaryPunchIntent(arrival: route == "arrival")) {
                     actionLabel(title, symbol, color)
                 }.buttonStyle(.plain).disabled(entry.snapshot?.working == (route == "arrival"))
+            } else if let id=entry.snapshot?.jobID, (route=="travel" && entry.snapshot?.canTravel==true || route=="start" && entry.snapshot?.canStart==true) {
+                Button(intent:DiaryJobIntent(jobID:id,travel:route=="travel")) {actionLabel(title,symbol,color)}.buttonStyle(.plain)
             } else {
                 Link(destination: URL(string: "pracovnidenik://widget/" + route)!) {
                     actionLabel(title, symbol, color)
@@ -70,7 +72,7 @@ struct DiaryAttendanceWidget: Widget {
         StaticConfiguration(kind: "DiaryAttendanceWidget", provider: DiaryWidgetProvider()) { entry in
             DiaryAttendanceWidgetView(entry: entry)
         }.configurationDisplayName("Pracovní docházka")
-            .description("Rychlé otevření příchodu, odchodu a dnešních zakázek.")
+            .description("Příchod, odchod, výjezd a zahájení práce na jedno klepnutí, pokud je zakázka jednoznačná.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
