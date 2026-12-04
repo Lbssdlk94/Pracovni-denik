@@ -165,12 +165,12 @@ final class APIStore: ObservableObject {
         try transport.forgetCredential(); lock()
     }
     // Dispatch is online-only and never written to the general offline vault.
-    func dispatchRequest(_ path:String, body:APIValue? = nil) async throws -> APIValue {
+    func dispatchRequest(_ path:String, body:APIValue? = nil, method:String? = nil) async throws -> APIValue {
         try requireLiveRole()
         guard authenticated, online, enabled("dispatch"), path.hasPrefix("/api/dispatch/conversations") else { throw APIError.local("Dispečink vyžaduje připojení a platné přihlášení.") }
         let ticket=generation
         do {
-            let result=try await transport.request(path,method:body == nil ? "GET" : "POST",body:body)
+            let result=try await transport.request(path,method:method ?? (body == nil ? "GET" : "POST"),body:body)
             guard ticket==generation,authenticated,!isRolePreview else { throw APIError.local("Přístup se změnil.") }
             return result
         } catch let error as APIError {
