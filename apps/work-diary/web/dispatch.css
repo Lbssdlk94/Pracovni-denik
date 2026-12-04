@@ -69,3 +69,15 @@
 #dispatch-center .dispatch-attachment label{flex:1 1 100%;min-width:0}
 #dispatch-center .dispatch-attachment select{flex:1;min-width:0}
 #dispatch-center .dispatch-history{min-height:0;flex:1 1 0}
+
+
+/* Clean dashboard header: retain real message and notification controls. */
+.main:has(#overview)>.topbar{background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0;color:var(--pd-text,#193f3b)}
+.main:has(#overview)>.topbar .mobile-brand .brand{color:inherit;background:transparent}
+.main:has(#overview)>.topbar .mobile-brand .brand img{background:transparent}
+#overview .overview-link .overview-tile-icon{background:transparent!important;border:0;box-shadow:none;color:var(--pd-forest,#193f3b);border-radius:0}
+.main:has(#overview)>.topbar :is(.dispatch-trigger,.notification-bell){display:inline-grid;place-items:center;position:relative;width:44px;height:44px;min-width:44px;flex:none;padding:0;border-radius:50%;border:1px solid var(--pd-gray,#dfe7e1);background:var(--pd-surface,#fff);color:var(--pd-forest,#193f3b);box-shadow:0 2px 6px #193f3b0d}
+.main:has(#overview)>.topbar :is(.dispatch-trigger,.notification-bell)>svg{display:block;width:23px;height:23px;flex:none;visibility:visible;opacity:1;color:inherit;stroke:currentColor;fill:none}
+.main:has(#overview)>.topbar .top-status{background:transparent;border:0;box-shadow:none}
+.main:has(#overview)>.topbar :is(.dispatch-trigger,.notification-bell)[hidden]{display:none}
+@media(prefers-color-scheme:dark){.main:has(#overview)>.topbar :is(.dispatch-trigger,.notification-bell){background:#202a28;color:#c5e1d3;border-color:#384743}#overview .overview-link .overview-tile-icon{color:#c5e1d3}}
