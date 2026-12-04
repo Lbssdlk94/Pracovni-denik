@@ -1,6 +1,6 @@
 import {createJobDiaryUI} from './job-diary-ui.js?v=job-diary-v1';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
-import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
+import {interfaceIcon} from './interface-icons.js?v=home-redesign-v1';
 import {featureEnabled} from './features.js?v=fleet-photo-v1';
 import {compareWorkJobs,INCOMPLETE_REASONS,protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
