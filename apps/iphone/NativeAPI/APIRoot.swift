@@ -235,6 +235,7 @@ struct APIMore:View {
         if store.enabled("jobs"){NavigationLink{APIJobsScreen(store:store)}label:{row("Zakázky","list.clipboard")}}
         if store.enabled("attendance"){NavigationLink{APIAttendanceView(store:store)}label:{row("Docházka","clock")}}
         if store.manager && store.enabled("customers"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.customers))}label:{row("Zákazníci","person.crop.rectangle")}}
+        if store.manager && !store.isRolePreview{NavigationLink{APIOfficeScreen(store:store,inquiries:true)}label:{row("Poptávky","tray")}}
         category("Práce v terénu","leaf",entities:[.gardens,.defects,.shafts])
         category("Firemní agenda","building.2",entities:[.materials,.vehicles,.subscriptions])
         if store.manager && store.enabled("teamManagement"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.team))}label:{row("Tým","person.2")}}
@@ -297,13 +298,14 @@ private struct APIFinanceNavigation:View {
     var body:some View {
         List {
             if store.manager {
+                Section("Evidence"){NavigationLink("Příjmy, výdaje, nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)};NavigationLink("Poptávky"){APIOfficeScreen(store:store,inquiries:true)}}
                 Section("Firemní finance"){
                     NavigationLink("Firma a fakturace"){APIConfigView(store:store,spec:.invoice)}
                     if store.owner && store.enabled("workCharges"){NavigationLink("Sazby práce a cesty"){APIConfigView(store:store,spec:.rates)}}
                     if store.enabled("subscriptions"){NavigationLink("Předplatné"){APIResourceList(store:store,resource:APIResource(entity:.subscriptions))}}
                 }
             }else if store.role=="worker"{
-                Section{Text("Samostatná evidence nákupů a záloh není v této verzi dostupná.").foregroundStyle(.secondary)}
+                Section{NavigationLink("Moje nákupy a zálohy"){APIOfficeScreen(store:store,inquiries:false)}}
             }
             if store.manager || store.role=="worker"{
                 Section("Související agenda"){
