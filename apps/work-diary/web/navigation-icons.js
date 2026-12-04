@@ -1,6 +1,9 @@
 // Shared navigation artwork from the user-supplied SVG set.
 // Inline SVG inherits currentColor; no IDs or external image requests.
 const icons={
+ finance:'<svg class="icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M16 12h5v5h-5a2.5 2.5 0 0 1 0-5Z"/></svg>',
+ purchases:'<svg class="icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h18l-2 14H5L3 7ZM8 7V5a4 4 0 0 1 8 0v2M9 14h6m-3-3v6"/></svg>',
+
  vehicles:'<svg class="icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 9 2-5h10l2 5M3 10h18v8H3zM5 18v3m14-3v3M6 13h2m8 0h2"/></svg>',
   "jobs": "<svg class=\"icon nav-icon\" data-nav-icon=\"zakazky\" width=\"24\" height=\"24\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3h6v2M10 11h5M10 16h5\"/><path d=\"M8 11h.01M8 16h.01\"/></svg>",
   "home": "<svg class=\"icon nav-icon\" data-nav-icon=\"zahrady\" width=\"24\" height=\"24\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 21v-9M12 14C5 14 3 9 3 4c6 0 9 3 9 10ZM12 17c0-6 3-9 9-9 0 6-3 9-9 9ZM4 21h16\"/></svg>",
