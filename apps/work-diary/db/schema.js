@@ -178,3 +178,5 @@ export const dispatchMessages=sqliteTable('dispatch_messages',{
 },t=>[check('dispatch_body',sql`length(trim(${t.body})) BETWEEN 1 AND 4000`),index('dispatch_messages_history_idx').on(t.conversationId,t.createdAt,t.id)]);
 
 export const dispatchReads=sqliteTable('dispatch_reads',{messageId:text('message_id').notNull().references(()=>dispatchMessages.id,{onDelete:'cascade'}),userId:text('user_id').notNull(),readAt:integer('read_at').notNull()},t=>[primaryKey({columns:[t.messageId,t.userId]}),index('dispatch_reads_user_idx').on(t.userId,t.messageId)]);
+
+export const financeReceipts=sqliteTable('finance_receipts',{id:text('id').primaryKey(),financeId:text('finance_id').notNull(),objectKey:text('object_key').notNull().unique(),type:text('type').notNull(),size:integer('size').notNull(),createdAt:integer('created_at').notNull(),createdBy:text('created_by').notNull()},t=>[index('finance_receipts_entry_idx').on(t.financeId)]);
