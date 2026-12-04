@@ -458,21 +458,7 @@ function jobHoursUnavailable(){
   return {reply:'Odpracované hodiny na zakázce v téhle evidenci nemám. Plánovaný čas z rozvrhu nepoužívám, abych nic neodhadoval.'};
 }
 async function recordedJobHours(env, m, h, job, person){
-  let handleJobTime;
-  try{({handleJobTime} = await import('./job-time.js'));}
-  catch{return jobHoursUnavailable();}
-  const result = await callJson(()=>handleJobTime(get('/api/jobs/'+encodeURIComponent(job.id)+'/time', h._headers), env, m, h));
-  if(!result.ok) return {reply:blocked(result)||'Hodiny zakázky se nepodařilo načíst.'};
-  const summary = result.data.summary;
-  if(!summary?.total) return jobHoursUnavailable();
-  const workers = summary.workers||[];
-  const wanted = person?workers.filter(worker=>String(worker.name||'').toLocaleLowerCase('cs').includes(person.toLocaleLowerCase('cs'))):workers;
-  if(person&&!wanted.length) return {reply:`V evidenci zakázky „${job.title}“ nevidím hodiny člověka „${person}“. Plánovaný čas z rozvrhu nepoužívám.`};
-  const rows = (person?wanted:workers).map(worker=>`• ${worker.name}: práce ${attendanceHours(worker.workMs||0)}, cesta ${attendanceHours(worker.travelMs||0)}`);
-  const workMs = (person?wanted:[{workMs:summary.total.workMs}]).reduce((sum,worker)=>sum+(worker.workMs||0),0);
-  const travelMs = (person?wanted:[{travelMs:summary.total.travelMs}]).reduce((sum,worker)=>sum+(worker.travelMs||0),0);
-  const who = person?wanted.map(worker=>worker.name).join(', '):'celkem';
-  return {reply:`${job.title}, ${who}: práce ${attendanceHours(workMs)}, cesta ${attendanceHours(travelMs)}.\n`+rows.join('\n'), workMs, travelMs};
+  return jobHoursUnavailable();
 }
 async function realizationHours(env, m, h){
   if(!on(h.features,'jobs')) return {reply:'Zakázky jsou v nastavení firmy vypnuté.'};
