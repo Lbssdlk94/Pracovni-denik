@@ -38,7 +38,7 @@ struct APIAttendanceView:View {
     var body:some View{List{
         Section("Moje dnešní docházka"){
             Text(data["activeShift"].isNull ? "Práce není zahájená" : "V práci od "+Self.time(data["activeShift"]["startAt"]))
-            Button(data["activeShift"].isNull ? "Zaznamenat příchod" : "Zaznamenat odchod"){Task{await punch()}}.buttonStyle(.borderedProminent).disabled(busy || data.isNull || !store.online || store.isRolePreview).frame(minHeight:44)
+            Button(data["activeShift"].isNull ? "Zaznamenat příchod" : "Zaznamenat odchod"){Task{await punch()}}.buttonStyle(.borderedProminent).disabled(busy || data.isNull || !store.online || !store.writer || store.isRolePreview).frame(minHeight:44)
             if !data["overview"].isNull {
                 LabeledContent("Dnes odpracováno",value:Self.hours(data["overview"]["todayMs"].double))
                 LabeledContent("Tento měsíc",value:Self.hours(data["overview"]["monthMs"].double))
@@ -78,7 +78,7 @@ struct APIAttendanceView:View {
         .sheet(item:$action){APIAttendanceAction(store:store,action:$0)}
         .fileExporter(isPresented:$exportOpen,document:exportDocument,contentType:.commaSeparatedText,defaultFilename:"dochazka-"+month){result in if case .failure(let error)=result{problem=error.localizedDescription}}
     }
-    static func hours(_ milliseconds:Double)->String{let minutes=Int(max(0,milliseconds)/60000);return "\(minutes/60) h \(minutes%60) min"}
+    static func hours(_ milliseconds:Double)->String{let minutes=Int(max(0,milliseconds)/60000);return String(format:"%d h %02d min",minutes/60,minutes%60)}
     static func csv(month:String,rows:[APIValue])->String {
         func cell(_ raw:String)->String {
             let safe=raw.first.map{"=+@-\t\r\n".contains($0)} == true ? "\u{27}"+raw : raw
@@ -91,7 +91,7 @@ struct APIAttendanceView:View {
     static func time(_ value:APIValue)->String{guard !value.isNull else{return ""};let f=DateFormatter();f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="HH:mm";return f.string(from:Date(timeIntervalSince1970:value.double/1000))}
     static func date(_ value:APIValue)->String{let f=DateFormatter();f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="d. M. yyyy";return f.string(from:Date(timeIntervalSince1970:value.double/1000))}
     func load()async{do{data=try await store.get("/api/attendance?month="+month+"&userId="+(selectedUser.isEmpty ? store.userID : selectedUser));problem=nil}catch{problem=error.localizedDescription}}
-    func punch()async{guard !busy,!data.isNull,!store.isRolePreview,store.online else{problem="Příchod a odchod zaznamenejte s připojením, aby se uložil správný čas.";return};busy=true;defer{busy=false};do{let p=store.enabled("location") ? await location.capture() : nil;var body=APIValue.object(["mutationId":.s(punchID),"kind":.s(data["activeShift"].isNull ? "arrival" : "departure"),"gpsStatus":.s(store.enabled("location") ? location.status : "disabled"),"position":APILocation.json(p)]);if !data["activeShift"].isNull{body["shiftId"]=data["activeShift"]["id"];body["version"]=data["activeShift"]["version"]};_=try await store.write("/api/attendance/punch",method:"POST",body:body);punchID=UUID().uuidString;await load()}catch{problem=error.localizedDescription}}
+    func punch()async{guard !busy,!data.isNull,store.writer,!store.isRolePreview,store.online else{problem="Příchod a odchod zaznamenejte s připojením, aby se uložil správný čas.";return};busy=true;defer{busy=false};do{let p=store.enabled("location") ? await location.capture() : nil;var body=APIValue.object(["mutationId":.s(punchID),"kind":.s(data["activeShift"].isNull ? "arrival" : "departure"),"gpsStatus":.s(store.enabled("location") ? location.status : "disabled"),"position":APILocation.json(p)]);if !data["activeShift"].isNull{body["shiftId"]=data["activeShift"]["id"];body["version"]=data["activeShift"]["version"]};_=try await store.write("/api/attendance/punch",method:"POST",body:body);punchID=UUID().uuidString;await load()}catch{problem=error.localizedDescription}}
     func correction(_ shift:APIValue,remove:Bool)->APIDomainAction{APIDomainAction(title:remove ? "Žádost o smazání" : "Oprava docházky",path:"/api/attendance/corrections",fields:[.field("reason","Důvod",.notes,true)],value:.object(["id":.s(UUID().uuidString),"kind":.s(remove ? "delete" : "edit"),"shiftId":.s(shift.id),"version":shift["version"],"userId":shift["userId"],"startAt":shift["startAt"].isNull ? .number(Date().timeIntervalSince1970*1000) : shift["startAt"],"endAt":shift["endAt"],"reason":.s("")]))}
     func review(_ c:APIValue,approve:Bool)->APIDomainAction{APIDomainAction(title:approve ? "Schválit opravu" : "Zamítnout opravu",path:"/api/attendance/corrections/"+c.id+"/review",fields:[.field("note","Poznámka správce",.notes)],value:.object(["decision":.s(approve ? "approve" : "reject"),"kind":c["kind"],"note":.s("")]),confirmation:c["userName"].string+"\n"+c["reason"].string)}
 }
