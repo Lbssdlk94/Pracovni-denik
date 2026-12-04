@@ -165,6 +165,17 @@ final class APIStore: ObservableObject {
             throw error
         }
     }
+    // Office data is deliberately online-only: do not persist private financial records in the offline cache.
+    func officeRead(_ path:String) async throws -> APIValue {
+        guard authenticated,online,!isRolePreview,manager || role=="worker" else {throw APIError.local("Firemní agenda vyžaduje oprávnění a připojení.")}
+        guard ["/api/inquiries","/api/finances","/api/jobs"].contains(where:{path==$0 || path.hasPrefix($0+"/") || path.hasPrefix($0+"?")}) else {throw APIError.local("Nepovolená cesta.")}
+        let ticket=generation
+        do {
+            let result=try await transport.request(path)
+            guard ticket==generation,authenticated,!isRolePreview,online else{throw APIError.local("Přístup se změnil.")}
+            return result
+        } catch let error as APIError {if error.status==401,ticket==generation{lock()};throw error}
+    }
     func get(_ path: String, refresh: Bool = false) async throws -> APIValue {
         let ticket = generation
         let requestedDiscipline=APIJobMonthCache.parameters(path,today:today)?["discipline"],selectedDiscipline=me["workspace"]["selectedDiscipline"].string
