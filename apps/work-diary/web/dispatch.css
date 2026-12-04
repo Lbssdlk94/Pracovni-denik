@@ -69,3 +69,27 @@
 #dispatch-center .dispatch-attachment label{flex:1 1 100%;min-width:0}
 #dispatch-center .dispatch-attachment select{flex:1;min-width:0}
 #dispatch-center .dispatch-history{min-height:0;flex:1 1 0}
+
+/* Mobile Safari: constrain the modal to the actual visual viewport. */
+#dispatch-center .dispatch-picker-head{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px}
+#dispatch-center .dispatch-picker-head .dispatch-icon-button{width:32px;height:32px;flex:0 0 32px}
+#dispatch-center .dispatch-picker-search input{width:100%;min-width:0;font-size:16px;box-sizing:border-box}
+#dispatch-center .dispatch-attachment:has([data-dispatch-job-search]){display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;max-height:min(280px,32vh);overflow:auto;overscroll-behavior:contain}
+#dispatch-center .dispatch-attachment [data-dispatch-job-results]{flex:1 1 auto;min-height:0;max-height:160px;overflow:auto;overscroll-behavior:contain}
+#dispatch-center .dispatch-compose-menu{overscroll-behavior:contain}
+#dispatch-center .dispatch-header,#dispatch-center .dispatch-thread-head{flex:0 0 auto}
+@media(max-width:760px){
+#dispatch-center[open]{position:fixed;inset:auto;top:var(--dispatch-vtop,0px);left:var(--dispatch-vleft,0px);margin:0;width:var(--dispatch-vwidth,100%);height:var(--dispatch-vh,100dvh);max-height:var(--dispatch-vh,100dvh);max-width:var(--dispatch-vwidth,100%);box-sizing:border-box;overflow:hidden}
+#dispatch-center .dispatch-layout,#dispatch-center .dispatch-thread{min-height:0;min-width:0;overflow:hidden}
+#dispatch-center .dispatch-history{overscroll-behavior:contain;min-height:0;flex:1 1 0}
+#dispatch-center .dispatch-compose{flex:0 0 auto;min-height:0;max-height:60%;overflow:auto;overscroll-behavior:contain}
+#dispatch-center .dispatch-compose-row{position:sticky;bottom:0;background:var(--pd-surface);z-index:2}
+#dispatch-center.dispatch-keyboard{padding-top:0;padding-bottom:0}
+#dispatch-center.dispatch-keyboard .dispatch-header{display:none}
+#dispatch-center.dispatch-keyboard .dispatch-thread-head{padding:6px 10px}
+#dispatch-center.dispatch-keyboard .dispatch-compose{padding:6px 8px;gap:4px;max-height:65%}
+#dispatch-center.dispatch-keyboard .dispatch-attachment:has([data-dispatch-job-search]){max-height:calc(var(--dispatch-vh,100dvh)*.32)}
+#dispatch-center.dispatch-keyboard .dispatch-attachment [data-dispatch-job-results]{max-height:calc(var(--dispatch-vh,100dvh)*.18)}
+#dispatch-center.dispatch-keyboard .dispatch-compose-menu{max-height:calc(var(--dispatch-vh,100dvh)*.30)}
+#dispatch-center.dispatch-keyboard .dispatch-status{padding:2px 8px;font-size:11px}
+}
