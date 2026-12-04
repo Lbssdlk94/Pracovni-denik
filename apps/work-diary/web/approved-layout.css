@@ -266,3 +266,9 @@ dialog#modal.job-detail-dialog .modal-head{margin-bottom:22px}
 .overview-punch-actions .btn:disabled{opacity:.72;cursor:default}
 @media(max-width:760px){.topbar.overview-topbar{background:#153f35;color:#fff;border-radius:0 0 22px 22px;padding:calc(10px + env(safe-area-inset-top)) 12px 12px;gap:8px}.overview-topbar .mobile-brand .brand,.overview-topbar .mobile-brand .brand small,.overview-topbar .top-status{color:#fff}.overview-topbar button:not(.btn){color:inherit}}
 @media(prefers-color-scheme:dark){.overview-attendance-card{background:#172a27;border-color:#30443e}.overview-attendance-head strong{color:#e2f4e7}.overview-attendance-head small{color:#b4c8bd}}
+
+
+#overview .overview-visit-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+#overview .overview-visit-actions .btn{flex:1 1 125px;min-height:48px;display:flex;justify-content:center;align-items:center;gap:8px;border-radius:14px;text-decoration:none;font-weight:650}
+#overview .overview-visit-actions .interface-icon{width:24px;height:24px;flex-shrink:0}
+#overview .overview-visit-actions .btn.primary{background:#153f35;color:#fff;flex-grow:1.6}
