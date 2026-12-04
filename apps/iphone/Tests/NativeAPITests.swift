@@ -3,6 +3,23 @@ import PDFKit
 @testable import PracovniDenik
 
 final class NativeAPITests:XCTestCase {
+    func testAssistantContextKeepsJobAndPaginatesFromOriginalQuery(){
+        var context=AssistantConversationContext()
+        let first=context.prepare("Najdi zakázku Novák")
+        XCTAssertEqual(first["page"],.n(0))
+        context.accept(.object(["job":.object(["id":.s("job-1")])]))
+        let more=context.prepare("Další")
+        XCTAssertEqual(more["jobId"],.s("job-1"))
+        XCTAssertEqual(more["lastText"],.s("Najdi zakázku Novák"))
+        XCTAssertEqual(more["page"],.n(0))
+        context.accept(.object([:]))
+        XCTAssertEqual(context.prepare("Pokračuj")["page"],.n(1))
+        context.accept(.object([:]))
+        let fresh=context.prepare("Co máme dnes za práci?")
+        XCTAssertEqual(fresh["page"],.n(0))
+        XCTAssertEqual(fresh["lastText"],.s("Co máme dnes za práci?"))
+        XCTAssertEqual(fresh["jobId"],.s("job-1"))
+    }
     @MainActor func testAttendanceCSVMatchesWebColumnsAndProtectsSpreadsheetCells() {
         let row:APIValue = .object(["userName":.s("=1+1"),"durationMs":.n(3900000),"closedShifts":.n(2),"openShifts":.n(1)])
         XCTAssertEqual(APIAttendanceView.hours(3900000),"1 h 05 min")
