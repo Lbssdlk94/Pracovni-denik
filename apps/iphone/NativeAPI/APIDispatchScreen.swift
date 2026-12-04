@@ -66,6 +66,9 @@ struct APIDispatchThread: View {
     @State private var retryAttachment:APIValue?
     @State private var photoItem:PhotosPickerItem?
     @State private var filePicker=false
+    @State private var photoPicker=false
+    @State private var showTools=false
+    @State private var showFiles=false
     @State private var fileBusy=false
     @State private var exportData:DispatchFileDocument?
     @State private var exportName="Příloha"
@@ -138,27 +141,40 @@ struct APIDispatchThread: View {
         .safeAreaInset(edge:.bottom) {
             if canSend {
                 VStack(alignment:.leading,spacing:8) {
-                    if canSchedule {
-                        Toggle("Naplánovat odeslání",isOn:$scheduleEnabled).font(.caption).disabled(busy)
-                        if scheduleEnabled { DatePicker("Datum a čas",selection:$scheduleDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).disabled(busy) }
-                        Button("Naplánované zprávy"){showSchedule=true;Task{await loadScheduled()}}.font(.caption).disabled(busy)
+                    if showTools {
+                        if canSchedule {
+                            Toggle("Naplánovat odeslání",isOn:$scheduleEnabled).font(.caption).disabled(busy)
+                            if scheduleEnabled {DatePicker("Datum a čas",selection:$scheduleDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).environment(\.timeZone,TimeZone(identifier:"Europe/Prague")!).disabled(busy)}
+                            Button("Naplánované zprávy"){showSchedule=true;showTools=false;Task{await loadScheduled()}}.font(.caption).disabled(busy)
+                        }
+                        if store.manager {Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy)}
+                        if store.enabled("jobs"){Button{jobPicker=true;showTools=false}label:{Label("Připojit zakázku",systemImage:"clipboard")}.disabled(busy)}
                     }
-                    if store.manager { Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy) }
+                    if urgent || scheduleEnabled {
+                        HStack{
+                            if urgent {Label("Urgentní",systemImage:"exclamationmark.triangle").foregroundStyle(.red)}
+                            if scheduleEnabled {Label(scheduleDate.formatted(date:.abbreviated,time:.shortened),systemImage:"clock")}
+                        }.font(.caption)
+                    }
                     if let attachedJob { HStack { Label(attachedJob.title,systemImage:"clipboard"); Spacer(); Button("Odebrat"){self.attachedJob=nil;jobDecision=""}.disabled(busy) }.font(.caption); if store.manager { Picker("Oznámení týmu",selection:$jobDecision){ForEach(["","pending","confirmed","cancelled","rescheduled"],id:\.self){key in Text(decisionLabels[key] ?? key).tag(key)}}.disabled(busy) } }
                     if let attachment { HStack { Label(attachment["name"].string,systemImage:"paperclip").lineLimit(1);Spacer();Button("Odebrat"){self.attachment=nil;fileEpoch=UUID()}.disabled(busy || fileBusy) }.font(.caption) }
-                    HStack {
-                        PhotosPicker(selection:$photoItem,matching:.images){Label("Fotografie",systemImage:"photo")}.disabled(busy || fileBusy)
-                        Button {filePicker=true} label:{Label("Soubor",systemImage:"paperclip")}.disabled(busy || fileBusy)
-                        if fileBusy {ProgressView()}
-                    }.font(.caption).buttonStyle(.borderless)
-                    HStack(alignment:.bottom) {
-                    if store.enabled("jobs") { Button { jobPicker=true } label: { Image(systemName:"paperclip") }.accessibilityLabel("Připojit zakázku").disabled(busy) }
-                    TextField("Napsat zprávu…",text:$draft,axis:.vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(busy)
-                    Button { Task { await send() } } label: { Image(systemName:"paperplane.fill").padding(8) }.accessibilityLabel("Odeslat zprávu").disabled(busy || fileBusy || (draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && attachment==nil) || draft.utf16.count>4000)
+                    if showFiles {
+                        HStack(spacing:18){
+                            Button{showFiles=false;photoPicker=true}label:{Label("Fotografie",systemImage:"photo")}
+                            Button{showFiles=false;filePicker=true}label:{Label("Soubor",systemImage:"paperclip")}
+                        }.font(.subheadline).buttonStyle(.borderless).disabled(busy || fileBusy)
                     }
+                    HStack(alignment:.bottom,spacing:8) {
+                        Button{showTools.toggle();showFiles=false}label:{Image(systemName:"ellipsis.circle").font(.title2).frame(width:40,height:44)}.accessibilityLabel("Možnosti zprávy").disabled(busy)
+                        TextField("Napsat zprávu…",text:$draft,axis:.vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(busy)
+                        Button{showFiles.toggle();showTools=false}label:{Image(systemName:"plus.circle").font(.title2).frame(width:40,height:44)}.accessibilityLabel("Přidat fotografii nebo soubor").disabled(busy || fileBusy)
+                        Button { Task { await send() } } label: { Image(systemName:"paperplane.fill").font(.title3).frame(width:44,height:44) }.accessibilityLabel("Odeslat zprávu").disabled(busy || fileBusy || (draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && attachment==nil) || draft.utf16.count>4000)
+                    }.buttonStyle(.borderless)
+                    if fileBusy {ProgressView("Načítám přílohu…").font(.caption)}
                 }.padding().background(.regularMaterial)
             }
         }
+        .photosPicker(isPresented:$photoPicker,selection:$photoItem,matching:.images)
         .onChange(of:photoItem){_,item in if let item {Task {await importPhoto(item)}}}
         .fileImporter(isPresented:$filePicker,allowedContentTypes:[.jpeg,.png,.webP,.pdf,.plainText,UTType(filenameExtension:"docx") ?? .data,UTType(filenameExtension:"xlsx") ?? .data]){result in
             switch result {case .success(let url):Task{await importFile(url)};case .failure(let error):problem=error.localizedDescription}
@@ -191,10 +207,10 @@ struct APIDispatchThread: View {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(5)); try Task.checkCancellation() } catch { return }
-                if store.online { await syncLatest() }
+                if store.online { if authorized{await syncLatest()}else{await load()} }
             }
         }
-        .onChange(of:store.online) { _,online in if !online { reset();problem="Dispečink vyžaduje internet." } }
+        .onChange(of:store.online) { _,online in if !online { authorized=false;messages=[];cursor="";acknowledged=[];acknowledging=[];problem="Dispečink vyžaduje internet. Rozepsaná zpráva zůstává připravená." } else {Task{await load()}} }
     }
     @MainActor private func prepareAttachment(_ data:Data,name:String,mime:String) {
         guard !data.isEmpty,data.count<=5*1024*1024 else{problem="Příloha smí mít nejvýše 5 MB.";return}
@@ -305,7 +321,7 @@ struct APIDispatchThread: View {
             acknowledged.insert(id)
         }catch{}
     }
-    private func reset() { attachment=nil;retryAttachment=nil;photoItem=nil;filePicker=false;exportOpen=false;exportData=nil;fileEpoch=UUID(); scheduleEnabled=false;showSchedule=false;scheduled=[];retrySendAt=0; urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
+    private func reset() { showFiles=false;showTools=false;photoPicker=false;attachment=nil;retryAttachment=nil;photoItem=nil;filePicker=false;exportOpen=false;exportData=nil;fileEpoch=UUID(); scheduleEnabled=false;showSchedule=false;scheduled=[];retrySendAt=0; urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
@@ -319,7 +335,7 @@ struct APIDispatchThread: View {
             let page=result["messages"].array
             messages=older ? messages+page.filter{ item in !messages.contains{$0.id==item.id} } : page
             cursor=result["nextCursor"].string;authorized=true
-        } catch { if ticket==store.generation && !Task.isCancelled { reset();problem=error.localizedDescription } }
+        } catch { if ticket==store.generation && !Task.isCancelled { if let e=error as? APIError,[401,403,404].contains(e.status){reset()}else{authorized=false};problem=error.localizedDescription } }
     }
     @MainActor private func send() async {
         let value=draft.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -346,7 +362,7 @@ struct APIDispatchThread: View {
             let message=result["message"]
             if !message.isNull{messages=[message]+messages.filter{$0.id != message.id}}
             if !result["scheduled"].isNull{problem="Zpráva naplánována."}
-            attachment=nil;retryAttachment=nil;draft="";retryID="";retryText="";retrySendAt=0;scheduleEnabled=false;urgent=false;attachedJob=nil;jobDecision=""
+            showFiles=false;showTools=false;attachment=nil;retryAttachment=nil;draft="";retryID="";retryText="";retrySendAt=0;scheduleEnabled=false;urgent=false;attachedJob=nil;jobDecision=""
         } catch {
             guard ticket==store.generation,!Task.isCancelled else { return }
             if let failure=error as? APIError,[401,403,404].contains(failure.status) { reset() }
