@@ -1,0 +1,108 @@
+import {workspaceDisciplineSql} from './workspace-policy.js';
+const dispatchRoles="('owner','administrator','admin','worker','reader')";
+const dispatchManagers="('owner','administrator','admin')";
+export const dispatchScope=(actor='actor')=>`(${actor}.role IN ${dispatchRoles} AND ((c.discipline='local' AND NOT EXISTS(SELECT 1 FROM workspaces)) OR (c.discipline IN ('irrigation','garden') AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND ${workspaceDisciplineSql('c.discipline',actor,'dispatch')})))`;
+const dispatchAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND ${dispatchScope()} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
+export async function handleDispatch(request,env,m,h){
+ const {json,fail,body}=h,db=env.DB,url=new URL(request.url),method=request.method,path=url.pathname,actor=m.user_id;
+ const idOk=v=>typeof v==='string'&&/^[-\w]{1,100}$/.test(v);
+ const read=(sql,...args)=>db.prepare(sql).bind(...args).first();
+ const rows=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
+ const dto=r=>({id:r.id,kind:r.kind,title:r.peer_name||r.title,discipline:r.discipline,createdAt:r.created_at,unreadCount:Number(r.unread_count||0)});
+ const projection="c.*, CASE WHEN c.kind='direct' THEN (SELECT p.name FROM dispatch_members dm JOIN members p ON p.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id<>? LIMIT 1) END AS peer_name";
+ const unread="(SELECT count(*) FROM dispatch_messages msg WHERE msg.conversation_id=c.id AND msg.author_id<>? AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=?))";
+ const receiptProjection="CASE WHEN msg.author_id=? THEN (SELECT count(*) FROM dispatch_reads dr JOIN members reader ON reader.user_id=dr.user_id WHERE dr.message_id=msg.id AND reader.user_id<>msg.author_id AND "+dispatchScope('reader')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=reader.user_id))) ELSE 0 END AS read_count";
+ const directScope=()=>m._workspace?url.searchParams.get('discipline')||m._workspace.selectedDiscipline:'local';
+ const eligible=(discipline,id)=>read("SELECT actor.user_id FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND "+dispatchScope(),discipline,id);
+ const directDiscipline=()=>{const d=directScope();if(!['local','irrigation','garden'].includes(d)||m._workspace&&d==='local')fail(400,'Vyberte pracovní obor.');return d;};
+ const message=r=>({id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:r.body,createdAt:r.created_at,readCount:Number(r.read_count||0)});
+ const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
+ if(!['owner','administrator','admin','worker','reader'].includes(m.role))fail(403,'Dispečink není dostupný.');
+ if(path==='/api/dispatch/conversations/people'&&method==='GET'){
+  const discipline=directDiscipline();
+  if(!await eligible(discipline,actor))fail(403,'K oboru nemáte přístup.');
+  const q=(url.searchParams.get('q')||'').trim().slice(0,100);
+  const people=await rows("SELECT actor.user_id AS id,actor.name FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id<>? AND "+dispatchScope()+" AND instr(lower(actor.name),lower(?))>0 ORDER BY actor.name COLLATE NOCASE,actor.user_id LIMIT 100",discipline,actor,q);
+  return respond({people});
+ }
+ if(path==='/api/dispatch/conversations/direct'&&method==='POST'){
+  const b=await body(request,12000),discipline=directDiscipline();
+  if(!b||!idOk(b.peerId)||b.peerId===actor)fail(400,'Vyberte jiného uživatele.');
+  if(!await eligible(discipline,actor)||!await eligible(discipline,b.peerId))fail(404,'Uživatel není dostupný.');
+  const pair=[actor,b.peerId].sort(),bytes=new TextEncoder().encode(JSON.stringify([discipline,...pair]));
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join(''),id='dm-'+hash,now=Date.now();
+  const gate="(SELECT count(*) FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id IN (?,?) AND "+dispatchScope()+")=2";
+  const create=db.prepare("INSERT OR IGNORE INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'direct','',?,? WHERE "+gate).bind(id,discipline,actor,now,discipline,...pair);
+  const join=db.prepare("INSERT OR IGNORE INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=? AND kind='direct' AND discipline=?) AND "+gate).bind(id,now,JSON.stringify(pair),id,discipline,discipline,...pair);
+  await db.batch([create,join]);
+  const result=await read("SELECT "+projection+" FROM dispatch_conversations c WHERE c.id=? AND c.kind='direct' AND "+dispatchAccess+" AND (SELECT count(*) FROM dispatch_members WHERE conversation_id=c.id)=2",actor,id,actor);
+  if(!result)fail(409,'Konverzaci nelze otevřít.');
+  return respond({conversation:dto(result)});
+ }
+ if(path==='/api/dispatch/conversations/team'&&method==='POST'){
+  const discipline=directDiscipline();
+  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Týmové skupiny aktivuje správce.');
+  const id='team-'+discipline,title=discipline==='garden'?'Dr. Garden':discipline==='irrigation'?'Dr. Závlaha':'Firemní tým';
+  await db.prepare("INSERT OR IGNORE INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'group',?,?,? WHERE EXISTS(SELECT 1 FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND actor.role IN "+dispatchManagers+" AND "+dispatchScope()+")").bind(id,discipline,title,actor,Date.now(),discipline,actor).run();
+  const result=await read("SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,id,actor);
+  if(!result)fail(403,'Týmová skupina není dostupná.');
+  return respond({conversation:dto(result)});
+ }
+ if(path==='/api/dispatch/conversations/unread'&&method==='GET'){
+  const result=await read("SELECT COALESCE(SUM("+unread+"),0) AS total FROM dispatch_conversations c WHERE "+dispatchAccess,actor,actor,actor);
+  return respond({unreadCount:Number(result.total||0)});
+ }
+ const receipt=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/read$/);
+ if(receipt&&method==='POST'){
+  const cid=receipt[1],b=await body(request,12000);
+  if(!b||!Array.isArray(b.messageIds)||b.messageIds.length<1||b.messageIds.length>50||!b.messageIds.every(idOk))fail(400,'Neplatný seznam zpráv.');
+  if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Konverzace není dostupná.');
+  await db.prepare("INSERT OR IGNORE INTO dispatch_reads(message_id,user_id,read_at) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE c.id=? AND msg.author_id<>? AND msg.id IN (SELECT value FROM json_each(?)) AND "+dispatchAccess).bind(actor,Date.now(),cid,actor,JSON.stringify([...new Set(b.messageIds)]),actor).run();
+  await db.prepare("UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE user_id=? AND kind='dispatch_message' AND resource_id IN (SELECT dr.message_id FROM dispatch_reads dr JOIN dispatch_messages msg ON msg.id=dr.message_id WHERE dr.user_id=? AND msg.conversation_id=?)").bind(Date.now(),actor,actor,cid).run();
+  const result=await read("SELECT "+unread+" AS remaining FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,actor,actor,cid,actor);
+  if(!result)fail(404,'Konverzace není dostupná.');
+  return respond({unreadCount:Number(result.remaining||0)});
+ }
+ if(path==='/api/dispatch/conversations'){
+  if(method==='GET')return respond({conversations:(await rows('SELECT '+projection+','+unread+' AS unread_count FROM dispatch_conversations c WHERE '+dispatchAccess+' ORDER BY COALESCE((SELECT MAX(created_at) FROM dispatch_messages WHERE conversation_id=c.id),c.created_at) DESC,c.id DESC LIMIT 100',actor,actor,actor,actor)).map(dto)});
+  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
+  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Skupiny zakládá správce.');
+  const b=await body(request,12000);
+  if(!b||!idOk(b.id)||(b.id.startsWith('dm-')||b.id.startsWith('team-'))||typeof b.title!=='string'||!b.title.trim()||b.title.trim().length>120||!Array.isArray(b.memberIds)||b.memberIds.length<1||b.memberIds.length>50||!b.memberIds.every(idOk))fail(400,'Neplatná konverzace.');
+  const discipline=m._workspace?b.discipline:'local';
+  if(m._workspace&&!['irrigation','garden'].includes(discipline))fail(400,'Vyberte pracovní obor.');
+  const ids=[...new Set([actor,...b.memberIds])], encoded=JSON.stringify(ids),now=Date.now();
+  const candidate="(SELECT ? AS discipline) c";
+  const eligible=`SELECT count(*) FROM members actor CROSS JOIN ${candidate} WHERE actor.user_id IN (SELECT value FROM json_each(?)) AND ${dispatchScope()}`;
+  const create=db.prepare(`INSERT INTO dispatch_conversations(id,discipline,kind,title,created_by,created_at) SELECT ?,?,'group',?,?,? WHERE EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}) AND (${eligible})=?`).bind(b.id,discipline,b.title.trim(),actor,now,actor,discipline,encoded,ids.length);
+  const join=db.prepare("INSERT INTO dispatch_members(conversation_id,user_id,joined_at) SELECT ?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM dispatch_conversations WHERE id=? AND created_by=? AND created_at=? AND kind='group')").bind(b.id,now,encoded,b.id,actor,now);
+  if(await read('SELECT id FROM dispatch_conversations WHERE id=?',b.id))fail(409,'Konverzace již existuje.');
+  const result=await db.batch([create,join]);if(!result[0].meta.changes)fail(403,'Některý účastník nemá přístup do oboru.');
+  const created=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,b.id,actor);if(!created)fail(409,'Přístup se změnil.');return respond({conversation:dto(created)});
+ }
+ const match=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages$/);
+ if(!match)fail(404,'Dispečink není dostupný.');
+ const cid=match[1],conversation=await read('SELECT c.* FROM dispatch_conversations c WHERE c.id=? AND '+dispatchAccess,cid,actor);
+ if(!conversation)fail(404,'Konverzace není dostupná.');
+ if(method==='GET'){
+  const cursor=url.searchParams.get('cursor');let before=null;
+  if(cursor){try{before=JSON.parse(atob(cursor));}catch{fail(400,'Neplatná stránka zpráv.');}if(!Array.isArray(before)||before.length!==2||!Number.isSafeInteger(before[0])||!idOk(before[1]))fail(400,'Neplatná stránka zpráv.');}
+  const result=await rows('SELECT msg.*,author.name AS author_name,'+receiptProjection+' FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND '+dispatchAccess+(before?' AND (msg.created_at<? OR (msg.created_at=? AND msg.id<?))':'')+' ORDER BY msg.created_at DESC,msg.id DESC LIMIT 51',actor,cid,actor,...(before?[before[0],before[0],before[1]]:[]));
+  const page=result.slice(0,50),last=page.at(-1);return respond({messages:page.map(message),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
+ }
+ if(method!=='POST')fail(405,'Nepodporovaná metoda.');
+ const b=await body(request,24000);if(!b||!idOk(b.id)||typeof b.text!=='string'||!b.text.trim()||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
+ const value=b.text.trim(),now=Date.now();
+ await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,actor).run();
+ const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
+ if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
+ // Enqueue only generic notices for current authorized recipients, never message text.
+ await db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
+ SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,'Dispečink','Máte novou zprávu v Dispečinku.',msg.created_at
+ FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id CROSS JOIN members recipient
+ WHERE msg.id=? AND msg.author_id=? AND recipient.user_id<>msg.author_id AND ${dispatchScope('recipient')}
+ AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id))
+ AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=recipient.user_id)
+ AND msg.created_at>? `).bind(row.id,actor,now-86400000).run();
+ return respond({message:message(row)});
+}

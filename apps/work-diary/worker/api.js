@@ -35,6 +35,7 @@ import {handleWorkRates} from './work-charges.js';
 import {handleVolumeFixtureCleanup} from './volume-fixture-cleanup.js';
 import {handleMaterials} from './materials.js';
 import {handleSubscriptions} from './subscriptions.js';
+import {handleDispatch} from './dispatch.js';
 import {handleJobDiary} from './job-diary.js';
 import {handleServiceWork} from './service-work.js';
 import {handleServiceReminders} from './service-reminders.js';
@@ -261,6 +262,7 @@ async function workspaceRawApi(request,env,ctx){
       }
       fail(405,'Nepodporovaná akce.');
     }
+    if(path.startsWith('/api/dispatch/')){const {features}=await featureSettingsOnce();if(!features.dispatch)fail(403,'Dispečink je v nastavení firmy vypnutý.',{code:'feature_disabled',feature:'dispatch'});const response=await handleDispatch(request,env,m,{json,fail,body});if(method==='POST'&&path.endsWith('/messages'))ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));return response;}
     if(path.startsWith('/api/privacy/'))return await handlePrivacy(request,env,m,{json,fail,body,validId});
     if(path==='/api/system-backups'||path.startsWith('/api/system-backups/'))return await handleSystemBackups(request,env,m,{json,fail,body,validId,boundedBytes});
     if(path==='/api/operations/health'&&method==='GET'){checkManage(m);return json(await operationsHealth(env));}

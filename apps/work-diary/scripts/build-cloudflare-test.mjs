@@ -1,4 +1,4 @@
-import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
+import {cp,mkdir,rm,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
@@ -22,6 +22,11 @@ const generatedMigration=path.join(out,'drizzle/0000_company_schema.sql');
 const generatedMigrations=path.join(out,'migrations');
 await mkdir(generatedMigrations,{recursive:true});
 await cp(generatedMigration,path.join(generatedMigrations,'0001_initial.sql'));
+// Existing D1 installations have already applied the original baseline.
+for (const [source, target] of [['0067_dispatch','0002_dispatch'], ['0068_dispatch_reads','0003_dispatch_reads']]) {
+  const sql = await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
+  await writeFile(path.join(generatedMigrations,target+'.sql'),sql.replace(/CREATE (TABLE|INDEX) /g,'CREATE $1 IF NOT EXISTS '));
+}
 run('npm',['ci'],out);
 run(process.execPath,['scripts/build.mjs','--cloudflare'],out);
 run(process.execPath,['scripts/validate-artifact.mjs','--allow-unbound','--cloudflare'],out);

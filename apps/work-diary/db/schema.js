@@ -185,3 +185,15 @@ export const customerDirectoryImports=sqliteTable('customer_directory_imports',{
 export const customerDirectoryImportChunks=sqliteTable('customer_directory_import_chunks',{importId:text('import_id').notNull().references(()=>customerDirectoryImports.id),chunkIndex:integer('chunk_index').notNull(),digest:text('digest').notNull(),result:text('result').notNull(),createdAt:integer('created_at').notNull()},t=>[primaryKey({columns:[t.importId,t.chunkIndex]})]);
 export const customerDirectoryImportEvents=sqliteTable('customer_directory_import_events',{id:text('id').primaryKey(),importId:text('import_id').notNull().references(()=>customerDirectoryImports.id),customerId:text('customer_id').notNull(),action:text('action').notNull(),beforeData:text('before_data'),afterData:text('after_data'),actorId:text('actor_id').notNull(),at:integer('at').notNull()});
 export const customerDirectoryImportAssertions=sqliteTable('customer_directory_import_assertions',{id:text('id').primaryKey(),valid:integer('valid').notNull()},t=>[check('customer_directory_import_valid',sql`${t.valid}=1`)]);
+
+export const dispatchConversations=sqliteTable('dispatch_conversations',{
+ id:text('id').primaryKey(),discipline:text('discipline').notNull(),kind:text('kind').notNull(),title:text('title').notNull().default(''),createdBy:text('created_by').notNull(),createdAt:integer('created_at').notNull()
+},t=>[check('dispatch_kind',sql`${t.kind} IN ('direct','group','announcement','job')`),check('dispatch_discipline',sql`${t.discipline} IN ('local','irrigation','garden')`)]);
+export const dispatchMembers=sqliteTable('dispatch_members',{
+ conversationId:text('conversation_id').notNull().references(()=>dispatchConversations.id,{onDelete:'cascade'}),userId:text('user_id').notNull(),joinedAt:integer('joined_at').notNull()
+},t=>[primaryKey({columns:[t.conversationId,t.userId]}),index('dispatch_members_user_idx').on(t.userId,t.conversationId)]);
+export const dispatchMessages=sqliteTable('dispatch_messages',{
+ id:text('id').primaryKey(),conversationId:text('conversation_id').notNull().references(()=>dispatchConversations.id,{onDelete:'cascade'}),authorId:text('author_id').notNull(),body:text('body').notNull(),createdAt:integer('created_at').notNull()
+},t=>[check('dispatch_body',sql`length(trim(${t.body})) BETWEEN 1 AND 4000`),index('dispatch_messages_history_idx').on(t.conversationId,t.createdAt,t.id)]);
+
+export const dispatchReads=sqliteTable('dispatch_reads',{messageId:text('message_id').notNull().references(()=>dispatchMessages.id,{onDelete:'cascade'}),userId:text('user_id').notNull(),readAt:integer('read_at').notNull()},t=>[primaryKey({columns:[t.messageId,t.userId]}),index('dispatch_reads_user_idx').on(t.userId,t.messageId)]);
