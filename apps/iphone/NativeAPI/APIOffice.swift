@@ -89,6 +89,7 @@ private struct APIOfficeDetail:View {
     @State private var problem:String?
     @State private var busy=false
     @State private var jobID=""
+    @State private var confirmConversion=false
     @State private var jobs:[APIValue]=[]
     private var path:String{(inquiries ? "/api/inquiries/":"/api/finances/")+item.id}
     private var record:APIValue{current}
@@ -119,10 +120,9 @@ private struct APIOfficeDetail:View {
                                     Picker("Zakázka",selection:$jobID){Text("Vyberte zakázku").tag("");ForEach(jobs,id:\.id){Text($0.title).tag($0.id)}}
                                     Button("Propojit a označit jako převedenou"){Task{await update("converted")}}.disabled(jobID.isEmpty)
                                 }
-                                Button("Připravit novou zakázku"){
-                                    let resource=APIResource(entity:.jobs,seed:.object(["customerName":record["name"],"address":record["address"],"description":record["description"],"title":.s("Poptávka – "+record["name"].string),"discipline":record["discipline"]]))
-                                    store.route=APIRoute(resource:resource,value:resource.initial(store),isNew:true)
-                                }
+                                Button("Převést na zakázku"){confirmConversion=true}.disabled(record["status"].string=="rejected")
+                                if record["status"].string=="rejected"{Button("Znovu otevřít"){Task{await update("new")}}}
+
                             }
                         }.disabled(busy)
                     }else if !inquiries && record["status"].string=="pending"{
@@ -140,6 +140,12 @@ private struct APIOfficeDetail:View {
             if let problem{Text(problem).foregroundStyle(.secondary)}
         }.navigationTitle(inquiries ? "Detail poptávky":"Detail záznamu")
         .task(id:store.scope+"|"+String(store.online)){await load()}
+        .confirmationDialog("Vytvořit zakázku z poptávky?",isPresented:$confirmConversion,titleVisibility:.visible){
+            Button("Zaměření"){Task{await convert("survey")}}
+            Button("Realizace"){Task{await convert("installation")}}
+            Button("Servis"){Task{await convert("service")}}
+            Button("Zrušit",role:.cancel){}
+        }message:{Text("Zakázka bude založena bez termínu a přiřazeného pracovníka.")}
     }
     private func load()async{
         current = .null;jobs=[];jobID="";guard allowed else{return}
@@ -149,6 +155,15 @@ private struct APIOfficeDetail:View {
     private func loadJobs()async{
         let scope=store.scope;busy=true;defer{busy=false}
         do{let result=try await store.officeRead("/api/jobs?state=all&order=schedule");guard scope==store.scope,allowed else{return};jobs=result["jobs"].array.filter{$0["discipline"].string.isEmpty || $0["discipline"]==record["discipline"]}}catch{if scope==store.scope{problem=error.localizedDescription}}
+    }
+    private func convert(_ kind:String)async{
+        guard allowed,store.manager,!busy else{return}
+        let scope=store.scope;busy=true;defer{busy=false}
+        do{
+            let result=try await store.write(path,method:"POST",body:.object(["version":record["version"],"jobType":.s(kind)]))
+            guard scope==store.scope,allowed else{return}
+            current=result["item"];problem=nil
+        }catch{if scope==store.scope{problem=error.localizedDescription}}
     }
     private func update(_ status:String)async{
         let scope=store.scope;busy=true;defer{busy=false}
