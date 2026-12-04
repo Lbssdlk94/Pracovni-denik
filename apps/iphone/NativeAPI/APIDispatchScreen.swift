@@ -17,7 +17,7 @@ struct APIDispatchScreen: View {
             if !loading && problem == nil && conversations.isEmpty { Text("Zatím nemáte žádné konverzace.").foregroundStyle(.secondary) }
             ForEach(conversations,id:\.id) { conversation in
                 NavigationLink { APIDispatchThread(store:store,conversation:conversation) } label: {
-                    Label(conversation.title,systemImage:"bubble.left.and.bubble.right")
+                    HStack { Label(conversation.title,systemImage:"bubble.left.and.bubble.right"); Spacer(); if conversation["unreadCount"].int>0 { Text(String(conversation["unreadCount"].int)).font(.caption.bold()).padding(6).background(Color.red,in:Capsule()).foregroundStyle(.white) } }
                 }
             }
         }
@@ -61,6 +61,8 @@ struct APIDispatchThread: View {
     @State private var retryID=""
     @State private var busy=false
     @State private var authorized=false
+    @State private var acknowledged=Set<String>()
+    @State private var acknowledging=Set<String>()
     @State private var problem:String?
     private var path:String { "/api/dispatch/conversations/"+conversation.id+"/messages" }
     private var canSend:Bool { authorized && store.online && !store.isRolePreview && store.me["workspace"]["state"].string != "read_only" && (conversation["kind"].string != "announcement" || store.manager) }
@@ -76,10 +78,11 @@ struct APIDispatchThread: View {
                     VStack(alignment:.leading,spacing:4) {
                         Text(message["authorId"].string == store.userID ? "Vy" : (message["authorName"].string.isEmpty ? "Člen týmu" : message["authorName"].string)).font(.caption).foregroundStyle(.secondary)
                         Text(message["text"].string)
+                        if message["authorId"].string == store.userID && message["readCount"].int>0 { Text(conversation["kind"].string=="direct" ? "Přečteno ✓✓" : "Přečetlo: "+String(message["readCount"].int)).font(.caption2).foregroundStyle(.secondary) }
                         Text(Date(timeIntervalSince1970:message["createdAt"].double/1000).formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
                     }.padding(12).background(message["authorId"].string == store.userID ? DiaryStyle.soft : Color.secondary.opacity(0.1),in:RoundedRectangle(cornerRadius:16))
                     if message["authorId"].string != store.userID { Spacer(minLength:24) }
-                }.listRowSeparator(.hidden)
+                }.listRowSeparator(.hidden).task(id:message.id){await acknowledge(message)}
             }
         }
         .navigationTitle(conversation.title).navigationBarTitleDisplayMode(.inline)
@@ -111,6 +114,8 @@ struct APIDispatchThread: View {
             let result=try await store.dispatchRequest(path)
             guard !Task.isCancelled,ticket==store.generation,!busy,store.online,authorized else { return }
             let incoming=result["messages"].array
+            let latest=Dictionary(uniqueKeysWithValues:incoming.map{($0.id,$0)})
+            messages=messages.map{latest[$0.id] ?? $0}
             let known=Set(messages.map(\.id))
             let added=incoming.filter{!known.contains($0.id)}
             if !added.isEmpty {
@@ -128,7 +133,18 @@ struct APIDispatchThread: View {
             problem=error.localizedDescription
         }
     }
-    private func reset() { messages=[];cursor="";authorized=false;draft="";retryID="";retryText="" }
+    @MainActor private func acknowledge(_ message:APIValue) async {
+        let id=message.id,ticket=store.generation
+        guard scenePhase == .active,store.online,!store.isRolePreview,store.me["workspace"]["state"].string != "read_only",message["authorId"].string != store.userID,!id.isEmpty,!acknowledged.contains(id),!acknowledging.contains(id) else{return}
+        acknowledging.insert(id)
+        defer{acknowledging.remove(id)}
+        do{
+            _ = try await store.dispatchRequest("/api/dispatch/conversations/"+conversation.id+"/read",body:.object(["messageIds":.array([.s(id)])]))
+            guard ticket==store.generation else{return}
+            acknowledged.insert(id)
+        }catch{}
+    }
+    private func reset() { acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;draft="";retryID="";retryText="" }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
