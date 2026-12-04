@@ -39,7 +39,7 @@ enum DiaryWidgetService {
         let now = Date()
         guard force || now.timeIntervalSince(lastRefresh) >= 60 else { return }
         lastRefresh = now
-        guard !current.fixture, current.authenticated, current.online, current.enabled("attendance"), !current.isRolePreview else {
+        guard !current.fixture, current.authenticated, current.online, current.enabled("attendance"), !current.isRolePreview, current.writer, current.outbox.isEmpty else {
             DiaryWidgetState.publish(nil); return
         }
         let ticket = current.generation
@@ -55,7 +55,7 @@ enum DiaryWidgetService {
         guard let current = store else { throw DiaryIntentError.unavailable }
         await current.start()
         guard current.authenticated, current.online, current.writer,
-              current.enabled("attendance"), !current.editing else { throw DiaryIntentError.unavailable }
+              current.enabled("attendance"), !current.editing, !current.fixture, current.outbox.isEmpty else { throw DiaryIntentError.unavailable }
         try current.requireLiveRole()
         let scope = current.scope
         let live = try await current.transport.request("/api/me")
@@ -77,11 +77,8 @@ enum DiaryWidgetService {
                 throw APIError.local("Pro záznam polohy otevřete Pracovní deník.")
             }
         }
-        let position = needsLocation ? await location.capture() : nil
         guard current.scope == scope, current.authenticated, !current.isRolePreview, !current.editing else { throw DiaryIntentError.unavailable }
-        var body: APIValue = .object(["mutationId": .s(UUID().uuidString), "kind": .s(arrival ? "arrival" : "departure"), "gpsStatus": .s(needsLocation ? location.status : "disabled"), "position": APILocation.json(position)])
-        if !arrival { body["shiftId"] = shift["id"]; body["version"] = shift["version"] }
-        _ = try await current.write("/api/attendance/punch", method: "POST", body: body)
+        try await APIAttendanceWorkflow.punch(store: current, activeShift: shift, location: location, operationID: UUID().uuidString)
         await refresh(current, force: true)
     }
 }
