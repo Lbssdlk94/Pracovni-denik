@@ -86,6 +86,18 @@ struct APIDispatchThread: View {
                         Text(message["text"].string)
                         if !message["job"].id.isEmpty { NavigationLink { APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:message["job"]) } label: { VStack(alignment:.leading,spacing:4){ Label(message["job"].title,systemImage:"clipboard"); if let label=decisionLabels[message["jobDecision"].string], !message["jobDecision"].string.isEmpty { Text(label).font(.caption.bold()) }; Text(message["job"]["dueDate"].string+" "+message["job"]["plannedStart"].string).font(.caption); Text("Otevřít zakázku").font(.caption.bold()) }.padding(8) }.buttonStyle(.borderless) } else if message["jobUnavailable"].bool { Text("Zakázka není dostupná.").font(.caption).foregroundStyle(.secondary) }
                         if message["authorId"].string == store.userID && message["readCount"].int>0 { Text(conversation["kind"].string=="direct" ? "Přečteno ✓✓" : "Přečetlo: "+String(message["readCount"].int)).font(.caption2).foregroundStyle(.secondary) }
+                        if !message["jobDecision"].string.isEmpty {
+                            if message["canAcknowledge"].bool {
+                                if message["acknowledgedAt"].double>0 { Label("Beru na vědomí",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+                                else { Button("Beru na vědomí"){Task{await confirmDecision(message)}}.buttonStyle(.borderedProminent).disabled(busy || !canSend) }
+                            }
+                            if store.manager {
+                                let recipients=message["acknowledgements"].array
+                                DisclosureGroup("Potvrzeno "+String(recipients.filter{$0["acknowledgedAt"].double>0}.count)+"/"+String(recipients.count)){
+                                    ForEach(Array(recipients.enumerated()),id:\.offset){_,person in HStack { Text(person["name"].string);Spacer();if person["acknowledgedAt"].double>0 { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green);Text(Date(timeIntervalSince1970:person["acknowledgedAt"].double/1000).formatted(date:.abbreviated,time:.shortened)).font(.caption2) } else {Text("Čeká").font(.caption)} } }
+                                }.font(.caption)
+                            }
+                        }
                         Text(Date(timeIntervalSince1970:message["createdAt"].double/1000).formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
                     }.padding(12).background(message["authorId"].string == store.userID ? DiaryStyle.soft : Color.secondary.opacity(0.1),in:RoundedRectangle(cornerRadius:16))
                     if message["authorId"].string != store.userID { Spacer(minLength:24) }
@@ -117,6 +129,18 @@ struct APIDispatchThread: View {
             }
         }
         .onChange(of:store.online) { _,online in if !online { reset();problem="Dispečink vyžaduje internet." } }
+    }
+    @MainActor private func confirmDecision(_ message:APIValue) async {
+        guard canSend,!busy,message["canAcknowledge"].bool else{return}
+        let ticket=store.generation
+        busy=true;problem=nil
+        defer{busy=false}
+        do{
+            let result=try await store.dispatchRequest(path+"/"+message.id+"/acknowledge",body:.object([:]))
+            guard !Task.isCancelled,ticket==store.generation,store.online else{return}
+            let updated=result["message"]
+            messages=messages.map{$0.id==updated.id ? updated : $0}
+        }catch{if ticket==store.generation && !Task.isCancelled{problem=error.localizedDescription}}
     }
     @MainActor private func syncLatest() async {
         guard !busy,authorized,store.online else { return }
