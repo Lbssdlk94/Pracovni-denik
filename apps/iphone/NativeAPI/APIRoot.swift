@@ -99,7 +99,7 @@ struct APIOverview:View {
                     Image("DiaryMark").resizable().frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:13))
                     VStack(alignment:.leading){Text("Pracovní deník").font(.headline).accessibilityIdentifier("native-overview-title");Text(store.company).font(.caption)}
                     Spacer(minLength:0)
-                    if store.enabled("dispatch") && !store.isRolePreview {NavigationLink{APIDispatchScreen(store:store)}label:{Image(systemName:"bubble.left.and.bubble.right").padding(8)}.accessibilityLabel("Dispečink")}
+                    if store.enabled("dispatch") && !store.isRolePreview {NavigationLink{APIDispatchScreen(store:store)}label:{APIDispatchBadge(store:store).padding(8)}.accessibilityLabel("Dispečink")}
                     if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell").padding(8)}.accessibilityLabel("Upozornění")}
                 }.padding(14).foregroundStyle(.white).background(DiaryStyle.actionFill,in:RoundedRectangle(cornerRadius:22))
                 HStack {
@@ -169,7 +169,7 @@ struct APIHeader:ToolbarContent {
     @ObservedObject var store:APIStore
     var body:some ToolbarContent{
         ToolbarItem(placement:.topBarTrailing){if store.canPreviewRoles{APIRolePreviewPicker(store:store)}}
-        ToolbarItem(placement:.topBarTrailing){if store.enabled("dispatch"),!store.isRolePreview{NavigationLink{APIDispatchScreen(store:store)}label:{Image(systemName:"bubble.left.and.bubble.right")}.accessibilityLabel("Dispečink")}}
+        ToolbarItem(placement:.topBarTrailing){if store.enabled("dispatch"),!store.isRolePreview{NavigationLink{APIDispatchScreen(store:store)}label:{APIDispatchBadge(store:store)}}}
         ToolbarItem(placement:.topBarTrailing){if store.enabled("notifications"){NavigationLink{APIResourceList(store:store,resource:APIResource(entity:.notifications))}label:{Image(systemName:"bell")}.accessibilityLabel("Upozornění")}}
     }
 }
