@@ -11,8 +11,8 @@ enum MinistralCommand {
         guard let data = slice.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let command = object["command"] as? String else { return nil }
-        let clean = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...180).contains(clean.count), !clean.contains("\n") else { return nil }
+        let clean = command.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        guard (1...500).contains(clean.count), !clean.contains("\n") else { return nil }
         return clean
     }
 }
@@ -129,33 +129,43 @@ extension MinistralLibrary: URLSessionDownloadDelegate {
         let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : MinistralLibrary.byteCount
         let value = min(1, Double(totalBytesWritten) / Double(expected))
         Task { @MainActor in
+            guard self.task === downloadTask,self.downloading else{return}
             self.progress = value
             self.message = "Stahuji Ministral 3B, \(Int(value * 100)) % z 2,2 GB."
         }
     }
 
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let destination = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(MinistralLibrary.fileName)
+        let staged = FileManager.default.temporaryDirectory.appendingPathComponent("ministral-"+UUID().uuidString)
         do {
-            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-            try FileManager.default.moveItem(at: location, to: destination)
-            let size = (try FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
-            guard size == MinistralLibrary.byteCount else {
-                try? FileManager.default.removeItem(at: destination)
-                Task { @MainActor in self.finish(false, "Stažený soubor nemá správnou velikost. Model jsem nespustil.") }
-                return
+            guard let response=downloadTask.response as? HTTPURLResponse,(200...299).contains(response.statusCode) else{throw MinistralError.loadFailed}
+            try FileManager.default.moveItem(at:location,to:staged)
+            let size=(try FileManager.default.attributesOfItem(atPath:staged.path)[.size] as? NSNumber)?.int64Value ?? 0
+            guard size==MinistralLibrary.byteCount else{throw MinistralError.loadFailed}
+            Task { @MainActor in
+                defer {try? FileManager.default.removeItem(at:staged)}
+                guard self.task === downloadTask,self.downloading else{return}
+                do{
+                    var destination=self.modelURL
+                    if FileManager.default.fileExists(atPath:destination.path){_ = try FileManager.default.replaceItemAt(destination,withItemAt:staged)}
+                    else{try FileManager.default.moveItem(at:staged,to:destination)}
+                    var values=URLResourceValues();values.isExcludedFromBackup=true;try? destination.setResourceValues(values)
+                    self.finish(true,"Ministral 3B je v telefonu.")
+                }catch{self.finish(false,"Model se nepodařilo uložit.")}
             }
-            Task { @MainActor in self.finish(true, "Ministral 3B je v telefonu. První odpověď může trvat minutu.") }
         } catch {
-            Task { @MainActor in self.finish(false, "Model se nepodařilo uložit. Nic jsem nespustil.") }
+            try? FileManager.default.removeItem(at:staged)
+            Task { @MainActor in
+                guard self.task === downloadTask,self.downloading else{return}
+                self.finish(false,"Stažení modelu se nezdařilo nebo má nesprávnou velikost.")
+            }
         }
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         if (error as NSError).code == NSURLErrorCancelled { return }
-        Task { @MainActor in self.finish(false, "Stahování selhalo. Zkuste to znovu na Wi-Fi. Model se nespustil.") }
+        Task { @MainActor in guard self.task === task,self.downloading else{return};self.finish(false, "Stahování selhalo. Zkuste to znovu na Wi-Fi. Model se nespustil.") }
     }
 
     private func finish(_ ok: Bool, _ text: String) {
@@ -214,7 +224,7 @@ private enum MinistralEngine {
         let system = "Jsi pracovní asistent deníku v telefonu. Nevymýšlej zákazníky, hodiny, ceny ani stav zakázek. Když uživatel chce údaj z deníku nebo změnu, odpověz jen jedním JSON objektem {\"command\":\"krátký český příkaz\"}. Příkaz napiš tak, jak by ho zadal člověk, například {\"command\":\"Najdi zákazníka Petřík\"}. Nic jiného k tomu nepřidávej. Když se jen ptá, co umíš, odpověz česky jednou větou a neříkej, že jsi něco uložil."
         let prompt = "[SYSTEM_PROMPT]\(system)[/SYSTEM_PROMPT][INST]\(user)[/INST]"
         var tokens = try tokenize(vocab, prompt)
-        if tokens.count > 900 { throw MinistralError.tooLong }
+        if tokens.count > 1700 { throw MinistralError.tooLong }
         let promptCount = Int32(tokens.count)
         let decoded = tokens.withUnsafeMutableBufferPointer { buffer -> Int32 in
             guard let base = buffer.baseAddress else { return -1 }
@@ -229,10 +239,12 @@ private enum MinistralEngine {
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(42))
         let eos = llama_vocab_eos(vocab)
         var output = ""
-        for _ in 0..<160 {
+        var outputBytes:[UInt8]=[]
+        for _ in 0..<240 {
             let token = llama_sampler_sample(sampler, context, -1)
             if token == eos { break }
-            output += piece(vocab, token)
+            outputBytes.append(contentsOf:piece(vocab, token))
+            if let decoded=String(bytes:outputBytes,encoding:.utf8){output=decoded}
             if MinistralCommand.extract(output) != nil { break }
             var one = [token]
             let step = one.withUnsafeMutableBufferPointer { buffer -> Int32 in
@@ -247,7 +259,14 @@ private enum MinistralEngine {
     }
 
     private static func prepare(_ url: URL) throws {
-        if model != nil && loadedPath == url.path { return }
+        if let model, loadedPath == url.path {
+            if let context { llama_free(context) }
+            context=nil
+            var params=llama_context_default_params()
+            params.n_ctx=2048;params.n_batch=1024;params.n_ubatch=256;params.n_threads=4;params.n_threads_batch=4
+            guard let fresh=llama_init_from_model(model,params) else { releaseLocked();throw MinistralError.loadFailed }
+            context=fresh;return
+        }
         releaseLocked()
         if !backendReady {
             llama_backend_init()
@@ -256,7 +275,7 @@ private enum MinistralEngine {
         let params = llama_model_default_params()
         guard let loaded = url.path.withCString({ llama_model_load_from_file($0, params) }) else { throw MinistralError.loadFailed }
         var contextParams = llama_context_default_params()
-        contextParams.n_ctx = 1024
+        contextParams.n_ctx = 2048
         contextParams.n_batch = 1024
         contextParams.n_ubatch = 256
         contextParams.n_threads = 4
@@ -289,12 +308,11 @@ private enum MinistralEngine {
         return Array(tokens.prefix(Int(count)))
     }
 
-    private static func piece(_ vocab: OpaquePointer, _ token: Int32) -> String {
+    private static func piece(_ vocab: OpaquePointer, _ token: Int32) -> [UInt8] {
         var buffer = [CChar](repeating: 0, count: 256)
         let count = llama_token_to_piece(vocab, token, &buffer, Int32(buffer.count), 0, false)
-        guard count > 0 else { return "" }
-        let bytes = buffer.prefix(Int(count)).map { UInt8(bitPattern: $0) }
-        return String(bytes: bytes, encoding: .utf8) ?? ""
+        guard count > 0, Int(count)<=buffer.count else { return [] }
+        return buffer.prefix(Int(count)).map { UInt8(bitPattern: $0) }
     }
 }
 #endif
