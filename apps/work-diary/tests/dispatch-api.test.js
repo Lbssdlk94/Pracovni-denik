@@ -118,3 +118,36 @@ test('Dispatch 0.5.1 and 0.5.2: manager decision and explicit idempotent acknowl
   assert.equal((await call(env,ack,people.worker,'POST',{})).status,403);
  }finally{env.sqlite.close();}
 });
+
+test('Dispatch 0.6.0: urgent announcements require manager role and explicit acknowledgement',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  for(const role of ['worker','reader']){
+   await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role}));
+   await ok(await call(env,'/api/me',people[role]));
+  }
+  await ok(await call(env,base,people.owner,'POST',{id:'urgent-team',title:'Tým',memberIds:[people.worker.id]}));
+  const path=base+'/urgent-team',msg=path+'/messages',ack=msg+'/urgent-1/acknowledge';
+  const payload={id:'urgent-1',text:'Dnes nevyjíždějte.',urgent:true};
+  assert.equal((await call(env,msg,people.worker,'POST',payload)).status,403);
+  assert.equal((await call(env,msg,people.worker,'POST',{id:'forged',text:'[dispatch-urgent:v1]\nTest'})).status,400);
+  assert.equal((await call(env,msg,people.owner,'POST',{...payload,urgent:'true'})).status,400);
+  const sent=(await ok(await call(env,msg,people.owner,'POST',payload))).message;
+  assert.equal(sent.urgent,true);assert.equal(sent.text,payload.text);
+  assert.equal(sent.acknowledgements.length,1);
+  await ok(await call(env,msg,people.owner,'POST',payload));
+  const notice=env.sqlite.prepare("SELECT title,body FROM notifications WHERE resource_id=? AND user_id=?").get(payload.id,people.worker.id);
+  assert.equal(notice.title,'Urgentní Dispečink');assert.ok(!notice.body.includes(payload.text));
+  await ok(await call(env,path+'/read',people.worker,'POST',{messageIds:[payload.id]}));
+  const read=(await ok(await call(env,msg,people.worker))).messages[0];
+  assert.equal(read.urgent,true);assert.equal(read.acknowledgedAt,null);
+  assert.equal((await call(env,ack,people.reader,'POST',{})).status,404);
+  assert.equal((await call(env,ack,people.owner,'POST',{})).status,403);
+  const a=(await ok(await call(env,ack,people.worker,'POST',{}))).message;
+  const b=(await ok(await call(env,ack,people.worker,'POST',{}))).message;
+  assert.ok(a.acknowledgedAt>0);assert.equal(a.acknowledgedAt,b.acknowledgedAt);
+  assert.equal((await ok(await call(env,msg,people.owner))).messages[0].acknowledgements[0].acknowledgedAt,a.acknowledgedAt);
+ }finally{env.sqlite.close();}
+});
