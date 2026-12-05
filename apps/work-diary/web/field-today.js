@@ -1,6 +1,6 @@
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 // Mobile "Dnes" projection. Reads the existing dashboard payload and never invents a job, hour or status.
-import {jobProgressAction} from './job-travel.js?v=technician-v26';
+import {jobProgressAction} from './job-travel.js?v=technician-v27';
 
 export function pickFieldFocus(dashboard){
   const jobs=dashboard?.todayJobs||[];
@@ -19,9 +19,9 @@ export function fieldPrimaryAction(job,{canWrite=false,travelEnabled=true,myTime
   const action=jobProgressAction({...job, myTime:myTime||job.myTime||null},{canWrite:!!canWrite, travelEnabled:travelEnabled!==false});
   if(!action) return {kind:'open', label:'Otevřít'};
   if(action.kind==='closeout') return {kind:'advance', label:action.label, from:job.status};
-  if(action.kind==='time') return {kind:'advance', label:action.label||'Zahájit práci', from:job.status};
-  if(action.kind==='departure') return {kind:'depart', label:'Vyjíždím'};
-  if(action.kind==='status'&&action.status==='in_progress') return {kind:'advance', label:'Zahájit práci', from:job.status};
+  if(action.kind==='time') return {kind:'advance', label:action.label||'Začít práci', from:job.status};
+  if(action.kind==='departure') return {kind:'depart', label:action.label};
+  if(action.kind==='status'&&action.status==='in_progress') return {kind:'advance', label:action.label, from:job.status};
   if(action.kind==='status'&&action.status==='done') return {kind:'assistant', label:'Zapsat práci'};
   return {kind:'open', label:action.label||'Otevřít'};
 }
