@@ -519,6 +519,48 @@
       "when": 1796425200001,
       "tag": "0073_dispatch_interactions",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1796425200002,
+      "tag": "0074_customer_reliability",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1796425200003,
+      "tag": "0075_job_date_ranges",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1796425200004,
+      "tag": "0076_job_daily_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1796425200005,
+      "tag": "0077_inquiries_finances",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1796425200006,
+      "tag": "0078_finance_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1796425200007,
+      "tag": "0079_finance_settlements",
+      "breakpoints": true
     }
   ]
 }

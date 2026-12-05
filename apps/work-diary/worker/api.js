@@ -1,4 +1,5 @@
 import {runAttendanceRules} from './attendance-policy.js';
+import {handleOffice} from './office.js';
 import {handleOfficeFinance} from './office-finance.js';
 import {handleTeamOffice} from './team-office.js';
 import {handleDashboard} from './dashboard.js';
@@ -298,6 +299,19 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/customers'||path.startsWith('/api/customers/')){const {features}=await featureSettingsOnce();if(!features.customers)fail(403,'Seznam zákazníků je v nastavení týmu vypnutý.');return await handleCustomers(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,features,checkGeocodeRate,boundedBytes});}
     if(path==='/api/office-finance'||path.startsWith('/api/office-finance/'))return await handleOfficeFinance(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
     if(path==='/api/team-office'||path.startsWith('/api/team-office/'))return await handleTeamOffice(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
+    const officeRequest=async()=>handleOffice(request,env,m,{fail,json,body,cleanText,validId,boundedBytes,features:(await featureSettingsOnce()).features});
+    if(path==='/api/finances'||path.startsWith('/api/finances/'))return await officeRequest();
+    const officeInquiry=path.match(/^\/api\/inquiries\/([-\w]{1,100})$/);
+    if(officeInquiry&&!['summary','public'].includes(officeInquiry[1])&&(method==='PUT'||await one(env.DB,'SELECT id FROM work_inquiries WHERE id=?',officeInquiry[1]))){
+      if(method==='PUT'&&await one(env.DB,'SELECT id FROM inquiries WHERE id=?',officeInquiry[1]))fail(409,'Poptávka s tímto ID již existuje.');
+      const response=await officeRequest();if(method!=='GET')deliver();return response;
+    }
+    if(path==='/api/inquiries'&&method==='GET'){
+      const existing=await handleInquiries(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,boundedBytes});
+      if(request.headers.get('x-work-diary-preview-role'))return existing;
+      const manual=await officeRequest();
+      return json({...await existing.json(),...await manual.json()});
+    }
     if(path==='/api/inquiries'||path.startsWith('/api/inquiries/')){const response=await handleInquiries(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,boundedBytes});if(!['GET','HEAD'].includes(method))deliver();return response;}
     if(path.startsWith('/api/drive/')){const {features}=await featureSettingsOnce();if(!features.googleDrive)fail(403,'Google Disk je v nastavení vypnutý.',{code:'feature_disabled',feature:'googleDrive'});return await handleDrive(request,env,ctx,m,{one,all,execute,body,json,fail,cleanText,boundedBytes});}
     if(/^\/api\/jobs\/[-\w]{1,100}\/photos(?:\/|$)/.test(path)){const {features}=await featureSettingsOnce();if(!features.jobs||!features.drivePhotos)fail(403,'Fotodokumentace zakázek je v nastavení vypnutá.');return await handleJobPhotos(request,env,ctx,m,{one,all,execute,body,boundedBytes,json,fail,cleanText,validId,features,storeOriginal:original=>handleServiceWork(original,env,ctx,m,{body,fail,json,validId,cleanText,boundedBytes,features,galleryPhoto:true})});}
@@ -491,5 +505,5 @@ async function workspaceRawApi(request,env,ctx){
     }
     fail(404,'Požadavek nebyl nalezen.');
   }catch(error){if(new URL(request.url).pathname.startsWith('/api/auth/')||new URL(request.url).pathname.startsWith('/api/local-accounts')){if(String(error?.message).includes('UNIQUE constraint'))return json({error:'Účet nebo přihlašovací jméno se mezitím změnilo. Obnovte údaje.'},409);if(error?.status===503)return json({error:'Přihlašování je vytížené. Zkuste to za chvíli.'},503);}
- if(String(error?.message).includes('workspace_member_capacity'))return json({error:'Limit členů nebo pozvánek je v jednom z pracovních oborů vyčerpaný. Upravte příslušnost nebo licenci.',code:'workspace_member_capacity'},409);if(String(error?.message).includes('workspace_'))return json({error:'Změna neodpovídá aktuálnímu oboru nebo oprávnění. Obnovte údaje.',code:'workspace_conflict'},409);if(error instanceof HttpError)return json({error:error.message,...error.extra},error.status);console.error('Team API error',error?.name,error?.message,error?.stack);return json({error:describeApiFailure(error),code:'internal_error'},500);}
+ if(String(error?.message).includes('workspace_member_capacity'))return json({error:'Limit členů nebo pozvánek je v jednom z pracovních oborů vyčerpaný. Upravte příslušnost nebo licenci.',code:'workspace_member_capacity'},409);if(String(error?.message).includes('workspace_'))return json({error:'Změna neodpovídá aktuálnímu oboru nebo oprávnění. Obnovte údaje.',code:'workspace_conflict'},409);if(error instanceof HttpError)return json({error:error.message,...error.extra},error.status);console.error('Team API error',error?.name,error?.message,error?.stack);return json({error:'Týmové úložiště není dostupné. Zkuste to za chvíli.'},503);}
 }

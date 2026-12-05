@@ -31,7 +31,7 @@ test('Ukončení práce není dokončení zakázky ani odchod z docházky',()=>{
   assert.equal(writing.kind,'advance');
   assert.equal(writing.label,'Ukončit dnešní práci');
   const paused=fieldPrimaryAction({id:'a', status:'in_progress', serviceApproval:'confirmed'},{canWrite:true, myTime:{active:{jobId:'a', kind:'break'}}});
-  assert.equal(paused.label,'Pokračovat v práci');
+  assert.equal(paused.label,'Ukončit dnešní práci');
   assert.equal(fieldElapsed(0, 90*60000),'1 h 30 min');
   assert.deepEqual(jobsOnDay([{id:'due', dueDate:'2026-11-23'},{id:'term', dueDate:'2026-11-01', schedule:{dates:['2026-11-01','2026-11-23']}},{id:'other', dueDate:'2026-11-02'}],'2026-11-23').map(job=>job.id),['due','term']);
 });

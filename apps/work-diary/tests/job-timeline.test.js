@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildJobTimeline,moveTimelineDay,timelineMinute} from '../web/job-timeline-model.js';
+import {buildJobTimeline,moveTimelineDay,timelineMinute,jobVisitsOnDay} from '../web/job-timeline-model.js';
 const job=(id,startTime,endTime,extra={})=>({id,startTime,endTime,assignedTo:'a',assignedTos:['a'],plannedStart:startTime,estimatedMinutes:startTime&&endTime?(timelineMinute(endTime)-timelineMinute(startTime)):null,...extra});
 test('Timeline packs overlaps into tracks, adjacent visits share a track, shared jobs keep separate employee rows',()=>{
  const jobs=[job('1','08:00','10:00'),job('2','09:00','11:00'),job('3','10:00','12:00'),job('4','12:00','13:00',{assignedTos:['a','b']})],people=[{id:'a',name:'Adam'},{id:'b',name:'Bára'}],r=buildJobTimeline(jobs,people);assert.equal(r.rows.length,2);assert.equal(r.rows[0].tracks,2);assert.deepEqual(r.rows[0].events.map(e=>e.track),[0,1,0,0]);assert.deepEqual(r.rows[0].events.map(e=>e.overlap),[true,true,true,false]);assert.equal(r.rows[1].events[0].job.id,'4');assert.equal(r.overlapCount,3);assert.equal(r.timedCount,4);
@@ -15,3 +15,23 @@ test('Timeline never fabricates missing end times, preserves exact positions and
 test('Day navigation handles month/year boundaries, leap days and supported date limits',()=>{assert.equal(moveTimelineDay('2026-12-31',1),'2027-01-01');assert.equal(moveTimelineDay('2028-02-28',1),'2028-02-29');assert.equal(moveTimelineDay('2026-03-01',-1),'2026-02-28');assert.equal(moveTimelineDay('1000-01-01',-1),'1000-01-01');assert.equal(moveTimelineDay('9999-12-31',1),'9999-12-31');});
 
 test("Legacy arrival-like windows and unknown duration never manufacture work conflicts",()=>{const r=buildJobTimeline([job("old","08:00","12:00",{plannedStart:"",estimatedMinutes:null}),job("known","09:00","10:00"),job("unknown","09:15","",{estimatedMinutes:null})]);assert.equal(r.overlapCount,0);assert.equal(r.legacyCount,1);assert.equal(r.missingDurationCount,1);});
+
+test('Multi-day job shows only individually scheduled people and times on each day',()=>{
+ const multi=job('multi','07:00','15:00',{dueDate:'2026-12-07',dueEndDate:'2026-12-10',assignedTos:['a','b'],dailySchedule:[
+ {date:'2026-12-07',userId:'a',startTime:'07:00',endTime:'15:00'},
+ {date:'2026-12-07',userId:'b',startTime:'08:00',endTime:'11:00'},
+ {date:'2026-12-08',userId:'b',startTime:'07:00',endTime:'15:00'}]});
+ const people=[{id:'a',name:'Adam'},{id:'b',name:'Bára'}];
+ const first=buildJobTimeline([multi],people,null,{day:'2026-12-07'});
+ assert.equal(first.rows.length,2);
+ assert.equal(first.rows.find(r=>r.id==='a').events[0].end-first.rows.find(r=>r.id==='a').events[0].start,480);
+ assert.equal(first.rows.find(r=>r.id==='b').events[0].end-first.rows.find(r=>r.id==='b').events[0].start,180);
+ const second=buildJobTimeline([multi],people,null,{day:'2026-12-08'});
+ assert.deepEqual(second.rows.map(r=>r.id),['b']);
+ assert.equal(second.rows[0].events[0].job.id,'multi');
+ assert.equal(buildJobTimeline([multi],people,{id:'a'},{day:'2026-12-08'}).timedCount,0);
+ assert.deepEqual(jobVisitsOnDay([multi],'2026-12-09'),[]);
+ const range={...multi,dailySchedule:[]};
+ assert.equal(jobVisitsOnDay([range],'2026-12-10')[0].id,'multi');
+ assert.deepEqual(jobVisitsOnDay([range],'2026-12-11'),[]);
+});

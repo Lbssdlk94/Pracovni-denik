@@ -28,9 +28,9 @@ test('offline cache is unavailable after account, role, feature, discipline, aut
  }
 });
 test('transient connection failure retains the complete snapshot and never publishes partial pages',async()=>{
- const f=fixture();await f.cache.warm();const old=f.saved;f.time+=120001;f.failure=path=>path.startsWith('/api/customers?cursor=')?Error('Disconnected'):null;
+ const f=fixture();await f.cache.warm();const old=f.saved;f.time+=120001;f.failure=path=>path.startsWith('/api/customers')&&path.includes('cursor=')?Error('Disconnected'):null;
  // Inject only the failed page; the first complete snapshot must remain intact.
- const value=await f.cache.request('/api/customers',{forceNetwork:true});assert.equal(value.customers.length,100);assert.deepEqual(f.saved,old);assert.ok(f.calls.filter(p=>p.startsWith('/api/customers?cursor=')).length>3);
+ const value=await f.cache.request('/api/customers',{forceNetwork:true});assert.equal(value.customers.length,100);assert.deepEqual(f.saved,old);assert.ok(f.calls.filter(p=>p.startsWith('/api/customers')&&p.includes('cursor=')).length>3);
 });
 test('authoritative denial removes cached contacts instead of falling back',async()=>{
  for(const status of [401,403,404,409]){const f=fixture(1);await f.cache.warm();f.time+=120001;f.failure=()=>Object.assign(Error('Denied'),{status});await assert.rejects(f.cache.request('/api/customers',{forceNetwork:true}));assert.equal(f.saved,null);}
@@ -42,7 +42,7 @@ test('a delayed old-account response cannot publish into a new account',async()=
  const f=fixture(1);await f.cache.warm();f.time+=120001;const original=f.saved;f.session.user.id='other';f.failure=()=>{f.session.user.id='another';return Error('Connection lost');};await assert.rejects(f.cache.request('/api/customers'));assert.deepEqual(f.saved,original);
 });
 test('explicit invalidation forces a new authorized snapshot, without any mutation or media requests',async()=>{
- const f=fixture(1);await f.cache.warm();await f.cache.invalidate();f.customers[0].name='Změněný kontakt';assert.equal((await f.cache.request('/api/customers/c0')).customer.name,'Změněný kontakt');assert.equal(f.calls.length,8);assert.ok(f.calls.every(p=>['/api/customers','/api/gardens','/api/workspace/manifest'].includes(p)));
+ const f=fixture(1);await f.cache.warm();await f.cache.invalidate();f.customers[0].name='Změněný kontakt';assert.equal((await f.cache.request('/api/customers/c0')).customer.name,'Změněný kontakt');assert.equal(f.calls.length,8);assert.ok(f.calls.every(p=>['/api/customers','/api/gardens','/api/workspace/manifest'].includes(p.split('?')[0])));
 });
 test('a stale verified directory renders immediately while one shared refresh runs',async()=>{
  const f=fixture(1);await f.cache.warm();f.time+=120001;

@@ -58,3 +58,29 @@ test('Garden links recheck manager rights at mutation time and honor feature con
  const env=await setup();await call(env,'/api/gardens',people.owner,'POST',{id:'g',name:'Zahrada',address:'',notes:''});env.sqlite.prepare("UPDATE gardens SET customer_id=NULL WHERE id='g'").run();const prepare=env.DB.prepare;env.DB.prepare=sql=>{if(sql.startsWith('UPDATE gardens SET customer_id='))env.sqlite.exec("UPDATE members SET role='worker' WHERE user_id='admin-id'");return prepare(sql);};assert.equal((await call(env,'/api/gardens/g/customer',people.admin,'PATCH',{version:1,customerId:'c1'})).status,409);assert.equal(env.sqlite.prepare("SELECT customer_id FROM gardens WHERE id='g'").get().customer_id,null);env.DB.prepare=prepare;
  const f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{version:f.featuresVersion,features:{...f.features,gardens:false}});assert.equal((await call(env,'/api/gardens/g/customer',people.owner,'PATCH',{version:1,customerId:'c1'})).status,403);assert.deepEqual((await(await call(env,'/api/customers/c1')).json()).customer.gardens,[]);
 });
+
+test('Reliability ratings are private, validated, versioned and preserved by legacy clients',async()=>{
+ const env=await setup();
+ const detail=async(person)=>(await(await call(env,'/api/customers/c1',person)).json()).customer;
+ assert.equal((await detail(people.owner)).reliabilityStatus,'unverified');
+ const rating={reliabilityStatus:'unreliable',reliabilityReason:'unpaid',reliabilityNote:'PRIVATE_RATING_NOTE'};
+ assert.equal((await call(env,'/api/customers/c1',people.admin,'PUT',customer({version:1,...rating}))).status,200);
+ for(const person of [people.owner,people.admin]){const saved=await detail(person);for(const [k,v] of Object.entries(rating))assert.equal(saved[k],v);}
+ assert.equal((await call(env,'/api/customers/c1',people.owner,'PUT',customer({version:2,name:'Aktualizovaný kontakt'}))).status,200);
+ assert.equal((await detail(people.owner)).reliabilityNote,rating.reliabilityNote);
+ for(const extra of [{reliabilityStatus:'invalid'},{reliabilityReason:'invalid'},{reliabilityStatus:null}])assert.equal((await call(env,'/api/customers/c1',people.owner,'PUT',customer({version:3,...extra}))).status,400);
+ assert.equal((await call(env,'/api/customers/c1',people.owner,'PUT',customer({version:2,...rating}))).status,409);
+ assert.equal((await call(env,'/api/customers/new-rated',people.owner,'PUT',customer(rating))).status,200);
+ assert.equal((await(await call(env,'/api/customers/new-rated')).json()).customer.reliabilityStatus,'unreliable');
+ assert.equal((await call(env,'/api/jobs/rating-worker',people.owner,'PUT',job())).status,200);
+ assert.equal((await call(env,'/api/jobs/rating-reader',people.owner,'PUT',job({assignedTo:people.reader.id}))).status,200);
+ for(const person of [people.worker,people.reader]){
+  for(const record of [await detail(person),...(await list(env,person))]){
+   assert.ok(record);for(const k of Object.keys(rating))assert.equal(Object.hasOwn(record,k),false);
+  }
+  assert.equal((await call(env,'/api/customers/c1',person,'PUT',customer({version:3,...rating}))).status,403);
+ }
+ const jobView=await(await call(env,'/api/jobs/rating-worker',people.worker)).json();
+ assert.ok(!JSON.stringify(jobView).includes('PRIVATE_RATING_NOTE'));
+ env.sqlite.close();
+});

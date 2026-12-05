@@ -26,7 +26,13 @@ const journalPath=path.join(out,'drizzle/meta/_journal.json');
 const journal=JSON.parse(await readFile(journalPath,'utf8'));
 for (const [source, installation, migration, when] of [
   ['0072_attendance_controls','0001_attendance_controls','0007_attendance_controls',1796425200000],
-  ['0073_dispatch_interactions','0002_dispatch_interactions','0008_dispatch_interactions',1796425200001]
+  ['0073_dispatch_interactions','0002_dispatch_interactions','0008_dispatch_interactions',1796425200001],
+  ['0074_customer_reliability', '0003_customer_reliability', '0009_customer_reliability', 1796425200002],
+  ['0075_job_date_ranges', '0004_job_date_ranges', '0010_job_date_ranges', 1796425200003],
+  ['0076_job_daily_schedule', '0005_job_daily_schedule', '0011_job_daily_schedule', 1796425200004],
+  ['0077_inquiries_finances', '0006_inquiries_finances', '0012_inquiries_finances', 1796425200005],
+  ['0078_finance_receipts', '0007_finance_receipts', '0013_finance_receipts', 1796425200006],
+  ['0079_finance_settlements', '0008_finance_settlements', '0014_finance_settlements', 1796425200007]
 ]) {
   const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
   await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);

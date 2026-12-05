@@ -9,8 +9,9 @@ import {pushBytes,pushEndpoint,sendWebPush,pushDiagnostic} from './web-push.js';
 import {dispatchScope,dispatchScheduledMessages} from './dispatch.js';
 // Recheck access on every inbox read, mark-read and delivery, including assignment/role changes.
 const notificationDispatchAccess=`EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=n.resource_id AND msg.author_id<>actor.user_id AND ${dispatchScope('actor')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
+const manualInquiryAccess="(n.kind='inquiry_new' AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM work_inquiries r WHERE r.id=n.resource_id AND "+workspaceDisciplineSql('r.discipline','actor','notifications')+"))";
 const notificationAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=n.user_id AND (
- (n.kind='dispatch_message' AND ${notificationDispatchAccess}) OR
+ ${manualInquiryAccess} OR (n.kind='dispatch_message' AND ${notificationDispatchAccess}) OR
  (n.kind='attendance_start_reminder' AND n.resource_id=actor.user_id AND NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=actor.user_id AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL)) OR
  (n.kind='attendance_end_reminder' AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.id=n.resource_id AND s.user_id=actor.user_id AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL)) OR
  (n.kind='attendance_missing_departure' AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.id=n.resource_id AND s.deleted_at IS NULL AND s.review_state='pending' AND (s.user_id=actor.user_id OR actor.role IN ('owner','administrator','admin')))) OR
