@@ -17,7 +17,7 @@ struct DiaryPunchIntent: LiveActivityIntent {
     init(arrival: Bool) { self.arrival = arrival }
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         #if DIARY_WIDGET_EXTENSION
-        throw DiaryIntentError.unavailable
+        return .result(dialog: "Otevřete Pracovní deník a ověřte přihlášení.")
         #else
         try await DiaryWidgetService.punch(arrival: arrival)
         WidgetCenter.shared.reloadAllTimelines()
@@ -35,7 +35,7 @@ struct DiaryJobIntent: LiveActivityIntent {
     init(jobID:String,travel:Bool){self.jobID=jobID;self.travel=travel}
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         #if DIARY_WIDGET_EXTENSION
-        throw DiaryIntentError.unavailable
+        return .result(dialog: "Otevřete Pracovní deník a ověřte přihlášení.")
         #else
         try await DiaryWidgetService.jobAction(jobID:jobID,travel:travel)
         return .result(dialog:"Pracovní akce byla uložena.")
