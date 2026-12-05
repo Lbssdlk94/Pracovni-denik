@@ -335,3 +335,28 @@ dialog#modal.job-detail-dialog .modal-head{margin-bottom:22px}
 #overview .overview-tile-editor-footer{flex-wrap:wrap;padding-top:10px}
 #overview .overview-tile-editor-footer .btn{min-height:40px}
 @media(max-width:760px){#overview .overview-quick-heading{margin-top:10px}#overview .overview-quick-heading h2{font-size:16px}}
+
+/* Mobile More: desktop keeps its original flat navigation via display:contents. */
+.more-panel-head,.more-section>h3{display:none}
+.more-panel-scroll,.more-section,.more-grid{display:contents}
+@media(max-width:760px){
+ html.mobile-more-open .shell:not(.admin-shell)>.main::after{content:'';position:fixed;inset:0;background:#08171266;z-index:90;pointer-events:none}
+ html.mobile-more-open .shell:not(.admin-shell)>.sidebar{z-index:100}
+ .shell:not(.admin-shell)>.sidebar>.nav>.nav-overflow.is-open{display:flex;flex-direction:column;position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);max-height:calc(100dvh - var(--bottom-navigation-height,88px) - env(safe-area-inset-top) - 16px);padding:0;gap:0;border:1px solid var(--pd-gray);border-radius:24px;overflow:hidden;background:var(--pd-surface);color:var(--pd-text);box-shadow:0 12px 40px #0003}
+ .more-panel-head{display:flex;position:relative;align-items:center;justify-content:space-between;padding:18px 16px 10px;flex:none;border-bottom:1px solid var(--pd-gray)}
+ .more-panel-head h2{margin:0;font-size:21px;color:var(--pd-text);font-weight:750}
+ .more-grabber{position:absolute;top:6px;left:calc(50% - 17px);width:34px;height:4px;border-radius:4px;background:var(--pd-sage-line)}
+ .more-close{display:grid!important;place-items:center;width:34px;height:34px;min-height:34px!important;padding:0!important;border:1px solid var(--pd-gray)!important;border-radius:50%!important;background:var(--soft)!important;color:var(--pd-text)!important;font-size:22px!important;box-shadow:none!important}
+ .more-panel-scroll{display:block;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 12px}
+ .more-section{display:block;margin:12px 0}
+ .more-section>h3{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--pd-muted);margin:0 3px 7px}
+ .more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .sidebar .nav .nav-overflow .more-grid>button[data-page]{order:initial!important;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-width:0;width:100%;min-height:48px;height:auto;margin:0;padding:9px 10px;border:1px solid var(--pd-gray);border-radius:12px;background:var(--pd-background);color:var(--pd-text);box-shadow:none;text-align:left;font-size:13px;font-weight:600;line-height:1.25}
+ .sidebar .nav .nav-overflow .more-grid>button[data-page]>svg{width:21px;height:21px;flex:0 0 21px;color:var(--pd-forest)}
+ .sidebar .nav .nav-overflow .more-grid>button[data-page]>.nav-long{display:block!important;white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:left;font-size:13px}
+ .sidebar .nav .nav-overflow .more-grid>button[data-page]>.nav-short{display:none!important}
+ .sidebar .nav .nav-overflow .more-grid>button[data-page].active{background:var(--pd-sage-soft);border-color:var(--pd-sage-line);color:var(--pd-forest)}
+ .nav-overflow .mobile-account{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:15px 0 0;padding:12px 3px 2px;border-top:1px solid var(--pd-gray);color:var(--pd-muted);font-size:12px}
+ .nav-overflow .mobile-account button,.nav-overflow .mobile-account a{width:auto;min-height:40px;padding:8px 12px;font-size:12px;border:1px solid var(--pd-gray);border-radius:10px;background:var(--pd-surface);color:var(--pd-danger);box-shadow:none}
+}
+@media(max-width:340px){.sidebar .nav .nav-overflow .more-grid>button[data-page]{padding:7px;gap:5px}.sidebar .nav .nav-overflow .more-grid>button[data-page]>.nav-long{font-size:12px}}
