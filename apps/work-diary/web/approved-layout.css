@@ -424,3 +424,33 @@ button.tap-feedback,.btn.tap-feedback{filter:brightness(.9);box-shadow:inset 0 0
  .nav-overflow .mobile-account button,.nav-overflow .mobile-account a{width:auto;min-height:40px;padding:8px 12px;font-size:12px;border:1px solid var(--pd-gray);border-radius:10px;background:var(--pd-surface);color:var(--pd-danger);box-shadow:none}
 }
 @media(max-width:340px){.sidebar .nav .nav-overflow .more-grid>button[data-page]{padding:7px;gap:5px}.sidebar .nav .nav-overflow .more-grid>button[data-page]>.nav-long{font-size:12px}}
+
+/* Mobile More header: override the full-width legacy nav button rule and
+   place the page header underneath the same scrim as the page content. */
+@media(max-width:760px){
+ html.mobile-more-open .shell:not(.admin-shell)>.main>.topbar{z-index:89!important}
+ .shell:not(.admin-shell)>.sidebar>.nav>#mobile-more-menu>.more-panel-head{
+  display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:center;
+  gap:12px;padding:17px 16px 10px;min-height:68px;flex:0 0 auto;
+ }
+ #mobile-more-menu .more-panel-head h2{margin:0;min-width:0;font-size:21px;line-height:1.2}
+ .shell:not(.admin-shell)>.sidebar>.nav>#mobile-more-menu>.more-panel-head>button.more-close{
+  display:grid!important;place-items:center;justify-self:end;
+  flex:0 0 40px!important;inline-size:40px!important;block-size:40px!important;
+  width:40px!important;height:40px!important;
+  min-width:40px!important;max-width:40px!important;
+  min-height:40px!important;max-height:40px!important;
+  margin:0!important;padding:0!important;gap:0!important;
+  aspect-ratio:1;border:1px solid var(--pd-gray)!important;
+  border-radius:50%!important;background:var(--soft)!important;
+  color:var(--pd-forest)!important;box-shadow:none!important;
+  font-size:0!important;line-height:1!important;box-sizing:border-box;
+ }
+ #mobile-more-menu .more-close::before{
+  content:'';display:block;width:18px;height:18px;
+  background:linear-gradient(45deg,transparent 45%,currentColor 45%,currentColor 55%,transparent 55%),
+             linear-gradient(-45deg,transparent 45%,currentColor 45%,currentColor 55%,transparent 55%);
+  border:0;margin:0;padding:0;
+ }
+ #mobile-more-menu .more-close::after{content:none!important;display:none!important}
+}
