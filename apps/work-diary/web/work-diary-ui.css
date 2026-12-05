@@ -267,3 +267,14 @@ dialog::backdrop { background:rgb(17 40 35 / 38%); backdrop-filter:blur(4px); }
 #notifications-center .notification-row:focus-visible,#notifications-center .notification-read:focus-visible {outline-offset:-2px}
 @media(max-width:760px){#notifications-center.notifications-center{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}#notifications-center .notification-header{top:-14px;padding:4px 4px 6px}#notifications-center .notification-row{gap:8px}#notifications-center .notification-icon{flex-basis:36px;height:36px}}
 @media(forced-colors:active){#notifications-center .notification-dot{background:Highlight}#notifications-center .notification-filters button[aria-pressed=true]{border:1px solid Highlight}}
+
+/* Collapsible job groups and touch-friendly rows. */
+#notifications-center .notification-group {margin:4px 0;border:1px solid var(--pd-gray);border-radius:12px;overflow:hidden}
+#notifications-center .notification-group>summary {display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;cursor:pointer;background:var(--pd-surface);color:var(--pd-text);font-size:13px;font-weight:600;list-style:none}
+#notifications-center .notification-group>summary::-webkit-details-marker {display:none}
+#notifications-center .notification-group>summary::after {content:'›';font-size:20px;line-height:1;color:var(--pd-muted)}
+#notifications-center .notification-group[open]>summary::after {transform:rotate(90deg)}
+#notifications-center .notification-group-title {flex:1;min-width:0;overflow-wrap:anywhere}
+#notifications-center .notification-group-count {font-size:11px;font-weight:500;color:var(--pd-muted)}
+#notifications-center .notification-group .notification-item {margin:0 6px}
+#notifications-center .notification-row {touch-action:pan-y}
