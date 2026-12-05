@@ -3,16 +3,17 @@ import XCTest
 final class NativeAPIUITests:XCTestCase {
     func launch(extra:[String]=[])->XCUIApplication{let app=XCUIApplication();app.launchArguments=["--native-api-testing"]+extra;app.launch();XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));XCTAssertEqual(app.webViews.count,0,"Native client must never embed a web application");return app}
     func capture(_ name:String,_ app:XCUIApplication){let image=XCTAttachment(screenshot:app.screenshot());image.name=name;image.lifetime = .keepAlways;add(image)}
-    func testOverviewAndPersistentFiveTabs(){let app=launch();for tab in ["Přehled","Zakázky","Docházka","Zákazníci","Více"]{XCTAssertTrue(app.tabBars.buttons[tab].exists)};capture("prehled-api",app)}
+    func openMenu(_ item:String,_ app:XCUIApplication){app.tabBars.buttons["Více"].tap();let link=app.buttons[item].firstMatch;for _ in 0..<8{if link.exists && link.isHittable{link.tap();return};app.swipeUp()};XCTAssertTrue(link.waitForExistence(timeout:5));link.tap()}
+    func testOverviewAndPersistentTabs(){let app=launch();for tab in ["Dnes","Asistent","Finance","Více"]{XCTAssertTrue(app.tabBars.buttons[tab].exists)};openMenu("Zakázky",app);XCTAssertTrue(app.navigationBars["Zakázky"].waitForExistence(timeout:10));app.tabBars.buttons["Více"].tap();XCTAssertTrue(app.buttons["Docházka"].firstMatch.waitForExistence(timeout:5));XCTAssertTrue(app.buttons["Zákazníci"].firstMatch.exists);capture("prehled-api",app)}
     func testJobTimeIsNativeAndKeepsDetailFocus(){
-        let app=launch();app.tabBars.buttons["Zakázky"].tap();let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
+        let app=launch();openMenu("Zakázky",app);let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         let time=app.buttons["Pracovní doba"];if !time.isHittable{app.swipeUp()};XCTAssertTrue(time.waitForExistence(timeout:10));time.tap()
         XCTAssertTrue(app.staticTexts["Člověkohodiny · doprava a přestávky jsou zvlášť."].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Zákazníci"].exists);XCTAssertEqual(app.webViews.count,0);capture("pracovni-doba-api",app)
     }
-    func testJobsAndNativeDetail(){let app=launch();app.tabBars.buttons["Zakázky"].tap();let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap();XCTAssertTrue(app.buttons["Servisní protokol"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Přehled"].exists);XCTAssertEqual(app.webViews.count,0);capture("detail-api",app)}
+    func testJobsAndNativeDetail(){let app=launch();openMenu("Zakázky",app);let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap();XCTAssertTrue(app.buttons["Servisní protokol"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Přehled"].exists);XCTAssertEqual(app.webViews.count,0);capture("detail-api",app)}
     func testCompletionEstimateUsesNativeSheetAndStaysInJobDetail(){
         continueAfterFailure=false
-        let app=launch();app.tabBars.buttons["Zakázky"].tap();let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
+        let app=launch();openMenu("Zakázky",app);let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         let edit=app.buttons["Upravit odhad"],bar=app.buttons["job-primary-action"];XCTAssertTrue(edit.waitForExistence(timeout:10))
         // XCTest can report a scrolled control as hittable even when its center is
         // behind the safe-area action bar. Bring its whole frame into the content.
@@ -31,14 +32,14 @@ final class NativeAPIUITests:XCTestCase {
         XCTAssertTrue(app.buttons["Upravit odhad"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Zákazníci"].exists);XCTAssertTrue(app.buttons["Servisní protokol"].exists);XCTAssertEqual(app.webViews.count,0)
         capture("detail-s-odhadem-api",app)
     }
-    func testCustomerContactAndTwoGardens(){let app=launch();app.tabBars.buttons["Zákazníci"].tap();let row=app.staticTexts["Jan Kortus – ukázka"].firstMatch;XCTAssertTrue(row.waitForExistence(timeout:10));capture("zakaznici-api",app);row.tap();XCTAssertTrue(app.staticTexts["Zahrady"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("zakaznik-detail-api",app)}
-    func testMoreAndSettingsProgressiveDisclosure(){let app=launch();app.tabBars.buttons["Více"].tap();XCTAssertTrue(app.buttons["Nastavení"].waitForExistence(timeout:10));capture("vice-api",app);app.buttons["Nastavení"].tap();XCTAssertTrue(app.staticTexts["Moje přihlášení"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("nastaveni-api",app)}
-    func testNewJobCanCloseWithoutCreatingRecord(){let app=launch();app.tabBars.buttons["Zakázky"].tap();let add=app.buttons["Nová zakázka"];XCTAssertTrue(add.waitForExistence(timeout:10));add.tap();XCTAssertTrue(app.buttons["Zavřít"].waitForExistence(timeout:10));app.buttons["Zavřít"].tap();app.buttons["Zahodit koncept"].tap();XCTAssertTrue(app.buttons["Nová zakázka"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0)}
-    func testProtocolFormIsNativeAndReturnsToFocusedDetail(){let app=launch();app.tabBars.buttons["Zakázky"].tap();let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap();app.buttons["Servisní protokol"].tap();let work=app.descendants(matching:.any).matching(identifier:"protocol-work").firstMatch;XCTAssertTrue(work.waitForExistence(timeout:10));work.tap();work.typeText("Kontrola a seřízení systému.");XCTAssertEqual(app.webViews.count,0);capture("protokol-api",app);app.buttons["Zavřít"].tap();XCTAssertTrue(app.buttons["Servisní protokol"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Zakázky"].exists)}
-    func testAttendanceDaysAndMoreNativeModules(){let app=launch();app.tabBars.buttons["Docházka"].tap();XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:10));let days=app.staticTexts["Pracovní dny"].firstMatch;for _ in 0..<12{if days.exists && days.isHittable{break};app.swipeUp()};XCTAssertTrue(days.exists);capture("dochazka-api",app);app.tabBars.buttons["Více"].tap();let material=app.buttons["Materiál"];for _ in 0..<5{if material.isHittable{break};app.swipeUp()};material.tap();XCTAssertTrue(app.staticTexts["Rotační tryska"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("material-api",app)}
+    func testCustomerContactAndTwoGardens(){let app=launch();openMenu("Zákazníci",app);let row=app.staticTexts["Jan Kortus – ukázka"].firstMatch;XCTAssertTrue(row.waitForExistence(timeout:10));capture("zakaznici-api",app);row.tap();XCTAssertTrue(app.staticTexts["Zahrady"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("zakaznik-detail-api",app)}
+    func testMoreAndSettingsProgressiveDisclosure(){let app=launch();app.tabBars.buttons["Více"].tap();XCTAssertTrue(app.buttons["Nastavení"].waitForExistence(timeout:10));capture("vice-api",app);let settings=app.buttons["Nastavení"].firstMatch;for _ in 0..<6{if settings.isHittable{break};app.swipeUp()};settings.tap();XCTAssertTrue(app.staticTexts["Moje přihlášení"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("nastaveni-api",app)}
+    func testNewJobCanCloseWithoutCreatingRecord(){let app=launch();openMenu("Zakázky",app);let add=app.buttons["Nová zakázka"];XCTAssertTrue(add.waitForExistence(timeout:10));add.tap();XCTAssertTrue(app.buttons["Zavřít"].waitForExistence(timeout:10));app.buttons["Zavřít"].tap();app.buttons["Zahodit koncept"].tap();XCTAssertTrue(app.buttons["Nová zakázka"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0)}
+    func testProtocolFormIsNativeAndReturnsToFocusedDetail(){let app=launch();openMenu("Zakázky",app);let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap();app.buttons["Servisní protokol"].tap();let work=app.descendants(matching:.any).matching(identifier:"protocol-work").firstMatch;XCTAssertTrue(work.waitForExistence(timeout:10));work.tap();work.typeText("Kontrola a seřízení systému.");XCTAssertEqual(app.webViews.count,0);capture("protokol-api",app);app.buttons["Zavřít"].tap();XCTAssertTrue(app.buttons["Servisní protokol"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.buttons["Zakázky"].exists)}
+    func testAttendanceDaysAndMoreNativeModules(){let app=launch();openMenu("Docházka",app);XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:10));let days=app.staticTexts["Pracovní dny"].firstMatch;for _ in 0..<12{if days.exists && days.isHittable{break};app.swipeUp()};XCTAssertTrue(days.exists);capture("dochazka-api",app);app.tabBars.buttons["Více"].tap();let material=app.buttons["Materiál"];for _ in 0..<5{if material.isHittable{break};app.swipeUp()};material.tap();XCTAssertTrue(app.staticTexts["Rotační tryska"].waitForExistence(timeout:10));XCTAssertEqual(app.webViews.count,0);capture("material-api",app)}
 
     func testQuickDepartureRequiresExactTimeAndCanBeCancelled(){
-        let app=launch(extra:["--native-api-legacy-jobs-testing"]);app.tabBars.buttons["Zakázky"].tap()
+        let app=launch(extra:["--native-api-legacy-jobs-testing"]);openMenu("Zakázky",app)
         let depart=app.buttons["Jsem na cestě"].firstMatch
         XCTAssertTrue(depart.waitForExistence(timeout:10));depart.tap()
         XCTAssertTrue(app.navigationBars["Jsem na cestě"].waitForExistence(timeout:10))
@@ -49,7 +50,7 @@ final class NativeAPIUITests:XCTestCase {
         XCTAssertEqual(app.webViews.count,0)
     }
     func testSavedProtocolCanBeReopenedWithoutWebRuntime(){
-        let app=launch();app.tabBars.buttons["Zakázky"].tap()
+        let app=launch();openMenu("Zakázky",app)
         let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         app.buttons["Servisní protokol"].tap()
         let work=app.descendants(matching:.any).matching(identifier:"protocol-work").firstMatch;XCTAssertTrue(work.waitForExistence(timeout:10));work.tap();work.typeText("Ověřený nativní zápis.")
@@ -66,7 +67,7 @@ final class NativeAPIUITests:XCTestCase {
     }
 
     func testPersonalDepartureOpensInsideDetailWithoutCompletingJob(){
-        let app=launch();app.tabBars.buttons["Zakázky"].tap()
+        let app=launch();openMenu("Zakázky",app)
         let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         let primary=app.buttons["job-primary-action"];XCTAssertTrue(primary.waitForExistence(timeout:10));XCTAssertEqual(primary.label,"Vyrazit na zakázku")
         primary.tap();XCTAssertTrue(app.navigationBars["Výjezd"].waitForExistence(timeout:10))
@@ -75,7 +76,7 @@ final class NativeAPIUITests:XCTestCase {
         XCTAssertEqual(app.webViews.count,0);capture("detail-osobni-vyjezd-api",app)
     }
     func testGalleryRemainsAvailableWithDriveDisabled(){
-        let app=launch();app.tabBars.buttons["Zakázky"].tap()
+        let app=launch();openMenu("Zakázky",app)
         let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         let gallery=app.buttons["job-quick-photos"];if !gallery.isHittable{app.swipeUp()}
         XCTAssertTrue(gallery.waitForExistence(timeout:10));gallery.tap()
@@ -86,7 +87,7 @@ final class NativeAPIUITests:XCTestCase {
 
     func testReaderCanOpenDiaryEditorWithoutJobManagementActions(){
         let app=XCUIApplication();app.launchArguments=["--native-api-testing","--native-api-reader-testing"];app.launch()
-        XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));app.tabBars.buttons["Zakázky"].tap()
+        XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));openMenu("Zakázky",app)
         let job=app.buttons["native-job-fixture-progress"];XCTAssertTrue(job.waitForExistence(timeout:10));job.tap()
         let diary=app.buttons["Deník realizace"];XCTAssertTrue(diary.waitForExistence(timeout:10));if !diary.isHittable{app.swipeUp()};diary.tap()
         let add=app.buttons["Přidat dnešní zápis"];XCTAssertTrue(add.waitForExistence(timeout:10));add.tap()
@@ -106,7 +107,8 @@ final class NativeOfficeUITests: XCTestCase {
         XCTAssertTrue(request.waitForExistence(timeout: 10)); request.tap()
         XCTAssertTrue(app.navigationBars["P-1001"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Uložit změny"].exists)
-        app.tabBars.buttons["Zákazníci"].tap()
+        app.tabBars.buttons["Více"].tap()
+        tap("Zákazníci", in: app)
         tap("Import tabulky", in: app)
         XCTAssertTrue(app.buttons["Vybrat tabulku ze Souborů"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.webViews.count, 0)
@@ -152,9 +154,14 @@ final class NativeJobVisitUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--native-api-testing", "--native-visit-actions-testing"]
         app.launch()
-        let jobs = app.tabBars.buttons["Zakázky"]
-        XCTAssertTrue(jobs.waitForExistence(timeout: 15))
-        jobs.tap()
+        let more = app.tabBars.buttons["Více"]
+        XCTAssertTrue(more.waitForExistence(timeout: 15))
+        more.tap()
+        let jobsLink = app.buttons["Zakázky"].firstMatch
+        for _ in 0..<7 {
+            if jobsLink.exists && jobsLink.isHittable { jobsLink.tap(); break }
+            app.swipeUp()
+        }
         let job = app.buttons["native-job-fixture-progress"]
         XCTAssertTrue(job.waitForExistence(timeout: 10))
         job.tap()

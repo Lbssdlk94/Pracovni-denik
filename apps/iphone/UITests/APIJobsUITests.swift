@@ -4,10 +4,12 @@ final class APIJobsUITests:XCTestCase {
     override func setUp(){super.setUp();continueAfterFailure=false}
     private func launch(worker:Bool=false,dark:Bool=false,extra:[String]=[])->XCUIApplication{
         let app=XCUIApplication();app.launchArguments=["--native-api-testing","--native-api-jobs-redesign-testing","--native-dashboard-capture-testing"]+(worker ? ["--native-api-worker-testing"] : [])+(dark ? ["--native-ui-dark-testing"] : [])+extra;app.launch()
-        XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));app.tabBars.buttons["Zakázky"].tap()
+        if worker{XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:15))}else{XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15))}
+        openMenu("Zakázky",app)
         XCTAssertTrue(app.buttons["native-job-fixture-progress"].waitForExistence(timeout:15));return app
     }
     private func capture(_ name:String,_ app:XCUIApplication){let a=XCTAttachment(screenshot:app.screenshot());a.name=name;a.lifetime = .keepAlways;add(a)}
+    private func openMenu(_ item:String,_ app:XCUIApplication){app.tabBars.buttons["Více"].tap();let link=app.buttons[item].firstMatch;for _ in 0..<8{if link.exists && link.isHittable{link.tap();return};app.swipeUp()};XCTAssertTrue(link.waitForExistence(timeout:5));link.tap()}
     private func reveal(_ element:XCUIElement,in app:XCUIApplication){
         for _ in 0..<10{
             let top=app.navigationBars.firstMatch.frame.maxY+4,bottom=app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY-6 : app.frame.maxY-90
@@ -18,7 +20,7 @@ final class APIJobsUITests:XCTestCase {
     func testManagerCompactListAndDirectDetail(){
         let app=launch();XCTAssertTrue(app.segmentedControls["jobs-team"].exists);XCTAssertFalse(app.switches["Všechny dny"].exists)
         XCTAssertTrue(app.buttons["jobs-filters"].exists);XCTAssertTrue(app.searchFields.firstMatch.exists);capture("jobs-manager-light",app)
-        app.buttons["native-job-fixture-progress"].tap();XCTAssertTrue(app.navigationBars["Detail zakázky"].waitForExistence(timeout:10));XCTAssertFalse(app.tabBars.firstMatch.exists);XCTAssertEqual(app.webViews.count,0)
+        app.buttons["native-job-fixture-progress"].tap();XCTAssertTrue(app.navigationBars["Detail zakázky"].waitForExistence(timeout:10));XCTAssertTrue(app.tabBars.firstMatch.exists);XCTAssertEqual(app.webViews.count,0)
     }
     func testTodayTomorrowAndActiveInstallationFromPreviousMonth(){
         let app=launch();XCTAssertTrue(app.buttons["native-job-fixture-progress"].exists)

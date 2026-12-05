@@ -4,7 +4,9 @@ final class APIAttendanceUITests:XCTestCase {
     override func setUp(){super.setUp();continueAfterFailure=false}
     private func launch(worker:Bool=false,extra:[String]=[])->XCUIApplication{
         let app=XCUIApplication();app.launchArguments=["--native-api-testing","--native-api-attendance-redesign-testing","--native-dashboard-capture-testing"]+(worker ? ["--native-api-worker-testing"] : [])+extra;app.launch()
-        XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));app.tabBars.buttons["Docházka"].tap();XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:15));XCTAssertTrue(app.staticTexts["attendance-live-clock"].waitForExistence(timeout:15));return app
+        if worker{XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:15))}
+        else{XCTAssertTrue(app.staticTexts["native-overview-title"].waitForExistence(timeout:15));app.tabBars.buttons["Více"].tap();let link=app.buttons["Docházka"].firstMatch;for _ in 0..<8{if link.exists && link.isHittable{link.tap();break};app.swipeUp()};XCTAssertTrue(link.waitForExistence(timeout:5));link.tap()}
+        XCTAssertTrue(app.navigationBars["Docházka"].waitForExistence(timeout:15));XCTAssertTrue(app.staticTexts["attendance-live-clock"].waitForExistence(timeout:15));return app
     }
     private func label(_ expected:String,_ element:XCUIElement){expectation(for:NSPredicate(format:"label == %@",expected),evaluatedWith:element);waitForExpectations(timeout:15)}
     private func capture(_ name:String,_ app:XCUIApplication){let a=XCTAttachment(screenshot:app.screenshot());a.name=name;a.lifetime = .keepAlways;add(a)}
