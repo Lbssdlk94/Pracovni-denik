@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {extname, join} from 'node:path';
 import {createRequire} from 'node:module';
 import {durationChoiceResult, durationFromParts, durationLabel, plannedEnd, termSpan} from '../web/planning-model.js';
@@ -108,7 +108,7 @@ test('Picker clicks store minutes and rewrite each day end without touching work
   await new Promise(resolve=>server.listen(0, '127.0.0.1', resolve));
   let browser;
   try{
-    browser = await chromium.launch({args:['--no-sandbox']});
+    browser = await chromium.launch({executablePath:existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined,args:['--no-sandbox']});
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error=>errors.push(String(error)));

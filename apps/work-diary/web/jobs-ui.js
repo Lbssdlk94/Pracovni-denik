@@ -5,7 +5,7 @@ import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-plann
 import {bindDialogBack,pushViewBack} from './view-back-stack.js';
 import {completionMiniMarkup} from './job-completion-model.js?v=completion-v1';
 import {openQuickJobNote} from './job-quick-note-ui.js?v=technician-v26';
-import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=editable-forms-v28';
+import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=job-detail-v36';
 import {assignmentFiles} from './job-attachments-ui.js?v=technician-v26';
 import {mountJobInvoices} from './job-invoices-ui.js?v=invoice-read-v1';
 import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=completion-v1';
@@ -48,37 +48,6 @@ import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));
 const JOB_STATES={planned:'Naplánováno',on_way:'Na cestě',in_progress:'Probíhá',done:'Hotovo',incomplete:'Nedokončeno'};
 const fieldTabs=new Map();
-function fieldInstallDetailTabs(root, job){
-  if(!root||root.querySelector('[data-field-tabs]')) return;
-  const hasDiary=job?.jobType==='installation';
-  const panes={prace:['.job-detail-summary','.job-completion','#job-work-time','.job-work-accordion','.job-schedule-section','.job-reason','.job-additional-data','.job-detail-contact','.job-invoices-section'], zapis:['#job-garden-defects']};
-  for(const [name, selectors] of Object.entries(panes)) for(const selector of selectors) root.querySelectorAll(selector).forEach(node=>node.setAttribute('data-field-pane', name));
-  const zapis=document.createElement('div');
-  zapis.dataset.fieldPane='zapis';
-  zapis.className='field-zapis-actions';
-  zapis.innerHTML=hasDiary?'':'<button type="button" class="btn" data-field-assistant>Zapsat s asistentem</button>'+(root.querySelector('#job-tab-diary')?'<button type="button" class="btn" data-field-diary>Deník realizace</button>':'')+'<p class="mini-empty">Návrh textu a materiálu se uloží až po vašem potvrzení. Samo se neodešle zákazníkovi a zakázku nedokončí.</p>';
-  const links=document.createElement('div');
-  links.dataset.fieldPane='prace';
-  links.className='field-zapis-actions';
-  links.innerHTML=(job?.customerId?'<button type="button" class="btn" data-field-customer>Zákazník</button>':'')+(job?.gardenId?'<button type="button" class="btn" data-field-garden>Zahrada</button>':'');
-  (root.querySelector('#job-garden-defects')||root.querySelector('.job-additional-data')||root.querySelector('.job-detail-summary'))?.before(zapis);
-
-  if(links.childElementCount) zapis.after(links);
-  const bar=document.createElement('div');
-  bar.className='field-detail-tabs';
-  bar.dataset.fieldTabs='1';
-  bar.setAttribute('role','tablist');
-  bar.innerHTML='<button type="button" data-field-tab="prace" aria-selected="true">Práce</button><button type="button" data-field-tab="zapis" aria-selected="false">'+(hasDiary?'Deník realizace':'Zápis')+'</button>';
-  (root.querySelector('.job-detail-customer')||root).after(bar);
-  const saved=['prace','zapis'].includes(fieldTabs.get(root.dataset.detailJob))?fieldTabs.get(root.dataset.detailJob):'prace';
-  root.dataset.fieldTab=saved;
-  bar.querySelectorAll('[data-field-tab]').forEach(button=>button.setAttribute('aria-selected', String(button.dataset.fieldTab===saved)));
-  bar.addEventListener('click', event=>{const tab=event.target.closest('[data-field-tab]'); if(!tab) return; const photosPanel=root.querySelector('#job-photos-panel'); if(photosPanel&&!photosPanel.hidden) root.querySelector('#job-photos-back')?.click(); const diary=root.querySelector('#job-diary-panel'); if(diary&&!diary.hidden) root.querySelector('#job-tab-overview')?.click(); root.dataset.fieldTab=tab.dataset.fieldTab; fieldTabs.set(root.dataset.detailJob, tab.dataset.fieldTab); bar.querySelectorAll('[data-field-tab]').forEach(button=>button.setAttribute('aria-selected', String(button===tab))); if(hasDiary&&tab.dataset.fieldTab==='zapis')root.querySelector('#job-tab-diary')?.click();});
-  zapis.querySelector('[data-field-assistant]')?.addEventListener('click', ()=>document.dispatchEvent(new CustomEvent('open-work-assistant', {detail:{jobId:root.dataset.detailJob}})));
-  zapis.querySelector('[data-field-diary]')?.addEventListener('click', ()=>root.querySelector('#job-tab-diary')?.click());
-  links.querySelector('[data-field-customer]')?.addEventListener('click', ()=>document.dispatchEvent(new CustomEvent('open-linked-customer', {detail:{id:job.customerId}})));
-  links.querySelector('[data-field-garden]')?.addEventListener('click', ()=>document.dispatchEvent(new CustomEvent('open-linked-garden', {detail:{id:job.gardenId}})));
-}
 export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpenDrive,onOpenWork,db,esc,getSession,getGardens,showModal,modal,toast,isOnline=()=>navigator.onLine}){
  const mapUI=createJobMapUI({db,esc,toast,getSession,onIdle:()=>{if(deferredPaint){deferredPaint=false;paint(true);}},onOpen:id=>details(id),onUpdated:job=>{const row=data?.find(j=>j.id===job.id);if(row)row.geocode=job.geocode;}});
  const tool=key=>featureEnabled(key,getSession()?.features);
@@ -256,24 +225,135 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
    if(!job||sequence!==detailSequence||who!==jobCacheScope(getSession())||!root.isConnected||!modal.contains(root))return;
    if(!interacted&&!photosUI.hasChanges()&&!diaryUI.hasChanges()&&!timeUI.hasChanges()&&!completionController?.hasChanges()){const top=modal.scrollTop;renderDetails(job,true,initialView||detailViews.get(id));modal.scrollTop=top;return;}
    status.textContent='';status.hidden=true;if(job.gardenId)gardenHistory?.()?.alert(root.querySelector('#job-garden-defects'),{gardenId:job.gardenId,jobId:job.id});
-   const contact=root.querySelector('[data-job-contact-slot]');if(contact&&!contact.contains(document.activeElement)){const wasOpen=contact.querySelector('details')?.open;contact.innerHTML=detailContact(job);if(wasOpen&&contact.querySelector('details'))contact.querySelector('details').open=true;}
+   refreshDetailCall(root,job);const contact=root.querySelector('[data-job-contact-slot]');if(contact&&!contact.contains(document.activeElement)){const wasOpen=contact.querySelector('details')?.open;contact.innerHTML=detailContact(job);if(wasOpen&&contact.querySelector('details'))contact.querySelector('details').open=true;}
    if(job.version!==snapshot.version){status.hidden=false;status.innerHTML='Údaje zakázky se změnily. <button class="text-link" type="button" data-refresh-detail>Obnovit detail</button>';status.querySelector('button').onclick=()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Obnovit detail? Rozepsaný deník zůstane uložený v zařízení.'))return;details(id,true,detailViews.get(id)).catch(e=>toast(e.message,true));};}
   }).catch(error=>{if(!root.isConnected||!modal.contains(root))return;if([401,403,404].includes(error.status)){modal.close();data=null;upcoming=[];paint(true);return;}if(who===jobCacheScope(getSession())){status.hidden=false;status.textContent='Aktuálnost údajů se nepodařilo ověřit. Před změnou zakázky je nutné připojení.';}});
   return root;
  }
+ function refreshDetailCall(root,job){
+  const quick=root.querySelector('.job-detail-quick-actions');if(!quick)return;
+  const phone=job.customerContact?.phones?.find(p=>/[0-9]/.test(p.number||''))?.number||job.customerContact?.phone;
+  const old=quick.querySelector('[data-detail-call]');
+  if(!phone||getSession()?.features.customers===false){old?.remove();return;}
+  if(old){old.href=customerTelephone(phone);return;}
+  const link=document.createElement('a');link.className='btn';link.dataset.detailCall='';link.href=customerTelephone(phone);link.innerHTML=interfaceIcon('phone')+'<span>Zavolat</span>';
+  quick.insertBefore(link,quick.querySelector('[data-technician-photo],[data-technician-note]'));
+ }
+ function refineJobDetail(job,{signal}){
+  const root=modal.querySelector('.job-detail-content'),overview=root.querySelector('#job-overview-panel');
+  const summary=root.querySelector('.job-detail-summary'),brief=root.querySelector('.job-work-brief');
+  const quick=root.querySelector('.technician-actions'),menu=modal.querySelector('.job-menu-items'),footer=root.querySelector('.sticky-action-bar');
+  const facts=document.createElement('div');facts.className='job-detail-facts';
+  for(const selector of ['.visit-time','.job-detail-person','.job-detail-address','.job-arrival']){
+   const node=summary.querySelector(selector);if(node){if(selector==='.visit-time')node.insertAdjacentHTML('afterbegin',interfaceIcon('calendar'));if(selector==='.job-arrival')node.insertAdjacentHTML('afterbegin',interfaceIcon('navigate'));facts.append(node);}
+  }
+  const trip=job.myTime?.active;
+  if(trip?.jobId===job.id&&trip.kind==='travel'&&trip.arrivalTime&&!facts.querySelector('.job-arrival')){
+   const arrival=document.createElement('p');arrival.className='job-arrival';arrival.innerHTML=interfaceIcon('navigate')+'<span>Předpokládaný příjezd '+esc(trip.arrivalTime)+'</span>';facts.append(arrival);
+  }
+  summary.append(facts);
+  const title=summary.querySelector('.job-work-heading');if(title)root.querySelector('.job-detail-customer').append(title);
+  const contact=summary.querySelector('[data-job-contact-slot]');if(contact)brief.append(contact);
+  const canWrite=!!getSession()?.permissions.write&&!getSession()?.rolePreview?.active;
+  const note=quick?.querySelector('[data-technician-note]');
+  if(note&&!canWrite)note.remove();
+  if(quick){
+   quick.className='job-detail-quick-actions';
+   const navigation=navigateButton(job);
+   if(navigation)quick.insertAdjacentHTML('afterbegin',navigation);
+   refreshDetailCall(root,job);
+   const photo=quick.querySelector('[data-technician-photo]');
+   if(photo)photo.innerHTML=interfaceIcon('photo')+'<span>Fotky</span>';
+   if(note&&note.isConnected)note.innerHTML=interfaceIcon('record')+'<span>Práce / materiál</span>';
+   const call=quick.querySelector('a[href^="tel:"]');if(call)quick.insertBefore(call,photo||note);
+   summary.after(quick);
+  }
+  const accordion=(node,title,icon,description)=>{
+   if(!node)return null;
+   let section=node;
+   if(node.tagName!=='DETAILS'){section=document.createElement('details');node.before(section);section.append(node);}
+   section.classList.add('job-document-section');
+   let heading=section.querySelector(':scope > summary');
+   if(!heading){heading=document.createElement('summary');section.prepend(heading);}
+   heading.innerHTML=interfaceIcon(icon)+'<span><strong>'+esc(title)+'</strong><small>'+esc(description)+'</small></span>'+interfaceIcon('chevron');
+   return section;
+  };
+  const documents=document.createElement('div');documents.className='job-documentation';brief.after(documents);
+  const sections=[
+   [root.querySelector('#job-work-time'),'Pracovní doba','clock','Člověkohodiny a tým'],
+   [root.querySelector('[data-job-forms]')?.closest('details'),'Formuláře a protokoly','record','Vyplnit nebo otevřít dokument'],
+   [root.querySelector('[data-job-closeout]')?.closest('details'),'Výkazy a kontrola práce','check','Pracovní zápisy a schvalování'],
+   [root.querySelector('[data-job-invoices]')?.closest('details'),'Faktury zakázky','record','Doklady a úhrady'],
+   [summary.querySelector('[data-job-handoff]'),'Historie převzetí','customers','Předání a odpovědi techniků'],
+   [root.querySelector('.job-additional-data'),'Doplňující údaje','info','Harmonogram a historie zakázky']
+  ];
+  for(const [node,title,icon,description] of sections){const section=accordion(node,title,icon,description);if(section)documents.append(section);}
+  const makeLink=(title,icon,target,after)=>{
+   if(!target)return;
+   const content=document.createElement('div'),button=document.createElement('button');button.type='button';button.className='btn';button.textContent='Otevřít '+title.toLocaleLowerCase('cs');button.onclick=()=>target.click();content.append(button);documents.append(content);
+   const section=accordion(content,title,icon,'Zobrazit a doplnit záznamy');section.dataset.detailSection=icon;if(after)after.after(section);else documents.prepend(section);
+  };
+  makeLink('Deník realizace','record',root.querySelector('#job-tab-diary'),documents.querySelector('#job-work-time'));
+  makeLink('Fotodokumentace','photo',root.querySelector('#job-jump-photos'),root.querySelector('[data-job-forms]')?.closest('details'));
+  const schedule=root.querySelector('.job-schedule-section');
+  if(schedule)root.querySelector('.job-additional-data .accordion-content')?.prepend(schedule);
+  overview.querySelectorAll(':scope > button').forEach(button=>{if(button.textContent==='Deník realizace a starší zápisy')button.remove();});
+  const pause=footer.querySelector('[data-job-own-pause]');if(pause)menu.append(pause);
+  const progress=footer.querySelector('[data-job-progress],[data-job-depart]');
+  if(progress){
+   const action=nextAction(job);
+   if(action?.kind==='departure'){
+    progress.innerHTML=interfaceIcon('navigate')+'Vyrazit na zakázku';
+    footer.insertAdjacentHTML('afterbegin',navigateButton(job));
+   }else if(job.status==='on_way'&&action?.kind!=='closeout'){
+    progress.innerHTML=interfaceIcon('pin')+'Jsem na místě';
+    const arrival=menu.querySelector('[data-job-depart]');if(arrival){arrival.textContent='Upravit příjezd';footer.append(arrival);}
+   }else if(action?.kind==='closeout'){
+    progress.innerHTML=interfaceIcon('check')+'Dokončit práci';
+    if(note?.isConnected){const write=document.createElement('button');write.type='button';write.className='btn';write.textContent='Zapsat práci';write.onclick=()=>note.click();footer.prepend(write);}
+   }
+  }else if(['done','incomplete'].includes(job.status)){
+   const state=document.createElement('span');state.className='job-review-state';state.textContent=JOB_STATES[job.status];footer.prepend(state);
+  }
+  for(const [label,event,detail] of [
+   ...(job.customerId&&getSession()?.features.customers!==false?[['Zákazník','open-linked-customer',{id:job.customerId}]]:[]),
+   ...(job.gardenId?[['Zahrada','open-linked-garden',{id:job.gardenId}]]:[]),
+   ...(canWrite?[['Zapsat s asistentem','open-work-assistant',{jobId:job.id}]]:[])
+  ]){
+   const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=label;
+   button.onclick=()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsané změny?'))return;menu.closest('details').open=false;document.dispatchEvent(new CustomEvent(event,{detail}));};menu.append(button);
+  }
+  const updateCounts=()=>{
+   const pairs=[['#job-work-time','.job-time-total strong','Odpracováno · '],['[data-job-closeout]',null,'Výkazy · '],['[data-job-forms]',null,'Dokumenty · ']];
+   const diaryCount=root.querySelector('.diary-summary>span')?.textContent;
+   const diaryLabel=root.querySelector('[data-detail-section="record"] summary small');
+   if(diaryCount&&diaryLabel&&diaryLabel.textContent!==diaryCount)diaryLabel.textContent=diaryCount;
+   const photoCount=root.querySelector('.photo-count strong')?.textContent;
+   const photoLabel=root.querySelector('[data-detail-section="photo"] summary small');
+   if(photoCount!=null&&photoLabel&&photoLabel.textContent!=='Fotografie · '+photoCount)photoLabel.textContent='Fotografie · '+photoCount;
+   for(const [selector,source,prefix] of pairs){
+    const node=root.querySelector(selector),label=node?.closest('details')?.querySelector(':scope > summary small');
+    if(!label)continue;
+    const value=selector==='#job-work-time'?node.querySelector(source)?.textContent:node.dataset.recordCount;
+    if(value!=null&&label.textContent!==prefix+value)label.textContent=prefix+value;
+   }
+  };
+  const observer=new MutationObserver(updateCounts);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-record-count']});signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+ }
  function detailContact(job){const phone=getSession()?.features.customers!==false?job.customerContact?.phones?.find(p=>/[0-9]/.test(p.number||'')):null,more=getSession()?.features.customers!==false&&job.customerContact&&Array.isArray(job.customerContact.phones)?customerContactMarkup(job.customerContact,esc).replace(/<h3>.*?<\/h3>/,''):'';return (phone?'<a class="btn job-customer-call" href="'+esc(customerTelephone(phone.number))+'">'+interfaceIcon('phone')+'Zavolat zákazníkovi</a>':'')+(more?Accordion('Další kontaktní údaje',more,{className:'job-detail-contact'}):'');}
  async function moveOneTerm(job,button){const terms=(job.terms||[]).map(term=>({date:term.date,start:term.start,end:term.end,people:[...(term.people||[])],note:term.note||'',status:term.status||'planned'}));const index=Number(button.dataset.moveTerm??button.dataset.finishTerm);if(!terms[index])return;if(button.hasAttribute('data-move-term')){const date=button.closest('article').querySelector('[data-move-date]').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||terms.some((term,i)=>i!==index&&term.date===date))throw Error('Tento den už v harmonogramu je nebo datum není platné.');terms[index]={...terms[index],date};}else terms[index]={...terms[index],status:terms[index].status==='done'?'planned':'done'};terms.sort((a,b)=>a.date.localeCompare(b.date));await saveJobWithWarnings(db,job.id,{version:job.version,title:job.title,jobType:job.jobType||'service',status:job.status,incompleteReason:job.incompleteReason||'',description:job.description||'',dueDate:terms[0].date,startTime:job.startTime||'',endTime:job.endTime||'',address:job.address||'',city:job.city||'',customerId:job.customerId||null,customerName:job.customerName||'',customerAddressId:job.customerAddressId||null,gardenId:job.gardenId||null,assignedTo:job.assignedTo||'',assignedTos:job.assignedTos||[],terms});toast(button.hasAttribute('data-move-term')?'Přesunutý je jen tento den.':'Dokončený je jen tento den.');await load(false,true);await details(job.id,true);}
- function renderDetails(job,modalOnly=false,initialView=null,deferExtras=false){const id=job.id,origin={x:scrollX,y:scrollY,who:actor()};if(!modalOnly&&matchMedia('(min-width:1200px)').matches){showPanel(job);return;}
+ function renderDetails(job,modalOnly=false,initialView=null,deferExtras=false){const id=job.id,origin={x:scrollX,y:scrollY,who:actor()};
 
   const timeWasOpen=modal.open&&modal.querySelector('[data-detail-job]')?.dataset.detailJob===id&&modal.querySelector('#job-work-time')?.open;
   const customer=job.customerName||job.customerContact?.name||scheduledJobTitle(job),address=jobMapAddress(job),hasDiary=job.jobType==='installation',photosAllowed=getSession()?.features.drivePhotos!==false;
   const workLabel=distinctWorkLabel(scheduledJobTitle(job),customer);
   const navigation=jobNavigationLink(job);
   showModal('Detail zakázky',`<div data-jobs-dialog class="job-detail-content" data-detail-job="${esc(id)}"><p class="mini-empty" data-detail-refresh role="status" hidden></p><div class="job-detail-customer"><h3>${esc(customer)}</h3>${job.gardenName&&job.gardenName!==customer?'<small>'+esc(job.gardenName)+'</small>':''}</div>${hasDiary?`<div class="job-detail-tabs${mobile()?' technician-extended-tabs':''}" role="tablist" aria-label="Zobrazení zakázky"><button type="button" role="tab" id="job-tab-overview" data-job-detail-tab="overview" aria-controls="job-overview-panel" aria-selected="true">${interfaceIcon('overview')} Přehled zakázky</button><button type="button" role="tab" id="job-tab-diary" data-job-detail-tab="diary" aria-controls="job-diary-panel" aria-selected="false" tabindex="-1">${interfaceIcon('record')} Deník realizace</button></div>`:''}<div id="job-overview-panel" ${hasDiary?'role="tabpanel" aria-labelledby="job-tab-overview"':''}><section class="job-detail-summary">${workLabel?`<h3 class="job-work-heading">${esc(workLabel)}</h3>`:''}<div class="job-completion-line">${completionMiniMarkup(job,esc)}${canEditCompletion(getSession())?'<button type="button" class="job-completion-pencil" data-mini-completion-edit aria-label="Upravit procento dokončení" title="Upravit odhad">✎</button>':''}</div>${canEditCompletion(getSession())?'<div class="job-mini-editor" hidden>'+jobCompletionMarkup(job,esc,{editable:true})+'</div>':''}${VisitTime(job,esc,{detail:true})}<div class="job-card-labels">${StatusBadge(job,esc)}${protocolBadge(job,esc)}${closeoutBadge(job,esc)}<span class="job-kind">${JOB_TYPES[job.jobType]||JOB_TYPES.service}</span>${workspaceBadge(job.discipline,esc)}${job.serviceApproval==='pending'?'<span class="subscription-payment payment-partial">Návrh ke schválení</span>':''}</div>${AvatarStack(job,esc,people)}${scheduleMarkup(job,people,esc)}${address?`<${navigation?'a':'div'} class="job-detail-address" ${navigation?'href="'+esc(navigation)+'" target="'+(navigation.startsWith('geo:')?'_self':'_blank')+'" rel="noopener noreferrer" aria-label="Navigovat na adresu '+esc(address)+'"':''}>${interfaceIcon('pin')}<span>${esc(shortJobAddress(address))}</span>${navigation?'<strong>Navigovat '+interfaceIcon('chevron')+'</strong>':''}</${navigation?'a':'div'}>`:''}<div data-job-contact-slot>${detailContact(job)}</div>${tool('jobHandoffs')?handoffSummary(job,esc):''}${travelInfo(job)}${photosAllowed?'<button class="btn" type="button" id="job-jump-photos" hidden>'+interfaceIcon('photo')+'Fotodokumentace</button>':''}</section>${Accordion('Formuláře a protokoly','<div data-job-forms></div>')}${Accordion('Výkazy a kontrola práce','<div data-job-closeout></div>',{open:!mobile()&&!!job.closeoutPending})}${tool('attendance')?timeUI.markup():''}<section class="job-work-accordion job-work-brief" aria-label="Zadání práce"><h3>Zadání práce</h3>${job.description?'<p class="job-full-description">'+esc(job.description)+'</p>':'<p class="mini-empty">Podrobné zadání zatím není vyplněné.</p>'}</section>${job.status==='incomplete'?`<div class="job-reason"><strong>Důvod nedokončení</strong><p>${esc(job.incompleteReason)}</p></div>`:''}<div id="job-garden-defects" class="garden-defect-alert">${deferExtras&&job.gardenId&&getSession()?.features.defects!==false?'<p class="mini-empty">Načítám závady zahrady…</p>':''}</div>${manager()&&!getSession()?.rolePreview?.active?Accordion('Faktury zakázky','<div data-job-invoices></div>',{className:'job-invoices-section',open:initialView==='invoices'}):''}${Accordion('Doplňující údaje',`<p><strong>ID zakázky:</strong> ${esc(job.id)}<br><strong>Založeno:</strong> ${new Date(job.createdAt).toLocaleDateString('cs-CZ',{timeZone:'Europe/Prague'})}</p>${job.attempts?.length?'<details class="job-attempt-history"><summary>Předchozí nedokončené pokusy ('+job.attempts.length+')</summary>'+job.attempts.map(a=>'<article><strong>'+esc(a.snapshot.dueDate||date(new Date(a.endedAt).toISOString().slice(0,10)))+' · '+esc(a.snapshot.plannedStart||a.snapshot.startTime||'Čas neurčen')+'</strong><p>'+esc(a.snapshot.assignedName||a.actorName)+'</p><p>'+esc(a.reason)+'</p></article>').join('')+'</details>':''}${job.gardenName?`<p><strong>Zahrada:</strong> ${esc(job.gardenName)}</p>`:''}${job.city?`<p><strong>Město:</strong> ${esc(job.city)}</p>`:''}<p class="job-schedule-meaning"><strong>Původní plánovací údaje:</strong> ${esc(scheduleText(job))}</p>`,{className:'job-additional-data'})}</div>${hasDiary?`<section id="job-diary-panel" role="tabpanel" aria-labelledby="job-tab-diary" hidden>${diaryUI.markup()}</section>`:''}${photosAllowed?`<section id="job-photos-panel" aria-label="Fotodokumentace zakázky" hidden><button class="btn" type="button" id="job-photos-back">← Zpět na práci</button>${photosUI.markup()}</section>`:''}${StickyActionBar({travel:getSession()?.permissions.write&&tool('attendance')&&job.myTime?.active?.jobId===job.id&&['work','break'].includes(job.myTime.active.kind)?'<button type="button" class="btn job-pause-button" data-job-own-pause data-pause-action="'+(job.myTime.active.kind==='break'?'work':'break')+'">'+ (job.myTime.active.kind==='break'?'▶ Pokračovat':'Ⅱ Pauza')+'</button>':'',protocol:progressButton(job,true)})}</div>`);
-  const detailLifecycle=new AbortController(),detailSignal=detailLifecycle.signal;bindDialogBack(modal,{signal:detailSignal});if(!mobile())fieldInstallDetailTabs(modal.querySelector('.job-detail-content'), job);else modal.querySelector('.job-detail-content').classList.add('technician-detail');const bar=modal.querySelector('.sticky-action-bar'),barSize=new ResizeObserver(()=>modal.style.setProperty('--job-action-height',bar.getBoundingClientRect().height+'px'));barSize.observe(bar);
+  const detailLifecycle=new AbortController(),detailSignal=detailLifecycle.signal;bindDialogBack(modal,{signal:detailSignal});modal.querySelector('.job-detail-content').classList.add('job-detail-refined');const bar=modal.querySelector('.sticky-action-bar'),barSize=new ResizeObserver(()=>modal.style.setProperty('--job-action-height',bar.getBoundingClientRect().height+'px'));barSize.observe(bar);
   const attachmentHost=modal.querySelector('.job-work-brief');assignmentFiles({host:attachmentHost,db,jobId:id,esc}).refresh();const overviewHost=modal.querySelector('#job-overview-panel'),brief=modal.querySelector('.job-work-brief');modal.querySelector('.job-detail-summary').after(brief);const bottomTime=modal.querySelector('#job-work-time');if(bottomTime)overviewHost.append(bottomTime);if(mobile()&&hasDiary){const diaryLink=document.createElement('button');diaryLink.type='button';diaryLink.className='btn';diaryLink.textContent='Deník realizace a starší zápisy';diaryLink.onclick=()=>{modal.querySelector('.job-detail-tabs')?.classList.remove('technician-extended-tabs');modal.querySelector('#job-tab-diary')?.click();};overviewHost.insertBefore(diaryLink,bottomTime||null);}
   const header=modal.querySelector('.modal-head'),close=header.querySelector('[data-close]');header.prepend(close);
   header.insertAdjacentHTML('beforeend',`<details class="job-detail-menu"><summary aria-label="Další akce zakázky"><svg class="interface-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="job-menu-items">${job.status==='on_way'&&canTravel(job)?'<button class="btn" type="button" data-job-depart="'+esc(id)+'">Upravit příjezd</button>':''}${manager()?'<button class="btn" type="button" data-job-edit="'+esc(id)+'">Upravit zakázku</button>':''}${job.gardenId&&getSession()?.permissions.write&&getSession()?.features.defects!==false?'<button class="btn" type="button" id="job-menu-defect">Přidat závadu</button>':''}${getSession()?.features.notifications!==false?'<button class="btn" type="button" id="job-menu-notifications">Upozornění</button>':''}${manager()?'<button class="btn danger" type="button" id="job-detail-delete">Smazat zakázku</button>':''}${getSession()?.user.role!=='worker'?'<button type="button" class="btn" id="job-open-service">Servisní protokol</button>':''}<p class="form-message" role="status" id="job-menu-message"></p></div></details>`);
+  if(getSession()?.permissions.write&&!getSession()?.rolePreview?.active)header.querySelector('.job-menu-items').insertAdjacentHTML('afterbegin','<button type="button" class="btn" data-job-status="'+esc(id)+'">Změnit stav práce</button>');
   const menu=header.querySelector('.job-detail-menu'),menuController=new AbortController();menu.hidden=!menu.querySelector('button');
   for(const button of modal.querySelectorAll('[data-move-term],[data-finish-term]'))button.addEventListener('click',()=>moveOneTerm(job,button).catch(error=>toast(error.message,true)),{signal:detailSignal});
 
@@ -294,7 +374,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   const invoiceRoot=modal.querySelector('[data-job-invoices]');if(invoiceRoot)mountJobInvoices(invoiceRoot,{job,db,getSession,esc,toast,signal:detailSignal});
   {
    const quick=document.createElement('div');quick.className='technician-actions';quick.innerHTML=(photosAllowed?'<button class="btn primary" type="button" data-technician-photo>Fotky</button>':'')+'<button class="btn" type="button" data-technician-note>Zapsat práci / materiál</button>';modal.querySelector('.job-work-brief').after(quick);
-   quick.querySelector('[data-technician-photo]')?.addEventListener('click',()=>modal.querySelector('#job-jump-photos')?.click());quick.querySelector('[data-technician-note]').onclick=async()=>{try{await openQuickJobNote({id:job.id,db,esc,getSession,showModal,modal,toast,onSaved:async()=>{await load(false,true);await details(job.id,true);},onFull:()=>onOpenWork?.(job.id,{onReturn:()=>details(job.id,true)})});if(modal.querySelector('#job-quick-note'))bindDetailReturn(job.id,'overview',0);}catch(e){toast(e.message,true);}};quick.querySelector('[data-technician-break]')?.addEventListener('click',()=>timeUI.begin('break').catch(e=>toast(e.message,true)));
+   quick.querySelector('[data-technician-photo]')?.addEventListener('click',()=>modal.querySelector('#job-jump-photos')?.click());quick.querySelector('[data-technician-note]').onclick=async()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsané změny a zapsat práci?'))return;try{await openQuickJobNote({id:job.id,db,esc,getSession,showModal,modal,toast,onSaved:async()=>{await load(false,true);await details(job.id,true);},onFull:()=>onOpenWork?.(job.id,{onReturn:()=>details(job.id,true)})});if(modal.querySelector('#job-quick-note'))bindDetailReturn(job.id,'overview',0);}catch(e){toast(e.message,true);}};quick.querySelector('[data-technician-break]')?.addEventListener('click',()=>timeUI.begin('break').catch(e=>toast(e.message,true)));
 
   }
   modal.querySelector('[data-mini-completion-edit]')?.addEventListener('click',()=>{const editor=modal.querySelector('.job-mini-editor');editor.hidden=false;editor.querySelector('[data-completion-edit]').click();editor.querySelector('input[type=range]')?.focus();},{signal:detailSignal});
@@ -306,11 +386,19 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   const closeoutRoot=modal.querySelector('[data-job-closeout]');closeoutUI.mount(closeoutRoot,job).catch(e=>{if(closeoutRoot?.isConnected)closeoutRoot.textContent=e.message;});
   if(!tool('jobHandoffs'))modal.querySelectorAll('[data-job-handoff]').forEach(b=>b.remove());modal.querySelector('[data-job-handoff]')?.addEventListener('click',()=>handoffsUI.open(job.id).catch(e=>toast(e.message,true)));
   const openDetailAction=async(action,label)=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a '+label+'?'))return;try{await action(id);}catch(e){toast(e.message,true);}};modal.querySelector('[data-job-progress]')?.addEventListener('click',()=>openDetailAction(jobId=>changeStatus(jobId,{advanceFrom:job.status,returnToDetail:true,detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop}),'změnit stav'));modal.querySelector('[data-job-status]')?.addEventListener('click',()=>{const detailView=detailViews.get(id)||'overview',detailScroll=modal.scrollTop;return openDetailAction(jobId=>changeStatus(jobId,{returnToDetail:true,detailView,detailScroll}),'změnit stav');});modal.querySelector('[data-job-edit]')?.addEventListener('click',()=>openDetailAction(jobId=>edit(jobId,null,{detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop}),'upravit zakázku'));modal.querySelector('#job-detail-delete')?.addEventListener('click',e=>run(()=>removeJob(job,e.currentTarget))());modal.classList.add('job-detail-dialog');modal.querySelector('[data-close]').addEventListener('click',e=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Zavřít rozepsanou zakázku? Denní zápis zůstane uložený v tomto zařízení; neodeslaný výběr ostatních fotografií se zahodí.')){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});modal.querySelector('[data-job-depart]')?.addEventListener('click',async()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a zadat příjezd?'))return;try{await depart(id,{inDetail:true,detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop});}catch(e){toast(e.message,true);}});modal.querySelector('#job-open-service')?.addEventListener('click',async()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a otevřít servisní protokol?'))return;try{const detailView=detailViews.get(id)||'overview',detailScroll=modal.scrollTop;await onOpenWork?.(id,{onReturn:async()=>{await load(false,true);await details(id,true,detailView);modal.scrollTop=detailScroll;}});}catch(e){toast(e.message,true);}});
+  refineJobDetail(job,{signal:detailSignal});
   return modal.querySelector('.job-detail-content');
  }
  async function edit(id,seed=null,detailReturn=null){
   if(!manager())return;if(!online())throw new Error('Zakázky zadávejte s připojením k internetu.');
-  const ticket=epoch,who=actor(),[loadedJob,team,picker,loadedGardens]=await Promise.all([id?fresh(id):Promise.resolve(null),db.request('/api/jobs/people'),getSession()?.features.customers!==false?db.request('/api/customers'):Promise.resolve({customers:[],nextCursor:null}),getSession()?.features.gardens!==false?db.getGardens():Promise.resolve([])]);
+  const ticket=epoch,who=actor();
+  const readInputs=()=>Promise.all([id?fresh(id):Promise.resolve(null),db.request('/api/jobs/people'),getSession()?.features.customers!==false?db.request('/api/customers'):Promise.resolve({customers:[],nextCursor:null}),getSession()?.features.gardens!==false?db.getGardens():Promise.resolve([])]);
+  let inputs;
+  try{inputs=await readInputs();}catch(error){
+   if(error.code!=='read_invalidated'||ticket!==epoch||who!==actor())throw error;
+   inputs=await readInputs();
+  }
+  const [loadedJob,team,picker,loadedGardens]=inputs;
   if(ticket!==epoch||who!==actor()||!manager()||id&&!loadedJob)return;
   const job=loadedJob||(seed?{...seed}:null),contacts=picker.customers.map(c=>({...c,id:String(c.id)}));
   let customerLoadError='';

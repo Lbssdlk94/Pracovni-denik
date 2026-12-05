@@ -109,6 +109,7 @@ test('Leaving for the next job waits for confirmation and does not invent a rout
     assert.equal((await call(env, '/api/invitations', people.owner, 'POST', {email:people.worker.email, role:'worker'})).status, 200);
     assert.equal((await call(env, '/api/me', people.worker)).status, 200);
     env.sqlite.prepare('UPDATE members SET name=? WHERE user_id=?').run('Marek', people.worker.id);
+    assert.equal((await call(env, '/api/attendance/punch', people.worker, 'POST', {mutationId:'departure-test-arrival',kind:'arrival',gpsStatus:'unavailable'})).status,200);
     const today = day(0), tomorrow = day(1);
     assert.equal((await call(env, '/api/jobs/job-now', people.owner, 'PUT', {version:0, title:'Dnešní filtr', status:'in_progress', dueDate:today, startTime:'08:00', customerName:'Novák', address:'Zahradní 1', city:'Brno', incompleteReason:'', assignedTo:people.worker.id})).status, 200);
     assert.equal((await call(env, '/api/jobs/job-next', people.owner, 'PUT', {version:0, title:'Pozdější ventil', status:'planned', dueDate:tomorrow, startTime:'09:30', customerName:'Dvořák', address:'Lipová 8', city:'Plzeň', incompleteReason:'', assignedTo:people.worker.id})).status, 200);
@@ -133,7 +134,7 @@ test('Leaving for the next job waits for confirmation and does not invent a rout
     const stopped = await json(await call(env, '/api/assistant', people.worker, 'POST', {text:'Ukonči práci.', context:{jobId:'job-now'}}));
     assert.equal(stopped.body.confirm, null);
     assert.match(stopped.body.reply, /interval|Docházku/);
-    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM attendance_shifts').get().n, 0);
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM attendance_shifts WHERE end_at IS NULL').get().n, 1);
     const loose = await json(await call(env, '/api/assistant', people.worker, 'POST', {text:'Co ještě nemá termín?'}));
     assert.equal(loose.body.confirm, null);
     assert.match(loose.body.reply, /Servis bez data/);

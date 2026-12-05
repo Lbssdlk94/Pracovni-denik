@@ -133,14 +133,15 @@ test('A manager reduction during a private time read fails closed before seriali
 
 
 test('Applying 0057 to a populated 0056 database preserves original records and does not invent historical hours',async()=>{
- const env=environment(':memory:',56),call=async(path,method='GET',body)=>{const req=request(path,people.owner,method,body);req.headers.delete('x-work-time-client');const r=await api(req,env,ctx);assert.equal(r.status,200,await r.clone().text());return r.json();};
- await call('/api/me');env.sqlite.prepare("INSERT INTO customers(id,name,phones,addresses,created_at,updated_at,created_by,updated_by) VALUES('original','Zachovaný zákazník','[]','[]',?,?,?,?)").run(Date.now(),Date.now(),people.owner.id,people.owner.id);
+ const env=environment(':memory:',56);
+ env.sqlite.prepare('INSERT INTO members(user_id,email,name,role,created_at) VALUES(?,?,?,?,?)').run(people.owner.id,people.owner.email,'Vlastník','owner',Date.now());env.sqlite.prepare("INSERT INTO customers(id,name,phones,addresses,created_at,updated_at,created_by,updated_by) VALUES('original','Zachovaný zákazník','[]','[]',?,?,?,?)").run(Date.now(),Date.now(),people.owner.id,people.owner.id);
  env.sqlite.prepare("INSERT INTO jobs(id,title,description,address,assigned_to,assigned_name,due_date,status,created_at,updated_at,created_by,updated_by,customer_id) VALUES('original','Zachovaná zakázka','','',?,'Vlastník','','in_progress',?,?,?,?, 'original')").run(people.owner.id,Date.now(),Date.now(),people.owner.id,people.owner.id);
- await call('/api/attendance/punch','POST',{mutationId:'existing-shift',kind:'arrival',gpsStatus:'unavailable'});
+ env.sqlite.prepare('INSERT INTO attendance_shifts(id,user_id,user_name,start_at,start_gps_status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run('existing-shift',people.owner.id,'Vlastník',Date.now(),'unavailable',Date.now(),Date.now());
  const tables=['members','customers','gardens','jobs','attendance_shifts','attendance_corrections','notifications'],before=Object.fromEntries(tables.map(table=>[table,env.sqlite.prepare('SELECT * FROM '+table).all()]));
  env.sqlite.exec(readFileSync('drizzle/0057_job_person_hours.sql','utf8'));
  for(const table of tables)assert.deepEqual(env.sqlite.prepare('SELECT * FROM '+table).all(),before[table],table+' must be unchanged');
  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals').get().n,0);assert.deepEqual(env.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ for(const entry of JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries.filter(entry=>entry.idx>57))env.sqlite.exec(readFileSync('drizzle/'+entry.tag+'.sql','utf8'));
  const r=await api(request('/api/jobs/original/time',people.owner),env,ctx);assert.equal(r.status,200);assert.equal((await r.json()).intervals.length,0);
 });
 
