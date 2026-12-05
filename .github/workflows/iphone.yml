@@ -99,7 +99,7 @@ jobs:
             xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/iphone-previews
           fi
       - name: Unsigned iPhone build
-        if: inputs.checks_only != true
+        if: always() && inputs.checks_only != true
         shell: bash
         run: |
           set -o pipefail
@@ -113,7 +113,7 @@ jobs:
           cd ../..
           shasum -a 256 build/PracovniDenik-UNSIGNED-REQUIRES-SIGNING.ipa > build/IPA-SHA256.txt
       - name: Apple Watch simulator build and previews
-        if: inputs.checks_only != true || (inputs.check_scope != 'unit' && inputs.check_scope != 'office' && inputs.check_scope != 'visits')
+        if: always() && (inputs.checks_only != true || (inputs.check_scope != 'unit' && inputs.check_scope != 'office' && inputs.check_scope != 'visits'))
         shell: bash
         run: |
           set -euo pipefail
@@ -147,7 +147,7 @@ jobs:
             xcrun simctl io "$WATCH_UDID" screenshot "build/watch-previews/$SCREEN.png"
           done
       - name: Signed IPA with Push Notifications
-        if: github.event_name == 'workflow_dispatch' && inputs.sign_ipa == true && inputs.checks_only != true
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.sign_ipa == true && inputs.checks_only != true
         env:
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
