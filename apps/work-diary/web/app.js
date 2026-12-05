@@ -1,5 +1,5 @@
 import {createFormsUI} from './forms-ui.js?v=editable-forms-v28';
-import {createDispatchUI} from './dispatch-ui.js?v=dispatch-photos-v30';
+import {createDispatchUI} from './dispatch-ui.js?v=tile-settings-v31';
 import {navigationPolicy} from './navigation-policy.js';
 import {createTeamOfficeUI} from './team-office-ui.js?v=invoice-read-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
@@ -10,7 +10,7 @@ import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
 import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=shared-directory-v1';
-import {createOverviewUI} from './overview-ui.js?v=technician-v27';
+import {createOverviewUI} from './overview-ui.js?v=tile-settings-v31';
 import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
 import {createVehiclesUI} from './vehicles-ui.js?v=fleet-photo-v1';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
