@@ -206,3 +206,13 @@
 #dispatch-center .dispatch-schedule-panel .dispatch-schedule-option{display:grid;grid-template-columns:1fr;gap:6px}
 #dispatch-center .dispatch-schedule-panel input{width:100%;box-sizing:border-box}
 #dispatch-center .dispatch-action-tile[aria-expanded=true]{outline:2px solid var(--dispatch-accent)}
+
+.dispatch-photo{display:block;width:min(280px,100%);min-height:120px;padding:0;border:1px solid var(--border,#b8c9bf);border-radius:14px;overflow:hidden;background:transparent;color:inherit;cursor:zoom-in;text-align:center}
+.dispatch-photo img{display:block;width:100%;height:200px;object-fit:cover}
+.dispatch-photo img[hidden]{display:none}
+.dispatch-photo span{padding:24px;display:block}
+.dispatch-photo span[hidden]{display:none}
+.dispatch-photo-viewer{padding:12px;max-width:96vw;max-height:94dvh;border:0;border-radius:16px;background:#101b18;color:#fff}
+.dispatch-photo-viewer::backdrop{background:rgb(0 0 0 / .8)}
+.dispatch-photo-viewer>button{display:block;margin:0 0 12px auto;min-height:44px}
+.dispatch-photo-viewer>img{display:block;max-width:90vw;max-height:78dvh;object-fit:contain}

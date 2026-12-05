@@ -22,7 +22,7 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){const menu=panel.querySelector('.dispatch-compose-menu:not([hidden])');if(closeJobPicker()||menu){e.preventDefault();toggleComposeMenu('');}}});
  panel.addEventListener('scroll',e=>{if(e.target.matches?.('.dispatch-history'))acknowledgeVisible();},true);
  const button=()=>allowed()?'<button type="button" class="dispatch-trigger" data-dispatch-open aria-label="Dispečink" title="Dispečink">'+dispatchIcon+'<span class="dispatch-unread" data-dispatch-badge '+(badgeCount?'':'hidden')+'>'+(badgeCount>99?'99+':badgeCount)+'</span></button>':'';
- function clear(){attachedJob=null;jobDecision='';urgent=false;sendTime='';attachment=null;replyTo=null;badgeEpoch++;badgeCount=0;badgeFlight=false;readSent.clear();paintBadge();clearTimeout(pollTimer);pollTimer=null;polling=false;generation++;selected=null;items=[];messages=[];cursor=null;pending=null;busy=false;peopleMode=false;if(panel.open)panel.close();panel.replaceChildren();panel.classList.remove('has-thread');}
+ function clear(){clearPhotos();attachedJob=null;jobDecision='';urgent=false;sendTime='';attachment=null;replyTo=null;badgeEpoch++;badgeCount=0;badgeFlight=false;readSent.clear();paintBadge();clearTimeout(pollTimer);pollTimer=null;polling=false;generation++;selected=null;items=[];messages=[];cursor=null;pending=null;busy=false;peopleMode=false;if(panel.open)panel.close();panel.replaceChildren();panel.classList.remove('has-thread');}
  panel.addEventListener('close',()=>{if(!panel.open)clear();});
  function shell(){panel.innerHTML='<header class="dispatch-header"><div class="dispatch-brand"><span class="dispatch-brand-icon">'+dispatchIcon+'</span><div><h2 id="dispatch-title">Dispečink</h2><p>Pracovní komunikace</p></div></div><button type="button" class="btn small" data-dispatch-close aria-label="Zavřít Dispečink">Zavřít</button></header><div class="dispatch-layout"><aside class="dispatch-list" aria-label="Konverzace"></aside><section class="dispatch-thread" aria-label="Zprávy"></section></div><p class="dispatch-status" role="status" aria-live="polite"></p>';}
  const status=text=>{const el=panel.querySelector('.dispatch-status');if(el)el.textContent=text;};
@@ -50,7 +50,70 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
   }catch(e){if(live(ticket,user))status('Naplánované zprávy se nepodařilo načíst nebo změnit.');}finally{if(generation===ticket)busy=false;}
  }
  const fileTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf',txt:'text/plain',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
- function fileCard(m){return m.attachment?'<button type="button" class="dispatch-job-card" data-dispatch-download="'+esc(m.id)+'"><strong>📎 '+esc(m.attachment.name)+'</strong><small>'+esc(Math.ceil(m.attachment.size/1024))+' kB · Stáhnout</small></button>':'';}
+ const imageTypes=new Set(['image/jpeg','image/png','image/webp']);
+ const photoCache=new Map();
+ let photoScope='',photoEpoch=0,photoObserver=null;
+ const viewer=document.createElement('dialog');
+ viewer.className='dispatch-photo-viewer';
+ viewer.setAttribute('aria-label','Náhled fotografie');
+ document.body.append(viewer);
+ viewer.addEventListener('click',event=>{if(event.target===viewer||event.target.closest('[data-photo-close]'))viewer.close();});
+ viewer.addEventListener('close',()=>viewer.replaceChildren());
+ function clearPhotos(){
+  photoEpoch++;photoObserver?.disconnect();photoObserver=null;
+  if(viewer.open)viewer.close();
+  viewer.replaceChildren();
+  for(const entry of photoCache.values())if(entry.url)URL.revokeObjectURL(entry.url);
+  photoCache.clear();photoScope='';
+ }
+ function fileCard(m){
+  if(!m.attachment)return '';
+  if(imageTypes.has(m.attachment.mimeType))return '<button type="button" class="dispatch-photo" data-dispatch-photo="'+esc(m.id)+'" aria-label="Otevřít fotografii '+esc(m.attachment.name)+'"><img alt="'+esc(m.attachment.name)+'" hidden><span>Načítám fotografii…</span></button>';
+  return '<button type="button" class="dispatch-job-card" data-dispatch-download="'+esc(m.id)+'"><strong>📎 '+esc(m.attachment.name)+'</strong><small>'+esc(Math.ceil(m.attachment.size/1024))+' kB · Stáhnout</small></button>';
+ }
+ async function loadPhoto(button){
+  const mid=button.dataset.dispatchPhoto,cid=selected?.id,epoch=photoEpoch;
+  if(!cid||!allowed())return null;
+  let entry=photoCache.get(mid);
+  if(!entry){
+   entry={url:null,promise:null};photoCache.set(mid,entry);
+   entry.promise=(async()=>{
+    const result=await request('/'+encodeURIComponent(cid)+'/messages/'+encodeURIComponent(mid)+'/attachment');
+    if(epoch!==photoEpoch||!allowed()||selected?.id!==cid)return null;
+    const file=result.attachment;
+    if(!imageTypes.has(file.mimeType))throw Error('Nepodporovaný obrázek');
+    const bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));
+    entry.url=URL.createObjectURL(new Blob([bytes],{type:file.mimeType}));
+    return entry.url;
+   })();
+  }
+  try{
+   const url=await entry.promise;
+   if(!url||epoch!==photoEpoch||!button.isConnected)return null;
+   const img=button.querySelector('img');img.src=url;img.hidden=false;
+   button.querySelector('span').hidden=true;
+   img.onerror=()=>{img.hidden=true;button.querySelector('span').hidden=false;button.querySelector('span').textContent='Fotografii nelze zobrazit.';};
+   return url;
+  }catch{
+   if(epoch===photoEpoch){photoCache.delete(mid);if(button.isConnected)button.querySelector('span').textContent='Načtení selhalo. Klepněte pro opakování.';}
+   return null;
+  }
+ }
+ function mountPhotos(){
+  photoObserver?.disconnect();
+  photoObserver=new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting){photoObserver.unobserve(entry.target);void loadPhoto(entry.target);}
+  },{root:panel.querySelector('.dispatch-history'),rootMargin:'200px'});
+  panel.querySelectorAll('[data-dispatch-photo]').forEach(button=>photoObserver.observe(button));
+ }
+ panel.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-dispatch-photo]');
+  if(!button)return;
+  const url=await loadPhoto(button);if(!url||!button.isConnected||!panel.open)return;
+  viewer.innerHTML='<button type="button" class="btn" data-photo-close aria-label="Zavřít fotografii">Zavřít ×</button><img alt="">';
+  viewer.querySelector('img').src=url;viewer.querySelector('img').alt=button.querySelector('img').alt;
+  if(!viewer.open)viewer.showModal();
+ });
  function paintFile(){const box=panel.querySelector('[data-dispatch-file-name]');if(box)box.textContent=attachment?attachment.name+' · '+Math.ceil(attachment.size/1024)+' kB':'';const remove=panel.querySelector('[data-dispatch-remove-file]');if(remove)remove.hidden=!attachment;const chip=panel.querySelector('[data-dispatch-file-chip]');if(chip)chip.hidden=!attachment;}
  async function chooseFile(file){
   if(!file||!selected||busy||!canSend())return;
@@ -79,8 +142,8 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
  function browse(kind){closeBrowse();if(!selected)return;const box=document.createElement('section');box.className='dispatch-browse';box.innerHTML='<div class="dispatch-picker-head"><strong>'+(kind==='pinned'?'Připnuté zprávy':'Hledat ve zprávách')+'</strong><button type="button" class="dispatch-icon-button" data-dispatch-close-browse aria-label="Zavřít">×</button></div>'+(kind==='search'?'<form class="dispatch-search-form"><input type="search" maxlength="100" placeholder="Hledaný text" aria-label="Hledaný text"><button type="submit" class="btn small">Hledat</button></form>':'')+'<div class="dispatch-browse-results"></div>';panel.querySelector('.dispatch-thread-head')?.after(box);if(kind==='pinned')void runBrowse('pinned');}
  async function runBrowse(kind,q=''){if(!selected)return;const serial=++browseSerial,ticket=generation,user=actor(),cid=selected.id,box=panel.querySelector('.dispatch-browse-results');if(!box)return;box.textContent='Načítám…';try{const data=await request('/'+encodeURIComponent(cid)+'/'+kind+(kind==='search'?'?q='+encodeURIComponent(q):''));if(!live(ticket,user)||serial!==browseSerial||!box.isConnected)return;box.innerHTML=(data.messages||[]).map(m=>'<div class="dispatch-browse-item"><strong>'+esc(m.authorName||'Člen týmu')+'</strong><p>'+esc(m.text||m.attachment?.name||m.job?.title||'Zpráva')+'</p><small>'+esc(new Date(m.createdAt).toLocaleString('cs-CZ'))+'</small>'+(canSend()?'<button type="button" class="btn small" data-dispatch-browse-reply="'+esc(m.id)+'">Odpovědět</button>':'')+'</div>').join('')||'<p>Žádné zprávy.</p>';box.querySelectorAll('[data-dispatch-browse-reply]').forEach(b=>b.onclick=()=>{replyTo=data.messages.find(m=>m.id===b.dataset.dispatchBrowseReply);closeBrowse();paintReply();panel.querySelector('#dispatch-text')?.focus();});}catch{if(box.isConnected&&serial===browseSerial)box.textContent='Zprávy nelze načíst.';}}
  function pinnedBanner(){const m=messages.find(x=>x.pinned);return m?'<button type="button" class="dispatch-pin-banner" data-dispatch-pinned>'+composeIcon('<path d="m16 3 5 5-4 2-3 5-3-3-6 6 6-6-3-3 5-3 3-3Z"/>')+'<span><strong>Připnuté oznámení</strong><small>'+esc(m.text||m.job?.title||m.attachment?.name||'Zpráva')+'</small></span></button>':'';}
- function thread(){const el=panel.querySelector('.dispatch-thread');if(!el)return;if(!selected){panel.classList.remove('has-thread');el.innerHTML='<p class="dispatch-empty">Vyberte konverzaci.</p>';return;}
- el.innerHTML='<div class="dispatch-thread-head"><button type="button" class="dispatch-icon-button dispatch-back" data-dispatch-back aria-label="Zpět">'+composeIcon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="dispatch-contact"><span class="dispatch-avatar">'+esc((selected.title||'Konverzace').split(/\s+/).slice(0,2).map(v=>v[0]||'').join('').toUpperCase())+'</span><strong>'+esc(selected.title||'Konverzace')+'</strong></div><div class="dispatch-head-actions"><button type="button" class="dispatch-icon-button" data-dispatch-search aria-label="Hledat">'+composeIcon('<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>')+'</button><button type="button" class="dispatch-icon-button" data-dispatch-pinned aria-label="Připnuté zprávy">'+composeIcon('<path d="m16 3 5 5-4 2-3 5-3-3-6 6 6-6-3-3 5-3 3-3Z"/>')+'</button></div></div>'+pinnedBanner()+'<div class="dispatch-history" tabindex="0" aria-label="Historie zpráv">'+(cursor?'<button type="button" class="btn small" data-dispatch-older>Starší zprávy</button>':'')+(messages.length?[...messages].reverse().map(m=>'<article data-dispatch-message="'+esc(m.id)+'" data-incoming="'+(m.authorId!==actor())+'" class="dispatch-message '+(m.authorId===actor()?'own':'')+(m.urgent?' dispatch-urgent':'')+'">'+(m.urgent?'<strong class="dispatch-urgent-label">⚠ Urgentní oznámení</strong>':'')+'<small>'+esc(m.authorId===actor()?'Vy':m.authorName||'Člen týmu')+'</small>'+(m.text?'<p>'+esc(m.text)+'</p>':'')+''+jobCard(m)+fileCard(m)+ackCard(m)+interactions(m)+'<time>'+esc(new Date(m.createdAt).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))+'</time>'+(m.authorId===actor()&&m.readCount?'<small class="dispatch-read">✓✓ '+(selected.kind==='direct'?'Přečteno':'Přečetlo '+esc(m.readCount))+'</small>':'')+'</article>').join(''):'<p class="dispatch-empty">Zatím žádné zprávy.</p>')+'</div>'+(canSend()?composerHTML():'<p class="dispatch-empty">Tato konverzace je pouze ke čtení.</p>');panel.classList.toggle('has-thread',true);paintAttachment();paintFile();paintActiveOptions();paintReply();}
+ function thread(){const scope=JSON.stringify([actor(),getSession()?.workspace,selected?.id]);if(scope!==photoScope){clearPhotos();photoScope=scope;}const el=panel.querySelector('.dispatch-thread');if(!el)return;if(!selected){panel.classList.remove('has-thread');el.innerHTML='<p class="dispatch-empty">Vyberte konverzaci.</p>';return;}
+ el.innerHTML='<div class="dispatch-thread-head"><button type="button" class="dispatch-icon-button dispatch-back" data-dispatch-back aria-label="Zpět">'+composeIcon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="dispatch-contact"><span class="dispatch-avatar">'+esc((selected.title||'Konverzace').split(/\s+/).slice(0,2).map(v=>v[0]||'').join('').toUpperCase())+'</span><strong>'+esc(selected.title||'Konverzace')+'</strong></div><div class="dispatch-head-actions"><button type="button" class="dispatch-icon-button" data-dispatch-search aria-label="Hledat">'+composeIcon('<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>')+'</button><button type="button" class="dispatch-icon-button" data-dispatch-pinned aria-label="Připnuté zprávy">'+composeIcon('<path d="m16 3 5 5-4 2-3 5-3-3-6 6 6-6-3-3 5-3 3-3Z"/>')+'</button></div></div>'+pinnedBanner()+'<div class="dispatch-history" tabindex="0" aria-label="Historie zpráv">'+(cursor?'<button type="button" class="btn small" data-dispatch-older>Starší zprávy</button>':'')+(messages.length?[...messages].reverse().map(m=>'<article data-dispatch-message="'+esc(m.id)+'" data-incoming="'+(m.authorId!==actor())+'" class="dispatch-message '+(m.authorId===actor()?'own':'')+(m.urgent?' dispatch-urgent':'')+'">'+(m.urgent?'<strong class="dispatch-urgent-label">⚠ Urgentní oznámení</strong>':'')+'<small>'+esc(m.authorId===actor()?'Vy':m.authorName||'Člen týmu')+'</small>'+(m.text?'<p>'+esc(m.text)+'</p>':'')+''+jobCard(m)+fileCard(m)+ackCard(m)+interactions(m)+'<time>'+esc(new Date(m.createdAt).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))+'</time>'+(m.authorId===actor()&&m.readCount?'<small class="dispatch-read">✓✓ '+(selected.kind==='direct'?'Přečteno':'Přečetlo '+esc(m.readCount))+'</small>':'')+'</article>').join(''):'<p class="dispatch-empty">Zatím žádné zprávy.</p>')+'</div>'+(canSend()?composerHTML():'<p class="dispatch-empty">Tato konverzace je pouze ke čtení.</p>');panel.classList.toggle('has-thread',true);paintAttachment();paintFile();paintActiveOptions();paintReply();mountPhotos();}
  function paintAttachment(){const el=panel.querySelector('.dispatch-attachment');if(el)el.innerHTML=attachedJob?'<span>'+esc(attachedJob.title)+'</span> <button type="button" class="btn small" data-dispatch-detach>Odebrat</button>'+(manager()?'<label>Oznámení týmu <select data-dispatch-decision><option value="">Sdílet bez rozhodnutí</option>'+Object.entries(decisionLabels).map(([v,label])=>'<option value="'+v+'" '+(jobDecision===v?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':''):'';}
  async function chooseJob(){
   if(!selected||busy||!canSend()||getSession()?.features?.jobs===false)return;
