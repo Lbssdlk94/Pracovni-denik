@@ -7,7 +7,28 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  await o.goto(base+'/__qa/login?user=owner');await nav(o,'attendance');await o.locator('#attendance-arrival').waitFor();await send(o,'/api/invitations','POST',{email:'worker@example.com',role:'worker'});await w.goto(base+'/__qa/login?user=worker');await nav(w,'attendance');await w.locator('#attendance-arrival').waitFor();
  const job={version:0,title:'Montáž Novák',description:'Zkontrolovat filtr',address:'Praha 12',assignedTo:'worker-id',dueDate:'2026-10-20',status:'planned'};await send(o,'/api/jobs/push-job','PUT',job);
  await w.locator('.topbar [data-notifications-open]').click();await w.locator('#notifications-center .notification-item').waitFor();assert.equal(await w.locator('.notification-item').count(),1);assert.ok((await w.locator('.notification-item').innerText()).includes('Montáž Novák'));await w.locator('.notification-push-options summary').click();await w.getByText(/Na iPhonu otevřete aplikaci ze své plochy/).waitFor();assert.equal(await w.locator('[data-push-enable]').isDisabled(),true);
- await w.locator('[data-notification-all]').click();await w.getByText('Všechna upozornění',{exact:true}).waitFor();assert.equal(await w.locator('.notification-item.unread').count(),0);await w.screenshot({path:'.qa/notifications-mobile.png',fullPage:true});await w.locator('[data-notification-close]').click();
+ // Redesigned inbox: filters, grouped same-job events and touch targets in both appearances.
+ const inbox=w.locator('#notifications-center');
+ await inbox.locator('[data-notification-filter="new"]').click();
+ assert.equal(await inbox.locator('.notification-item.unread').count(),1);
+ await inbox.locator('[data-notification-filter="important"]').click();
+ assert.equal(await inbox.locator('.notification-item').count(),0);
+ await inbox.locator('[data-notification-filter="all"]').click();
+ assert.equal(await inbox.locator('.notification-item').count(),1);
+ assert.equal(await inbox.locator('.notification-day').count(),1);
+ assert.equal(await inbox.locator('.notification-icon-job').count(),1);
+ for(const scheme of ['light','dark']){
+  await w.emulateMedia({colorScheme:scheme});
+  for(const width of [360,390,430]){
+   await w.setViewportSize({width,height:844});
+   assert.equal(await inbox.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+   const small=await inbox.locator('.notification-row,.notification-read,.notification-filters button,[data-notification-close]').evaluateAll(nodes=>nodes.filter(n=>{const r=n.getBoundingClientRect();return r.width<44||r.height<44}).length);
+   assert.equal(small,0);
+  }
+  await w.screenshot({path:'.qa/notifications-'+scheme+'.png',fullPage:true});
+ }
+ await w.emulateMedia({colorScheme:'light'});await w.setViewportSize({width:390,height:844});
+ await w.locator('[data-notification-all]').click();await w.getByText('Všechna upozornění',{exact:true}).waitFor();assert.equal(await w.locator('.notification-item.unread').count(),0);await inbox.locator('[data-notification-filter="new"]').click();assert.equal(await inbox.locator('.notification-item').count(),0);await inbox.locator('[data-notification-filter="all"]').click();assert.equal(await inbox.locator('.notification-item').count(),1);await w.screenshot({path:'.qa/notifications-mobile.png',fullPage:true});await w.locator('[data-notification-close]').click();
  for(const page of ['jobs','home','attendance','settings']){await w.locator('[data-page="'+page+'"]').click();assert.equal(await w.locator('.topbar [data-notifications-open]').isVisible(),true);assert.equal(await w.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await w.locator('[data-page="jobs"]').click();await w.locator('[data-job-open="push-job"]').click();await w.locator('#modal[open] .notification-dialog-bell button').waitFor();const rect=await w.locator('#modal .notification-dialog-bell button').boundingBox();assert.ok(rect.x>320&&rect.y<40,'Bell stays at top right in open detail');
  await w.locator('#modal .notification-dialog-bell button').click();await w.locator('#notifications-center[open]').waitFor();assert.equal(await w.locator('#modal[open]').count(),1);await w.locator('[data-notification-close]').click();assert.equal(await w.locator('#modal[open]').count(),1);
