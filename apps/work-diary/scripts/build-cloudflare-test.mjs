@@ -22,7 +22,18 @@ const generatedMigration=path.join(out,'drizzle/0000_company_schema.sql');
 const generatedMigrations=path.join(out,'migrations');
 await mkdir(generatedMigrations,{recursive:true});
 await cp(generatedMigration,path.join(generatedMigrations,'0001_initial.sql'));
-const delta=await readFile(path.join(root,'drizzle/0072_attendance_controls.sql'),'utf8');await writeFile(path.join(out,'drizzle/0001_attendance_controls.sql'),delta);const journalPath=path.join(out,'drizzle/meta/_journal.json'),journal=JSON.parse(await readFile(journalPath,'utf8'));journal.entries.push({idx:1,version:'6',when:1796425200000,tag:'0001_attendance_controls',breakpoints:true});await writeFile(journalPath,JSON.stringify(journal));await writeFile(path.join(generatedMigrations,'0007_attendance_controls.sql'),delta);
+const journalPath=path.join(out,'drizzle/meta/_journal.json');
+const journal=JSON.parse(await readFile(journalPath,'utf8'));
+for (const [source, installation, migration, when] of [
+  ['0072_attendance_controls','0001_attendance_controls','0007_attendance_controls',1796425200000],
+  ['0073_dispatch_interactions','0002_dispatch_interactions','0008_dispatch_interactions',1796425200001]
+]) {
+  const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
+  await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);
+  await writeFile(path.join(generatedMigrations,migration+'.sql'),sql);
+  journal.entries.push({idx:journal.entries.length,version:'6',when,tag:installation,breakpoints:true});
+}
+await writeFile(journalPath,JSON.stringify(journal));
 // Existing D1 installations have already applied the original baseline.
 for (const [source, target] of [['0067_dispatch','0002_dispatch'], ['0068_dispatch_reads','0003_dispatch_reads'], ['0069_job_map_completion','0004_job_map_completion'], ['0070_dispatch_acknowledgements','0005_dispatch_acknowledgements'], ['0071_dispatch_scheduled','0006_dispatch_scheduled']]) {
   const sql = await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
