@@ -142,7 +142,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  }
  function resetFilters(){if(!closePanel())return;mapUI.clear();deferredPaint=false;planner.cancelDrag();selection.clear();closePanel();epoch++;flight=null;data=null;cursor=null;load();}
  async function loadBacklog(more=false){if(!tool('jobBacklog'))return;if(view==='map')backlogQuery=query;const ticket=++backlogToken,who=actor();try{const result=await db.request('/api/jobs/backlog?q='+encodeURIComponent(backlogQuery)+(more&&backlogCursor?'&cursor='+encodeURIComponent(backlogCursor):''));if(ticket!==backlogToken||who!==actor()||!document.querySelector('#jobs'))return;backlog=more?[...backlog,...result.jobs.filter(j=>!backlog.some(old=>old.id===j.id))]:result.jobs;backlogCounts=result.counts;backlogTotal=result.total;backlogCursor=result.nextCursor;backlogError='';paint(true);}catch(e){if(ticket!==backlogToken||who!==actor())return;backlogError=e.message;paint(true);}}
- async function fresh(id){if(!online())throw new Error('Připojte se k internetu pro otevření zakázky.');const ticket=epoch,who=actor(),next=await db.request('/api/jobs/'+encodeURIComponent(id),{forceNetwork:true});if(ticket!==epoch||who!==actor()||!allowed())return null;return next.job;}
+ async function fresh(id){if(!online())throw new Error('Připojte se k internetu pro otevření zakázky.');const ticket=epoch,who=actor(),read=()=>db.request('/api/jobs/'+encodeURIComponent(id),{forceNetwork:true});let next;try{next=await read();}catch(error){if(error.code!=='read_invalidated'||ticket!==epoch||who!==actor()||!allowed())throw error;next=await read();}if(ticket!==epoch||who!==actor()||!allowed())return null;return next.job;}
  function guardDialog(form){
   let changed=false,saving=false,closed=false;const controller=new AbortController(),signal=controller.signal;
   const prevent=e=>{if(saving||changed&&!confirm('Zavřít formulář? Rozepsané údaje zůstanou v tomto zařízení.')){e.preventDefault();e.stopImmediatePropagation();}};
@@ -213,9 +213,9 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  const panelMedia=matchMedia('(min-width:1200px)');panelMedia.addEventListener('change',e=>{if(!e.matches)closePanel();});window.addEventListener('beforeunload',e=>{if(panelController?.isDirty()){e.preventDefault();e.returnValue='';}});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel&&!modal.open){e.preventDefault();closePanel();}});
  async function details(id,modalOnly=false,initialView=null,sourceSnapshot=null){
   reconcile();if(!allowed())throw Error('Zakázky nejsou dostupné.');const sequence=++detailSequence;
-  const who=jobCacheScope(getSession()),desktop=!modalOnly&&matchMedia('(min-width:1200px)').matches,full=db.peekCachedJob?.(id);
-  if(full){if(desktop){showPanel(full);return;}return renderDetails(full,modalOnly,initialView);}
-  const snapshot=!desktop&&(sourceSnapshot?.id===id?sourceSnapshot:[...(data||[]),...upcoming].find(j=>j.id===id));
+  const who=jobCacheScope(getSession()),full=db.peekCachedJob?.(id);
+  if(full)return renderDetails(full,modalOnly,initialView);
+  const snapshot=(sourceSnapshot?.id===id?sourceSnapshot:[...(data||[]),...upcoming].find(j=>j.id===id));
   if(!online()&&modal.open&&modal.querySelector('[data-detail-job]')?.dataset.detailJob===id)return modal.querySelector('[data-detail-job]');
   if(!snapshot){let pending=null;if(modalOnly){showModal('Detail zakázky','<div data-jobs-dialog data-detail-loading role="status" aria-busy="true">Načítám zakázku…</div>');pending=modal.querySelector('[data-detail-loading]');}try{const job=await fresh(id);if(job&&sequence===detailSequence&&(!pending||pending.isConnected&&modal.open))return renderDetails(job,modalOnly,initialView);}catch(error){if(pending?.isConnected&&modal.open)modal.close();throw error;}return;}
   const root=renderDetails(snapshot,modalOnly,initialView,true),status=root.querySelector('[data-detail-refresh]');status.hidden=false;status.textContent=online()?'Aktualizuji údaje…':'Uložená kopie zakázky · změny stavu vyžadují připojení.';

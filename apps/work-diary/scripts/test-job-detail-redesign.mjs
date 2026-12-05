@@ -35,6 +35,7 @@ try{
   const footer=await page.locator('.sticky-action-bar').boundingBox();assert(footer&&footer.y>=0&&footer.y+footer.height<=900,'Action bar must remain visible at '+width);
   await page.screenshot({path:'.qa/detail-'+scheme+'-'+width+'.png'});
  }
+ await page.locator('#modal [data-close]').click();await page.setViewportSize({width:1440,height:900});await nav();assert.equal(await page.locator('#job-side-panel').count(),0);
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-technician-photo]').click();await page.locator('#job-photos-panel:not([hidden])').waitFor();await page.locator('#job-photos-back').click();
  await call('/api/attendance/punch','POST',{mutationId:'design-arrival',kind:'arrival',gpsStatus:'unavailable'});
