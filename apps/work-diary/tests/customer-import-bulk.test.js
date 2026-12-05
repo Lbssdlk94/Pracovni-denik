@@ -65,7 +65,7 @@ test('Interrupted writes can retry the same approved IDs without duplicating cus
     const p=await call(env,people.owner,{file:{name:'z.csv',text:csv(10)}});
     const original=env.DB.batch;let failed=false;
     env.DB.batch=async statements=>{const result=await original(statements);if(!failed&&env.sqlite.prepare('SELECT count(*) n FROM customers').get().n===3){failed=true;throw Error('simulated lost database response');}return result;};
-    const failure=await call(env,people.owner,{confirmId:p.body.confirm.id});assert.equal(failure.status,500);
+    const failure=await call(env,people.owner,{confirmId:p.body.confirm.id});assert.equal(failure.status,503);
     assert.equal(env.sqlite.prepare('SELECT count(*) n FROM customers').get().n,3);
     env.DB.batch=original;
     const resumed=await call(env,people.owner,{confirmId:p.body.confirm.id});assert.equal(resumed.body.importProgress.saved,5);

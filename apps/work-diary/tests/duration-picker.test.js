@@ -74,7 +74,10 @@ test('Job and multi-day forms offer hour choices and keep the minute field hidde
   assert.doesNotMatch(assistant, /aria-label="Do"/);
 });
 
-test('Picker clicks store minutes and rewrite each day end without touching worked time', async ()=>{
+test('Picker clicks store minutes and rewrite each day end without touching worked time', async t=>{
+  let chromium;
+  try{({chromium} = createRequire(import.meta.url)('playwright'));}
+  catch{t.skip('Playwright není nainstalovaný, prohlížečový test se přeskočí.');return;}
   const root = 'web';
   const types = {'.js':'text/javascript', '.css':'text/css', '.html':'text/html'};
   const harness = `<!doctype html><meta charset="utf-8"><form id="job"></form><div id="terms"></div>
@@ -103,7 +106,6 @@ test('Picker clicks store minutes and rewrite each day end without touching work
     }catch{response.statusCode=404;response.end('missing');}
   });
   await new Promise(resolve=>server.listen(0, '127.0.0.1', resolve));
-  const {chromium} = createRequire('/workspace/package.json')('playwright');
   let browser;
   try{
     browser = await chromium.launch({args:['--no-sandbox']});
@@ -138,7 +140,8 @@ test('Picker clicks store minutes and rewrite each day end without touching work
     const terms = await page.evaluate(()=>window.readTerms());
     assert.deepEqual(terms.map(term=>[term.start, term.end]), [['07:00','15:00'],['08:00','10:00']]);
   }finally{
-    await browser?.close();
+    try{await browser?.close();}catch{}
+    server.closeAllConnections?.();
     await new Promise(resolve=>server.close(resolve));
   }
 });

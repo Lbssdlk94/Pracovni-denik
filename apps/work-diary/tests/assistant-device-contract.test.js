@@ -21,8 +21,8 @@ test('Safari keyboard inset and iPhone assistant status are source contracts, no
   assert.match(swift, /PhotosPicker/);
   const thread = swift.slice(swift.indexOf('struct Thread'), swift.indexOf('private struct Saved'));
   assert.doesNotMatch(thread, /pending/);
-  assert.match(project, /CURRENT_PROJECT_VERSION: 20/);
-  assert.match(project, /MARKETING_VERSION: 0\.8\.11/);
+  assert.match(project, /CURRENT_PROJECT_VERSION: 24/);
+  assert.match(project, /MARKETING_VERSION: 0\.9\.3/);
   assert.doesNotMatch(swift, /\]=\./);
 });
 

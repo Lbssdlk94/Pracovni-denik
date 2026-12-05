@@ -965,7 +965,9 @@ function protocolReplyText(job, draft){
   const one = serviceDraftQuestions(draft).required[0] || '';
   if(!job) return one ? `Zakázku jsem jednoznačně nenašel. Zápis nikam neukládám. ${one}` : 'Zakázku jsem jednoznačně nenašel. Zápis nikam neukládám.';
   const line = `Návrh protokolu pro „${job.title||'zakázku'}“. Nic se nezapíše, dokud neklepnete na Uložit.`;
-  return one ? `${line} ${one}` : line;
+  const used = (draft.materials||[]).filter(item=>item.status==='matched'&&item.quantity!=null).slice(0,6).map(item=>`${item.catalogName||item.label} ${String(item.quantity).replace('.',',')}${item.unit?' '+item.unit:''}`.trim());
+  const usedText = used.length?` Materiál ke zápisu: ${used.join(', ')}.`:'';
+  return one ? `${line}${usedText} ${one}` : `${line}${usedText}`;
 }
 function storedProtocol(draft){
   return {

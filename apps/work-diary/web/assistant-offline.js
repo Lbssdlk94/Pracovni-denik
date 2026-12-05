@@ -73,7 +73,7 @@ export function answerOffline(command, snapshot = {}){
     if(!jobs) return {reply:'Výběr podle druhu práce počítá server. V zařízení ten seznam nemám a nic si nedomýšlím.', missing:true};
     if(command.params?.ask) return {reply:'Offline druh práce nehádám. Upřesněte ho. V uložených zakázkách jsem nic nehledal.', suggestions:(command.params.choices||[]).slice(0,8)};
     const selected = filterJobs(jobs, {phase:command.params?.phase||'open', kind:command.params?.kind||''});
-    return {reply:formatSelectionReply(selected.jobs, selected)+'\nJen uložená kopie v telefonu. Nemusí být aktuální a nemusí obsahovat všechny zakázky. Hotové a zrušené jsem do otevřeného výběru nedal.', cards:selectionCards(selected.jobs)};
+    return {reply:'Odpověď vychází jen z uložených dat v zařízení.\n'+formatSelectionReply(selected.jobs, selected)+' Nemusí být aktuální a nemusí obsahovat všechny zakázky. Hotové a zrušené jsem do otevřeného výběru nedal.', cards:selectionCards(selected.jobs)};
   }
   if(intent==='jobs.unplanned'){
     const selected=filterJobs(jobs,{kind:command.params?.type||'',phase:'waiting'});
