@@ -14,7 +14,7 @@ test('Ending today saves a reviewable report, stops only its author, keeps atten
  const f=await setup();let r=await f.call('/api/jobs/a/time/actions',people.owner,'POST',{operationId:'start-team',action:'work',at:Date.now()-60000,workers:[{userId:people.worker.id,version:0},{userId:people.admin.id,version:0}]});assert.equal(r.http,200,JSON.stringify(r));
  const payload={operationId:'daily-one',version:(await f.current()).version,outcome:'continue',work:'Rozvody',remaining:'Ventily zítra',photoIds:[]};
  r=await f.call('/api/jobs/a/closeout',people.worker,'POST',payload);assert.equal(r.http,200,JSON.stringify(r));assert.equal(r.entries[0].state,'pending');
- const job=await f.current();assert.equal(job.status,'in_progress');assert.equal(job.closeoutPending,1);assert.equal(job.myTime.active,null);
+ const job=await f.current();assert.equal(job.status,'in_progress');assert.equal(job.closeoutPending,1);assert.equal(job.myTime.active,null);assert.equal(job.myCloseout.state,'pending');assert.equal((await f.call('/api/jobs/a',people.admin)).job.myCloseout,null);
  assert.equal(f.env.sqlite.prepare('SELECT user_id FROM job_time_intervals WHERE end_at IS NULL').get().user_id,people.admin.id);
  assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM attendance_shifts WHERE end_at IS NULL').get().n,2);
  const again=await f.call('/api/jobs/a/closeout',people.worker,'POST',payload);assert.equal(again.replayed,true);assert.equal(again.entries.length,1);

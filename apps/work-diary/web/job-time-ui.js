@@ -1,7 +1,7 @@
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';
-import {travelMessage,travelSmsLink} from './job-travel.js?v=person-hours-v1';
+import {travelMessage,travelSmsLink} from './job-travel.js?v=technician-v26';
 export function createJobTimeUI({db,esc,getSession,toast,onChanged=async()=>{}}){
  const openPanels=new Set();
  let readFlight=null,lastReadAt=0,dataScope=null;
@@ -48,6 +48,10 @@ export function createJobTimeUI({db,esc,getSession,toast,onChanged=async()=>{}})
  async function execute(fn){if(busy)return;busy=true;error='';root?.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){error=e.message;toast(e.message,true);const message=root?.querySelector('[data-time-error]');if(message)message.remove();const box=document.createElement('p');box.dataset.timeError='';box.className='note-box';box.setAttribute('role','alert');box.textContent=error;root?.querySelector('[data-job-time-content]')?.prepend(box);}finally{busy=false;root?.querySelectorAll('button').forEach(b=>b.disabled=false);}}
  async function approveRow(row){await update('proposals','POST',{intervalId:row.id,userId:row.userId,version:row.version,kind:row.kind,startAt:row.startAt,endAt:row.endAt,reason:'Schválení zaznamenaného intervalu'});const review=data.reviews.find(r=>r.interval_id===row.id&&r.status==='pending');if(review)await update('reviews/'+encodeURIComponent(review.id),'POST',{decision:'approve'});}
  async function begin(kind){if(dirty&&editor&&kind!==editor&&!confirm('Zahodit rozepsané změny tohoto formuláře?'))return;if(!data)await refresh(navigator.onLine);if(!data)return;editor=kind;proposal=null;dirty=false;render();root.open=true;root.querySelector('form')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
+ async function startOwnWork(){
+  if(busy)return;const ticket=epoch,id=job?.id,who=jobCacheScope(getSession());
+  await execute(async()=>{if(dirty)throw Error('Nejdříve dokončete rozepsanou úpravu pracovní doby.');let next;try{next=await db.jobTimeAction(id,{action:'work',userIds:[current()]});}catch(e){if(e.code!=='job_time_switch'||!confirm(e.message))throw e;next=await db.jobTimeAction(id,{action:'work',userIds:[current()],allowSwitch:true});}if(ticket!==epoch||job?.id!==id||who!==jobCacheScope(getSession()))return;data=next;render();toast(next.pending?.length?'Zahájení uložené v telefonu, čeká na připojení.':'Práce zahájena.');await onChanged(id,{keepTimeClosed:true});});
+ }
  async function toggleOwnBreak(action){if(busy)return;const ticket=epoch,id=job?.id,who=jobCacheScope(getSession());if(!dirty)await refresh(navigator.onLine);if(ticket!==epoch||job?.id!==id||who!==jobCacheScope(getSession()))return;return execute(async()=>{if(dirty)throw Error('Nejdříve dokončete rozepsanou úpravu pracovní doby.');const state=data?.states.find(s=>s.userId===current());if(!['work','break'].includes(action)||!state||state.active?.jobId!==id||!['work','break'].includes(state.active.kind))throw Error('Pauzu lze změnit jen u vlastní probíhající práce. Obnovte zakázku.');if(state.active.kind===action){await onChanged(id,{keepTimeClosed:true});return;}const next=await db.jobTimeAction(id,{action,userIds:[current()]});if(ticket!==epoch||job?.id!==id||who!==jobCacheScope(getSession()))return;data=next;render();await onChanged(id,{keepTimeClosed:true});});}
 
  function mount(node,record,{signal}={}){
@@ -78,5 +82,5 @@ export function createJobTimeUI({db,esc,getSession,toast,onChanged=async()=>{}})
   const timer=setInterval(()=>{if(!node.isConnected||signal?.aborted){clearInterval(timer);return;}for(const el of node.querySelectorAll('[data-time-elapsed]'))el.textContent=hours(Date.now()-Number(el.dataset.timeElapsed));},15000),poll=setInterval(()=>{if(node.isConnected&&node.open&&document.visibilityState==='visible'&&navigator.onLine)refresh(true);},30000);
   signal?.addEventListener('abort',()=>{clearInterval(timer);clearInterval(poll);},{once:true});node.addEventListener('toggle',()=>{if(node.open&&(!data||Date.now()-lastReadAt>5000))refresh(navigator.onLine);},{signal});render();if(node.open)refresh(navigator.onLine);
  }
- return {markup,mount,begin,toggleOwnBreak,open:()=>{if(root)root.open=true;},hasChanges:()=>dirty||busy};
+ return {markup,mount,begin,startOwnWork,toggleOwnBreak,open:()=>{if(root)root.open=true;},hasChanges:()=>dirty||busy};
 }

@@ -13,18 +13,19 @@ export function travelArrivalLabel(job){
  return job.status==='on_way'&&job.arrivalTime?'Předpokládaný příjezd '+job.arrivalTime+' · '+(job.arrivalDate||'').split('-').reverse().join('. '):'';
 }
 
+export function ownCloseoutPending(job,day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date())){return job.myCloseout?.date===day&&job.myCloseout?.state==='pending'&&job.myTime?.active?.jobId!==job.id;}
 // Suggest the next explicit action; never change a job without confirmation.
 export function jobProgressAction(job,{canWrite=false,travelEnabled=true}={}){
- if(!canWrite||job.serviceApproval!=='confirmed')return null;
+ if(!canWrite||job.serviceApproval!=='confirmed'||ownCloseoutPending(job))return null;
  if(job.myTime&&['on_way','in_progress'].includes(job.status)){
   const own=job.myTime.active?.jobId===job.id?job.myTime.active:null;
   if(own&&['work','break'].includes(own.kind))return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
   if(own)return {kind:'time',action:'work',label:own.kind==='break'?'Pokračovat v práci':'Zahájit práci',icon:'clock'};
-  if(travelEnabled)return {kind:'departure',label:'Vyjíždím',icon:'navigate'};
-  return {kind:'time',action:'work',label:'Zahájit práci',icon:'clock'};
+  if(travelEnabled)return {kind:'departure',label:'Vyjíždíme',icon:'navigate'};
+  return {kind:'time',action:'work',label:'Začít práci',icon:'clock'};
  }
- if(job.status==='planned'&&travelEnabled)return {kind:'departure',label:'Vyjíždím',icon:'navigate'};
- if(job.status==='on_way')return {kind:'status',status:'in_progress',label:'Zahájit práci',icon:'clock'};
+ if(job.status==='planned'&&travelEnabled)return {kind:'departure',label:'Vyjíždíme',icon:'navigate'};
+ if(job.status==='on_way')return {kind:'status',status:'in_progress',label:'Začít práci',icon:'clock'};
  if(job.status==='in_progress')return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
  return null;
 }

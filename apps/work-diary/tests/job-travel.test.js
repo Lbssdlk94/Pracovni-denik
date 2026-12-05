@@ -10,6 +10,7 @@ async function setup(){const e=environment();await good(await call(e,'/api/me'))
 const departure={version:1,arrivalDate:subAddDays(subToday(),1),arrivalTime:'10:15'};
 test('Departure persists an exact ETA, notifies managers, retries once and shares a scoped status',async()=>{
  const e=await setup();try{
+  await good(await call(e,'/api/attendance/punch',people.worker,'POST',{mutationId:'travel-arrival',kind:'arrival',gpsStatus:'captured',position:{latitude:50,longitude:14,accuracy:4}}));
   const url='/api/jobs/travel/departure',result=await good(await call(e,url,people.worker,'POST',departure));assert.equal(result.job.status,'on_way');assert.equal(result.job.arrivalTime,'10:15');assert.equal(result.job.arrivalDate,departure.arrivalDate);assert.equal(result.job.departureBy,people.worker.id);assert.ok(result.job.departureAt>0);
   const replay=await good(await call(e,url,people.worker,'POST',departure));assert.equal(replay.replayed,true);assert.equal(replay.job.version,2);
   assert.equal((await good(await call(e,'/api/jobs?state=on_way',people.reader))).jobs[0].arrivalTime,'10:15');
@@ -38,9 +39,9 @@ test('SMS drafts encode exact arrival, validate a single number and support iPho
 
 test('Primary action follows saved work state without automatically advancing it',()=>{
  const job={serviceApproval:'confirmed',status:'planned'},opts={canWrite:true};
- assert.deepEqual(jobProgressAction(job,opts),{kind:'departure',label:'Vyjíždím',icon:'navigate'});
+ assert.deepEqual(jobProgressAction(job,opts),{kind:'departure',label:'Vyjíždíme',icon:'navigate'});
  assert.equal(job.status,'planned');
- assert.deepEqual(jobProgressAction({...job,status:'on_way'},opts),{kind:'status',status:'in_progress',label:'Zahájit práci',icon:'clock'});
+ assert.deepEqual(jobProgressAction({...job,status:'on_way'},opts),{kind:'status',status:'in_progress',label:'Začít práci',icon:'clock'});
  assert.deepEqual(jobProgressAction({...job,status:'in_progress'},opts),{kind:'closeout',label:'Ukončit dnešní práci',icon:'check'});
  for(const status of ['done','incomplete','unknown'])assert.equal(jobProgressAction({...job,status},opts),null);
  for(const status of ['planned','on_way','in_progress']){assert.equal(jobProgressAction({...job,status},{canWrite:false}),null);assert.equal(jobProgressAction({...job,status,serviceApproval:'pending'},opts),null);}
@@ -54,3 +55,11 @@ test('Delay SMS includes the revised ETA and an apology without changing the sav
 });
 
 test('Ending today remains available while own work is paused',()=>{assert.equal(jobProgressAction({id:'a',status:'in_progress',serviceApproval:'confirmed',myTime:{active:{jobId:'a',kind:'break'}}},{canWrite:true}).kind,'closeout');});
+
+ test('A submitted own daily report prevents a second departure until the next Prague day',()=>{
+ const base={id:'a',status:'in_progress',serviceApproval:'confirmed',myTime:{active:null},myCloseout:{date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date()),state:'pending'}};
+ assert.equal(jobProgressAction(base,{canWrite:true}),null);
+ assert.equal(jobProgressAction({...base,myCloseout:{...base.myCloseout,state:'returned'}},{canWrite:true}).kind,'departure');
+ assert.equal(jobProgressAction({...base,myCloseout:{...base.myCloseout,date:'2020-01-01'}},{canWrite:true}).kind,'departure');
+ assert.equal(jobProgressAction({...base,myTime:{active:{jobId:'a',kind:'work'}}},{canWrite:true}).kind,'closeout');
+ });

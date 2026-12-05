@@ -1,6 +1,6 @@
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 // Mobile "Dnes" projection. Reads the existing dashboard payload and never invents a job, hour or status.
-import {jobProgressAction} from './job-travel.js?v=person-hours-v1';
+import {jobProgressAction} from './job-travel.js?v=technician-v26';
 
 export function pickFieldFocus(dashboard){
   const jobs=dashboard?.todayJobs||[];

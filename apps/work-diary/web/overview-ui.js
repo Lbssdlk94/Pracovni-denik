@@ -3,7 +3,7 @@ import {inquiryAlertMarkup} from './inquiry-alert.js?v=inquiry-card-v1';
 import {interfaceIcon as icon} from './interface-icons.js?v=approved-b-v2';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
 import {pragueToday,jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
-import {shortJobAddress} from './job-mobile-model.js?v=workspace-roles-v1';
+import {shortJobAddress} from './job-mobile-model.js?v=technician-v26';
 import {compareWorkJobs} from './job-workflow-model.js?v=workspace-roles-v1';
 
 
