@@ -1,6 +1,6 @@
 import {requestedWindowsLabel} from './job-request-model.js?v=planning-v24';
 import {workInterval,planMinute,planClock,planTimeSummary} from './planning-model.js?v=workspace-roles-v1';
-import {planningFields,readPlanningFields} from './planning-fields.js?v=workspace-roles-v1';
+import {planningFields,readPlanningFields} from './planning-fields.js?v=planning-v24';
 import {bindPlannerPointer} from './planner-pointer.js?v=workspace-roles-v1';
 import {jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
 import {timelineMinute} from './job-timeline-model.js?v=workspace-roles-v1';

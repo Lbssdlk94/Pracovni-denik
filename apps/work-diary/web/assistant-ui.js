@@ -2,7 +2,7 @@ import {interpretAssistant} from './assistant-commands.js?v=inquiries-v1';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=inquiries-v1';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
-import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=workspace-roles-v1';
+import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 
 function esc(value){
   return String(value??'').replace(/[&<>"']/g, char=>'&#'+char.codePointAt(0)+';');

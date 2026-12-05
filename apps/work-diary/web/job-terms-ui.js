@@ -1,6 +1,6 @@
 // One job can keep several work days. A missing schedule stays a normal single-day job.
 import {durationLabel, termSpan} from './planning-model.js?v=workspace-roles-v1';
-import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=workspace-roles-v1';
+import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 const WEEKDAYS = ['neděle','pondělí','úterý','středa','čtvrtek','pátek','sobota'];
 
 export function shiftDate(iso, days){

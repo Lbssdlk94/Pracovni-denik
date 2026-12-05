@@ -1,5 +1,5 @@
 import {jobCompletionMarkup,canEditCompletion} from './job-completion-ui.js?v=completion-v1';
-import {planningFields,readPlanningFields,saveJobWithWarnings,scheduleText} from './planning-fields.js?v=workspace-roles-v1';
+import {planningFields,readPlanningFields,saveJobWithWarnings,scheduleText} from './planning-fields.js?v=planning-v24';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {handoffSummary} from './job-handoffs-ui.js?v=workspace-roles-v1';
 export function mountJobSideEditor({root,job,people,esc,db,manager,onClose,onSaved,onDetail,onWork,onGarden,onHandoff}){
