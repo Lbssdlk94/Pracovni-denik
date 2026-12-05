@@ -1,3 +1,4 @@
+import {formRequiredPending} from './forms.js';
 import {normalizeRequestedWindows} from '../web/job-request-model.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {attendanceDayBounds,attendanceInstant} from '../web/attendance-model.js';
@@ -5,7 +6,7 @@ import {handleJobCloseout,assertJobCloseoutReviewed} from './job-closeout.js';
 import {jobProjection} from './job-projection.js';
 import {dashboardJobFilter} from './dashboard-filters.js';
 import {handleJobCompletion} from './job-completion.js';
-import {timeLegacyStatements,timeBatch,timeState,timeAssertApplied} from './job-time.js';
+import {timeLegacyStatements,timeBatch,timeState,timeAssertApplied,timeDailyClosed} from './job-time.js';
 import {workspaceWriteDiscipline} from './workspace-resources.js';
 import {workspaceJobScope,workspaceGardenNotesSql} from './workspace-policy.js';
 import {jobRankSql,protocolStateSql,jobAttempts} from './job-workflow.js';
@@ -134,7 +135,7 @@ export async function handleJobs(request,env,m,h){
  if(match[2]==='/geocode')return await handleJobGeocode(request,env,m,h,()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+managerGate,id,m.user_id));
  if(method==='GET'&&!statusOnly&&!departure&&!['/completion','/completion-target'].includes(match[2])){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');const terms=await jobTermRows(env,id),job={...record(row),attempts:await jobAttempts(env,id),terms};return json({job:{...job,workPhase:workPhase(job),workPhaseLabel:statusLabel(job)}});}
  if(['/completion','/completion-target'].includes(match[2])){const result=await handleJobCompletion(request,env,m,id,h);const row=await find();if(!row)fail(404,'Zakázka již není dostupná.');return json({job:record(row),...result});}
- if(departure&&method==='POST'){await runAttendanceRules(env,{reminders:false});
+ if(departure&&method==='POST'){await runAttendanceRules(env,{reminders:false});if(await timeDailyClosed(env,id,m.user_id))fail(409,'Dnešní práci obnovte tlačítkem Obnovit práci týmu.',{code:'closeout_reopen_required'});
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Odjezd může zaznamenat přiřazený pracovník nebo správce.');
   const b=await body(request,4000);checkKeys(b,['version','arrivalDate','arrivalTime']);const version=expectedVersion(b.version),arrivalDate=cleanText(b.arrivalDate,10,true),arrivalTime=cleanText(b.arrivalTime,5,true);
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(Date.now())).map(p=>[p.type,p.value])),today=parts.year+'-'+parts.month+'-'+parts.day,tomorrow=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10),nowTime=parts.hour+':'+parts.minute;
@@ -153,6 +154,7 @@ export async function handleJobs(request,env,m,h){
   // Assigned readers can update their task's state, without editing the assignment or brief.
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');
   const b=await body(request,12000);checkKeys(b,['version','status','incompleteReason']);const version=expectedVersion(b.version),{status,reason}=statusData(b);
+  if(status==='in_progress'){const missing=await formRequiredPending(env,old,'before');if(missing.length)fail(409,'Před zahájením vyplňte: '+missing.join(', '),{code:'required_forms'});if(await timeDailyClosed(env,id,m.user_id))fail(409,'Dnešní práci obnovte tlačítkem Obnovit práci týmu.',{code:'closeout_reopen_required'});}
   if(status==='on_way'&&old.status!=='on_way')fail(400,'Použijte tlačítko Jsem na cestě a vyplňte příjezd.');
   if(['done','incomplete'].includes(status))await assertJobCloseoutReviewed(env,m,id,fail);
   if(old.service_period_id&&status==='done')fail(400,'Před dokončením servisní zakázky vyplňte servisní protokol.');

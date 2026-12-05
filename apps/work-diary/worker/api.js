@@ -1,3 +1,4 @@
+import {handleForms} from './forms.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {handleOffice} from './office.js';
 import {handleOfficeFinance} from './office-finance.js';
@@ -281,6 +282,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/defects'||path.startsWith('/api/defects/')||/^\/api\/gardens\/[-\w]+\/history$/.test(path)){const {features}=await featureSettingsOnce();if(!features.gardens)fail(403,'Zahrady jsou v nastavení vypnuté.');return await handleGardenHistory(request,env,m,{all,one,body,json,fail,validId,cleanText,features});}
     if(path==='/api/email-settings')return await handleEmailConfiguration(request,env,m,{body,fail,json});
     if(path==='/api/invoice-company')return await handleInvoiceCompany(request,env,m,{body,fail,json,cleanText});
+    if(path==='/api/forms/templates'||/^\/api\/jobs\/[-\w]+\/forms(?:\/[-\w]+)?$/.test(path)){const {features}=await featureSettingsOnce();return await handleForms(request,env,m,{json,fail,body,validId,expectedVersion,features});}
     if(path==='/api/protocol-templates')return await handleProtocolTemplates(request,env,m,{body,fail,json,validId,cleanText});
     if(path==='/api/work-rates')return await handleWorkRates(request,env,m,{body,fail,json});
     if(path==='/api/materials'||path.startsWith('/api/materials/'))return await handleMaterials(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});

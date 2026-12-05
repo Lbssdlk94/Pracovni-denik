@@ -1,3 +1,4 @@
+import {formRequiredPending} from './forms.js';
 import {attendanceInstant,attendanceDayBounds} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {jobAssignedIds,jobAssignment} from './assignments.js';
@@ -25,12 +26,14 @@ async function timeFence(env,m,job,input,workers,{manage=false,assign=false,jobV
  return env.DB.prepare(`INSERT INTO job_time_operations(id,job_id,actor_id,hash,action,payload,created_at,valid) VALUES(?,?,?,?,?,?,?,CASE WHEN ${gate} THEN 1 ELSE 0 END)`).bind(input.operationId,job.id,m.user_id,await timeHash(input),input.action,JSON.stringify(input),Date.now(),m.user_id,job.id,managerOnly?1:0,m.user_id,jobVersion,jobVersion,manage?1:0,...extraArgs,JSON.stringify(workers),job.id,assign?1:0);
 }
 
-export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advanceJob=true,reopen=false}={}){
+export async function timeDailyClosed(env,jobId,userId){const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(Date.now()));const row=await tmOne(env,"SELECT value FROM settings s WHERE s.key>=? AND s.key<? AND json_extract(s.value,'$.date')=? AND (json_extract(s.value,'$.authorId')=? OR EXISTS(SELECT 1 FROM json_each(s.value,'$.closedWorkers') w WHERE json_extract(w.value,'$.userId')=?)) ORDER BY json_extract(s.value,'$.at') DESC LIMIT 1",'job-closeout:'+jobId+':','job-closeout:'+jobId+':~',day,userId,userId);return row&&['pending','approved'].includes(JSON.parse(row.value).state);}
+export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advanceJob=true,reopen=false,closeoutTeam=false}={}){
  if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Pracovní dobu zapisuje pracovník nebo správce.');
  if(!['travel','work','break','other','stop','move'].includes(input.action))fail(400,'Vyberte platnou pracovní akci.');
+ if(input.action==='work'){const missing=await formRequiredPending(env,job,'before');if(missing.length)fail(409,'Před zahájením vyplňte: '+missing.join(', '),{code:'required_forms'});}
  if(input.action!=='stop'&&(job.service_approval!=='confirmed'||['done','incomplete'].includes(job.status)&&!reopen))fail(409,'Nejdříve zakázku potvrďte nebo ji vraťte do aktivního plánu.');
  const workers=input.workers;if(!Array.isArray(workers)||!workers.length||workers.length>50||new Set(workers.map(w=>w.userId)).size!==workers.length||workers.some(w=>!/^[-\w]{1,100}$/.test(w.userId)||!Number.isSafeInteger(w.version)||w.version<0))fail(400,'Vyberte nejvýše 50 různých pracovníků s aktuální verzí.');
- const manage=workers.some(w=>w.userId!==m.user_id);if(manage&&!await timeMayManage(env,m,job))fail(403,'Čas ostatních spravuje správce nebo vedoucí této zakázky.');
+ const manage=workers.some(w=>w.userId!==m.user_id);if(manage&&!closeoutTeam&&!await timeMayManage(env,m,job))fail(403,'Čas ostatních spravuje správce nebo vedoucí této zakázky.');
  const at=input.at,now=Date.now();if(!Number.isSafeInteger(at)||at<now-86400000||at>now+120000)fail(400,'Čas akce musí být skutečný, nejvýše 24 hodin starý. Starší dobu navrhněte jako opravu.');
  let target=job,assign=false,assignment=null;
  if(input.action==='move'){
@@ -46,6 +49,7 @@ export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advance
   const person=await tmOne(env,'SELECT * FROM members WHERE user_id=?',worker.userId);if(!person)fail(404,'Pracovník už není v týmu.');
   if(!jobAssignedIds(job).includes(worker.userId)&&!tmManager(m))fail(403,'Pracovník není přiřazený k této zakázce.');
   const state=await timeState(env,worker.userId);if(state.version!==worker.version)fail(409,'Pracovní interval mezitím změnilo jiné zařízení.',{code:'job_time_conflict',states:[state]});
+  if(!closeoutTeam&&['work','travel'].includes(kind)&&await timeDailyClosed(env,job.id,worker.userId))fail(409,'Dnešní práce byla předána. Použijte Obnovit práci týmu; po 15 minutách ji obnoví vedoucí.',{code:'closeout_reopen_required'});
   const current=state.active;if(current&&at<=current.startAt)fail(409,'Akce musí následovat po začátku otevřeného intervalu.');
   if(current?.jobId&&current.jobId!==job.id&&worker.userId!==m.user_id&&!tmManager(m))fail(403,'Pracovník už je na jiné zakázce. Jeho přesun musí potvrdit správce.');
   if(current&&current.jobId!==target.id&&!input.allowSwitch&&kind!=='stop')fail(409,'Pracovník má otevřený interval jinde. Potvrďte jeho ukončení a přechod.',{code:'job_time_switch',states:[state]});
@@ -71,7 +75,7 @@ export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advance
  const extra=target.id!==job.id?`EXISTS(SELECT 1 FROM jobs j WHERE j.id=? AND j.version=? AND j.deleted=0 AND j.status NOT IN ('done','incomplete') AND j.service_approval='confirmed' AND ${workspaceJobScope()})`:'1=1';
  const attendanceGuard=kind==='stop'?'1=1':`NOT EXISTS(SELECT 1 FROM json_each(?) x WHERE EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL AND s.start_at>?) OR NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL) AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at>?))`;
  const peopleGate=timePeopleGate(workers.map(w=>w.userId),target.discipline),activeGate=kind==='stop'||reopen?'1=1':`EXISTS(SELECT 1 FROM jobs WHERE id=? AND deleted=0 AND status NOT IN ('done','incomplete') AND service_approval='confirmed')`;
- const fence=await timeFence(env,m,job,input,workers,{manage,jobVersion,extra:'('+extra+') AND ('+attendanceGuard+') AND ('+peopleGate.sql+') AND ('+activeGate+')',extraArgs:[...(target.id!==job.id?[target.id,target.version,m.user_id]:[]),...(kind==='stop'?[]:[JSON.stringify(workers),at,at]),...peopleGate.args,...(kind==='stop'||reopen?[]:[job.id])]});
+ const fence=await timeFence(env,m,job,input,workers,{manage:manage&&!closeoutTeam,jobVersion,extra:'('+extra+') AND ('+attendanceGuard+') AND ('+peopleGate.sql+') AND ('+activeGate+')',extraArgs:[...(target.id!==job.id?[target.id,target.version,m.user_id]:[]),...(kind==='stop'?[]:[JSON.stringify(workers),at,at]),...peopleGate.args,...(kind==='stop'||reopen?[]:[job.id])]});
  if(assignment){statements.unshift(env.DB.prepare('UPDATE jobs SET assigned_to=?,assigned_users=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=?').bind(assignment.assignedTo,JSON.stringify(assignment.additional),m.user_id,now,target.id,target.version));}
  if(advanceJob&&['travel','work'].includes(kind))statements.push(env.DB.prepare(`UPDATE jobs SET status=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND status IN (${kind==='work'?"'planned','on_way'":"'planned'"}) AND deleted=0`).bind(kind==='work'?'in_progress':'on_way',m.user_id,now,target.id));
  if(advanceJob&&kind==='travel'&&input.arrivalDate&&input.arrivalTime)statements.push(env.DB.prepare("UPDATE jobs SET arrival_date=?,arrival_time=?,departure_at=?,departure_by=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND status='on_way'").bind(input.arrivalDate,input.arrivalTime,at,m.user_id,now,m.user_id,target.id));

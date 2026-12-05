@@ -1,4 +1,4 @@
-import {ownCloseoutPending} from './job-travel.js?v=technician-v27';
+import {ownCloseoutPending} from './job-travel.js?v=editable-forms-v28';
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {inquiryAlertMarkup} from './inquiry-alert.js?v=inquiry-card-v1';
 import {interfaceIcon as icon} from './interface-icons.js?v=approved-b-v2';

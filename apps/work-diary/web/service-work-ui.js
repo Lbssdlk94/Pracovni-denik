@@ -5,7 +5,7 @@ import {createLiveProtocolPreview} from './live-protocol-preview.js?v=customer-s
 import {createProtocolEmailUI} from './protocol-email-ui.js?v=workspace-roles-v1';
 import {createWorkChargesUI} from './work-charges-ui.js?v=workspace-roles-v1';
 import {materialMoney} from './material-model.js?v=workspace-roles-v1';
-import {createMaterialPicker} from './material-picker.js?v=workspace-roles-v1';
+import {createMaterialPicker} from './material-picker.js?v=editable-forms-v28';
 import {closeDialog} from './dialog.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){

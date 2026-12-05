@@ -13,7 +13,7 @@ export function travelArrivalLabel(job){
  return job.status==='on_way'&&job.arrivalTime?'Předpokládaný příjezd '+job.arrivalTime+' · '+(job.arrivalDate||'').split('-').reverse().join('. '):'';
 }
 
-export function ownCloseoutPending(job,day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date())){return job.myCloseout?.date===day&&job.myCloseout?.state==='pending'&&job.myTime?.active?.jobId!==job.id;}
+export function ownCloseoutPending(job,day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date())){return job.myCloseout?.date===day&&['pending','approved'].includes(job.myCloseout?.state)&&job.myTime?.active?.jobId!==job.id;}
 // Suggest the next explicit action; never change a job without confirmation.
 export function jobProgressAction(job,{canWrite=false,travelEnabled=true}={}){
  if(!canWrite||job.serviceApproval!=='confirmed'||ownCloseoutPending(job))return null;
