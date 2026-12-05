@@ -56,3 +56,30 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* Shared system dark appearance, including browser-native form controls. */
+@media(prefers-color-scheme:dark){
+ :root{
+ color-scheme:dark;
+ --pd-background:#101b18;
+ --pd-surface:#1a2c27;
+ --pd-forest:#b5dec9;
+ --pd-forest-hover:#d5eee0;
+ --pd-sage:#8db6a0;
+ --pd-sage-soft:#29443a;
+ --pd-sage-line:#456257;
+ --pd-gray:#344b43;
+ --pd-text:#eef5f1;
+ --pd-muted:#a8beb3;
+ --pd-danger:#f1a49b;
+ --pd-danger-soft:#462d2a;
+ --pd-warning:#f0ca8b;
+ --pd-warning-soft:#423824;
+ --pd-information:#a4d5f1;
+ --pd-information-soft:#253d4a;
+ --soft:#233630;
+ --pd-shadow-card:0 4px 16px #00000018;
+ --pd-shadow-raised:0 8px 28px #00000033;
+ --pd-shadow-dialog:0 24px 80px #00000066;
+ }
+}
