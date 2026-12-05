@@ -188,3 +188,9 @@
 #dispatch-center [data-dispatch-job-results] button{min-height:36px;padding:8px;font-size:13px;box-shadow:none}
 @media(max-width:760px){#dispatch-center .dispatch-header{padding:10px 12px}#dispatch-center .dispatch-message{max-width:87%}#dispatch-center .dispatch-compose{padding:8px 10px}#dispatch-center .dispatch-contact strong{font-size:15px}#dispatch-center .dispatch-compose-row{position:sticky;bottom:0}#dispatch-center.dispatch-keyboard .dispatch-header{display:none}#dispatch-center.dispatch-keyboard .dispatch-action-tile{min-height:52px}#dispatch-center.dispatch-keyboard .dispatch-action-tile small{display:none}}
 @media(prefers-color-scheme:dark){#dispatch-center{--dispatch-mint:#294a40;--dispatch-ink:#d3eee3;--dispatch-accent:#218469}#dispatch-center .dispatch-action-tile{background:#293e38;color:#b8e4d2}#dispatch-center .dispatch-action-tile small{color:#b4ccc3}#dispatch-center .dispatch-urgent-tile{background:#4b3036;color:#f8afb8}}
+
+#dispatch-center .dispatch-schedule-panel{grid-column:1/-1;min-width:0;padding:8px;border-radius:10px;background:var(--pd-background)}
+#dispatch-center .dispatch-schedule-panel[hidden]{display:none!important}
+#dispatch-center .dispatch-schedule-panel .dispatch-schedule-option{display:grid;grid-template-columns:1fr;gap:6px}
+#dispatch-center .dispatch-schedule-panel input{width:100%;box-sizing:border-box}
+#dispatch-center .dispatch-action-tile[aria-expanded=true]{outline:2px solid var(--dispatch-accent)}
