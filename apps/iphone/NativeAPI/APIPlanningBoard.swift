@@ -262,6 +262,6 @@ private struct PlanningMoveSheet:View {
                 let result=try await store.transport.request("/api/jobs/schedule",method:"POST",body:body)
                 guard scope==store.scope else{return};preview=result
             }
-        }catch{error=error.localizedDescription}
+        }catch{self.error=error.localizedDescription}
     }
 }
