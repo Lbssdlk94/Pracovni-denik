@@ -1,3 +1,4 @@
+import {materialQuantity} from './material-model.js?v=workspace-roles-v1';
 // Rule-based Czech commands. No model, no network. The same function is used
 // by the worker and by tests. Later local or cloud models may only replace
 // this parser; they must still call the existing authorized actions.
@@ -158,8 +159,8 @@ function materialQuery(value){
   return softenName(value);
 }
 
-const NUMBER_WORDS = {jeden:1,jedna:1,jedno:1,dva:2,dve:2,tri:3,ctyri:4,pet:5,sest:6,sedm:7,osm:8,devet:9,deset:10,jedenact:11,dvanact:12,dvacet:20,tricet:30,ctyricet:40,padesat:50,sto:100};
-const UNIT_WORDS = {ks:'ks',kus:'ks',kusu:'ks',kusy:'ks',metr:'m',metru:'m',metry:'m',m:'m',bm:'m'};
+const NUMBER_WORDS = {jeden:1,jedna:1,jedno:1,dva:2,dve:2,tri:3,ctyri:4,pet:5,sest:6,sedm:7,osm:8,devet:9,deset:10,jedenact:11,dvanact:12,trinact:13,ctrnact:14,patnact:15,sestnact:16,sedmnact:17,osmnact:18,devatenact:19,dvacet:20,tricet:30,ctyricet:40,padesat:50,sto:100};
+const UNIT_WORDS = {ks:'ks',kus:'ks',kusu:'ks',kusy:'ks',metr:'m',metru:'m',metry:'m',m:'m',bm:'m',baleni:'bal',bal:'bal',sada:'sada',sady:'sada',sad:'sada',litr:'l',litru:'l',litry:'l',l:'l'};
 
 function materialWords(value){
   return foldCzech(value).split(/\s+/).map(word=>word.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g,'')).filter(Boolean);
@@ -173,7 +174,7 @@ export function parseMaterialChunk(chunk){
   const quantity = NUMBER_WORDS[foldCzech(match[1])] ?? (/^\d+(?:[.,]\d+)?$/.test(match[1])?Number(match[1].replace(',','.')):null);
   if(!Number.isFinite(quantity)||quantity<=0) return null;
   const words = materialWords(match[2]);
-  const unitAt = words.findIndex(word=>UNIT_WORDS[word]);
+  const unitAt = Object.hasOwn(UNIT_WORDS,words[0])?0:-1;
   const unit = unitAt>=0?UNIT_WORDS[words.splice(unitAt,1)[0]]:'';
   const name = words.join(' ');
   if(!name) return null;
@@ -187,36 +188,49 @@ export function parseMaterialAddition(original){
   const body = String(original).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
     .replace(/^.*?\bpridej\b/,'').replace(/\bk (?:aktualni|teto) zakazce\b/,'')
     .replace(/\bk zakazce\s+\S+/,'').replace(/\bmaterial(?:u|y)?\b/,'').trim();
-  const parsed = body.split(/\s+a\s+/).map(parseMaterialChunk);
+  const parsed = body.split(/\s+a\s+|\s*;\s*|\s*,\s+(?=\d|[a-z])/).map(parseMaterialChunk);
   const lines = parsed.every(Boolean)?parsed:[];
   return {current, query:named, lines};
 }
+function materialTokens(value){
+  return materialWords(value).map(word=>{
+    if(/^(?:postrikovac|postrikovace|postrikovacu|sprinkler|sprinklery)$/.test(word)) return 'postrikovac';
+    if(/^(?:trubka|trubky|trubek|trubku|potrubi)$/.test(word)) return 'potrubi';
+    if(/^(?:elektroventil|elektroventilu|elektroventily)$/.test(word)) return 'elektroventil';
+    if(/^(?:spojka|spojky|spojek|spojku)$/.test(word)) return 'spojka';
+    if(/^(?:koleno|kolena|kolen)$/.test(word)) return 'koleno';
+    return word;
+  });
+}
 export function matchCatalogItem(name, items){
-  const raw = materialWords(name);
-  const numbers = raw.filter(word=>/^\d+$/.test(word));
-  const wanted = raw.map(materialStem).filter(word=>word.length>1||/^\d$/.test(word));
-  const scored = (items||[]).filter(item=>item.active!==false).map(item=>{
-    const have = materialWords(`${item.name} ${item.sku||''}`).map(materialStem).filter(word=>word.length>1);
-    if(numbers.some(number=>!have.includes(number))) return {item, hits:0, coverage:0};
-    const hits = have.filter(token=>wanted.includes(token)).length;
-    return {item, hits, coverage:have.length?hits/have.length:0};
-  }).filter(row=>row.hits>=Math.min(2, wanted.length)&&row.coverage>=0.5).sort((a,b)=>b.hits-a.hits||b.coverage-a.coverage);
+  const raw=materialTokens(name);
+  if(!raw.length) return {missing:true};
+  const eligible=(items||[]).filter(item=>item.active!==false);
+  const compact=value=>foldCzech(value).replace(/ /g,'');
+  const sku=eligible.filter(item=>item.sku&&compact(item.sku)===compact(name));
+  if(sku.length===1) return {item:sku[0]};
+  if(sku.length>1) return {choices:sku.slice(0,4)};
+  const wanted=raw.map(materialStem);
+  const scored=eligible.filter(item=>{
+    const have=materialTokens(item.name).map(materialStem);
+    return wanted.every(token=>have.includes(token));
+  });
   if(!scored.length) return {missing:true};
-  const best = scored[0];
-  const ties = scored.filter(row=>row.hits===best.hits&&row.coverage===best.coverage);
-  if(ties.length>1) return {choices:ties.slice(0,4).map(row=>row.item)};
-  return {item:best.item};
+  const exact=scored.filter(item=>materialTokens(item.name).map(materialStem).join(' ')===wanted.join(' '));
+  const matches=exact.length?exact:scored;
+  if(matches.length>1) return {choices:matches.slice(0,4)};
+  return {item:matches[0]};
 }
 export function planMaterialLines(lines, items){
   const resolved = [];
   for(const line of lines||[]){
-    if(!Number.isFinite(line.quantity)||line.quantity<=0) return {error:'Množství musí být kladné číslo. Nic jsem nepřidal.'};
+    try{materialQuantity(line.quantity);}catch(error){return {error:error.message+' Nic jsem nepřidal.'};}
     const found = matchCatalogItem(line.name, items);
     if(found.missing) return {error:`Položku „${line.name}“ v katalogu nevidím. Nic jsem nepřidal.`};
     if(found.choices) return {error:`„${line.name}“ sedí na víc položek: ${found.choices.map(item=>`${item.name} (${item.unit})`).join(', ')}. Upřesněte název. Nic jsem nepřidal.`};
     if(line.unit&&found.item.unit!==line.unit) return {error:`„${found.item.name}“ je v katalogu v jednotce ${found.item.unit}, ne ${line.unit}. Nic jsem nepřidal.`};
     const previous = resolved.find(row=>row.itemId===found.item.id);
-    if(previous) previous.quantity = Math.round((previous.quantity+line.quantity)*1000)/1000;
+    if(previous){try{previous.quantity=materialQuantity(Math.round((previous.quantity+line.quantity)*1000)/1000);}catch(error){return {error:error.message+' Nic jsem nepřidal.'};}}
     else resolved.push({itemId:found.item.id, itemVersion:found.item.version, quantity:line.quantity, name:found.item.name, sku:found.item.sku||'', unit:found.item.unit, priceMinor:found.item.priceMinor, currency:found.item.currency||'CZK'});
   }
   if(!resolved.length) return {error:'V příkazu nevidím množství a název položky. Nic jsem nepřidal.'};
@@ -249,6 +263,11 @@ export function parseAssistantCommand(input, today){
     const state=text.split(' jako ')[1];
     const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
     return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
+  }
+  if(/^(?:spocitej cenu|odhadni cenu) materialu\b/.test(text)){
+    const body=capture(original,[/^(?:spočítej cenu|odhadni cenu)\s+materiálu\s*:?\s*(.+)/iu]);
+    const parsed=body.split(/\s+a\s+|\s*;\s*/).map(parseMaterialChunk);
+    return {intent:'materials.quote',params:{lines:parsed.every(Boolean)?parsed:[]},text:original};
   }
   if(/^(?:preved|prevest) poptavku\b/.test(text)) return {intent:'inquiries.unavailable',params:{},text:original};
   if(/^uprav zakazku\b/.test(text)){
