@@ -177,3 +177,14 @@ test('Follow-up corrections preserve numeric dates and can refer to the selected
   assert.equal(assign.params.query,'');
   assert.equal(assign.params.current,true);
 });
+
+test('Material quote resolves aliases and SKU without silently choosing a wrong variant',()=>{
+  const catalog=[{id:'14',name:'Postřikovač R-VAN 14',sku:'RV14',unit:'ks',priceMinor:10000},{id:'18',name:'Postřikovač R-VAN 18',sku:'RV18',unit:'ks',priceMinor:12000},{id:'pipe',name:'Potrubí PE 32 mm',unit:'m',priceMinor:4500}];
+  const quote=parseAssistantCommand('Spočítej cenu materiálu 2 ks RV14; 2,5 metrů trubky 32 mm',today);
+  assert.equal(quote.intent,'materials.quote');
+  const plan=planMaterialLines(quote.params.lines,catalog);
+  assert.deepEqual(plan.lines.map(x=>[x.itemId,x.quantity]),[['14',2],['pipe',2.5]]);
+  assert.match(planMaterialLines([{name:'postřikovač R-VAN',quantity:1}],catalog).error,/víc položek/);
+  assert.match(planMaterialLines([{name:'RV14',quantity:0.0001}],catalog).error,/desetinnými/);
+  assert.match(planMaterialLines([{name:'hadice 32 mm',quantity:1}],catalog).error,/nevidím/);
+});
