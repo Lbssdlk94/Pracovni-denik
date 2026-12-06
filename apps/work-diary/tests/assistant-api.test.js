@@ -329,3 +329,37 @@ test('Assistant resolves Czech customer identities and refuses ambiguous writes'
     }
   }finally{env.sqlite.close();}
 });
+
+test('Conversation remembers unique selections and clears stale or ambiguous targets',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    const ask=async(text,context)=> (await json(await call(env,'/api/assistant',people.owner,'POST',{text,context}))).body;
+    for(const [id,name] of [['customer-a','Petr Novák'],['customer-b','Jan Novák']]){
+      const saved=await call(env,'/api/customers/'+id,people.owner,'PUT',{version:0,name,phones:[{id:'phone-'+id,number:'777123456'}],addresses:[]});
+      assert.equal(saved.status,200,await saved.clone().text());
+    }
+    const a=await ask('Najdi zákazníka Petr Novák');
+    assert.equal(a.context.customerId,'customer-a');
+    const contact=await ask('A jeho telefon',a.context);
+    assert.match(contact.reply,/777123456/);
+    assert.equal(contact.context.customerId,'customer-a');
+    const ambiguous=await ask('Najdi zákazníka Nováka',contact.context);
+    assert.equal(ambiguous.context.customerId,null);
+    assert.match((await ask('Jeho kontakt',ambiguous.context)).reply,/Nejdříve/);
+    const today='2026-12-06';
+    const saved=await call(env,'/api/jobs/job-context',people.owner,'PUT',{version:0,title:'Kontrola čerpadla',status:'planned',dueDate:today,customerName:'Petr Novák',customerId:'customer-a',incompleteReason:'',assignedTo:people.owner.id});
+    assert.equal(saved.status,200,await saved.clone().text());
+    const job=await ask('Najdi zakázku Kontrola');
+    assert.equal(job.context.jobId,'job-context');
+    const move=await ask('Přesuň ji na pátek',job.context);
+    assert.ok(move.confirm?.id);
+    assert.match(move.reply,/Kontrola čerpadla/);
+    const reset=await ask('Zapomeň kontext',move.context);
+    assert.deepEqual(reset.context,{jobId:null,customerId:null});
+    assert.equal((await ask('Označ ji jako hotovou',reset.context)).confirm,null);
+    assert.equal(env.sqlite.prepare('SELECT status FROM jobs WHERE id=?').get('job-context').status,'planned');
+    const missing=await ask('Najdi zakázku neexistuje',job.context);
+    assert.equal(missing.context.jobId,null);
+  }finally{env.sqlite.close();}
+});
