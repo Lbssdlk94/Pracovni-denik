@@ -130,3 +130,19 @@ test('Czech month inflections distinguish June and July', ()=>{
   assert.equal(parseAssistantCommand('Kolik hodin odpracoval Marek v červnu?',today).params.month,'2026-06');
   assert.equal(parseAssistantCommand('Kolik hodin odpracoval Marek v prosinci?',today).params.month,'2026-12');
 });
+
+test('Commands without accents retain their original customer and note text', ()=>{
+  assert.equal(parseAssistantCommand('Najdi zakaznika Novaka.',today).params.query,'Novak');
+  assert.equal(parseAssistantCommand('Prirad Marka k realizaci v Plzni.',today).params.person,'Mark');
+  assert.equal(parseAssistantCommand('Zapis do protokolu poznamku Čerpadlo netěsní.',today).params.note,'Čerpadlo netěsní');
+});
+test('Rescheduling handles relative dates, inflected weekdays and invalid dates', ()=>{
+  const date = phrase=>parseAssistantCommand('Přesuň zakázku u Nováka na '+phrase,today).params.dueDate;
+  assert.equal(date('středu.'),'2026-11-25');
+  assert.equal(date('pozítří'),'2026-11-23');
+  assert.equal(date('za 3 dny'),'2026-11-24');
+  assert.equal(date('29. 11. 2026'),'2026-11-29');
+  assert.equal(date('31. 11. 2026'),'');
+  assert.equal(date('pátek nebo sobotu'),'');
+  assert.equal(parseAssistantCommand('Přesuň zakázku Beta na příští pátek','2026-11-23').params.dueDate,'2026-12-04');
+});
