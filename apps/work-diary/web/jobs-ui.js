@@ -1,3 +1,4 @@
+import {attendanceLocal,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';
 import {createJobDiaryUI} from './job-diary-ui.js?v=job-diary-v1';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
 import {interfaceIcon} from './interface-icons.js?v=home-redesign-v1';
@@ -187,6 +188,34 @@ export function createJobsUI({onOpenGarden,gardenHistory,onOpenDrive,onOpenWork,
   const rawPhone=String(job.customerContact?.phone||job.phone||'').replace(/[\s()\-]/g,'');const phone=getSession()?.features.customers!==false&&/^\+?\d{6,15}$/.test(rawPhone)?rawPhone:'';
   showModal('Detail zakázky',`<div data-jobs-dialog class="job-detail-content"><div class="job-detail-customer"><span class="job-customer-avatar" aria-hidden="true">${esc(customer.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join('').toUpperCase())}</span><div><strong>${esc(customer)}</strong>${job.gardenName?'<small>'+esc(job.gardenName)+'</small>':''}</div></div><section class="job-detail-summary">${scheduledJobTitle(job)!==customer?`<h3>${esc(scheduledJobTitle(job))}</h3>`:''}<div class="job-card-labels">${protocolBadge(job,esc)}<span class="job-state job-state-${job.status}">${JOB_STATES[job.status]}</span><span class="job-kind">${JOB_TYPES[job.jobType]||JOB_TYPES.service}</span>${job.serviceApproval==='pending'?'<span class="subscription-payment payment-partial">Návrh ke schválení</span>':''}</div><div class="job-detail-facts"><p class="job-detail-date">${interfaceIcon('calendar')}<strong>${esc(job.dueDate?jobDayLabel(job.dueDate):date(job.dueDate))}${job.plannedStart||job.arrivalWindowStart||job.startTime?' · '+esc(jobTimeLabel(job)):''}</strong></p>${job.assignedName?`<p class="job-detail-person">${interfaceIcon('customers')}<span><small>Technik</small><strong>${esc(job.assignedName)}</strong></span></p>`:''}${address?`<p class="job-detail-address">${interfaceIcon('pin')}<span>${esc(address)}</span></p>`:''}<p class="job-schedule-meaning">${esc(scheduleText(job))}</p></div>${tool('jobHandoffs')?handoffSummary(job,esc):''}${travelInfo(job)}<div class="actions job-detail-actions">${navigateButton(job)}${phone?`<a class="btn" href="tel:${esc(phone)}">${interfaceIcon('phone')}Zavolat</a>`:''}<button class="btn primary" id="job-open-service">${interfaceIcon('record')}Servisní protokol</button>${getSession()?.features.googleDrive!==false&&getSession()?.features.drivePhotos!==false?'<button class="btn" type="button" id="job-jump-photos">'+interfaceIcon('photo')+'Fotky</button>':''}</div><div class="job-detail-status-actions">${travelButton(job)}<button class="btn" type="button" data-job-status="${esc(job.id)}">${interfaceIcon('check')}${job.status==='done'?'Změnit stav':'Změnit stav práce'}</button></div></section>${job.jobType==='installation'?'<section class="job-extra"><h3>Plánované návštěvy</h3>'+((job.visits||[]).length?(job.visits||[]).map(v=>'<p>'+esc(v.date+' · '+v.start+'–'+v.end+' · '+(people.find(p=>p.id===v.userId)?.name||v.userId))+'</p>').join(''):'<p>Zatím bez více denního plánu.</p>')+(manager()?'<button type="button" class="btn" data-edit-visits>Upravit návštěvy</button>':'')+'</section>'+diaryUI.markup():''}${job.description?`<section class="job-detail-description"><h3>Zadání práce</h3><p class="job-full-description">${esc(job.description)}</p></section>`:''}${job.status==='incomplete'?`<div class="job-reason"><strong>Důvod nedokončení</strong><p>${esc(job.incompleteReason)}</p></div>`:''}<div id="job-garden-defects" class="garden-defect-alert"></div>${getSession()?.features.googleDrive!==false&&getSession()?.features.drivePhotos!==false?photosUI.markup():''}${getSession()?.features.customers!==false&&job.customerContact?'<details class="job-extra"><summary>'+interfaceIcon('customers')+'Kontakt na zákazníka</summary>'+customerContactMarkup(job.customerContact,esc)+'</details>':''}<details class="job-extra"><summary>${interfaceIcon('record')}Doplňující údaje</summary><p><strong>ID zakázky:</strong> ${esc(job.id)}<br><strong>Založeno:</strong> ${new Date(job.createdAt).toLocaleDateString('cs-CZ',{timeZone:'Europe/Prague'})}</p>${job.attempts?.length?'<details class="job-attempt-history"><summary>Předchozí nedokončené pokusy ('+job.attempts.length+')</summary>'+job.attempts.map(a=>'<article><strong>'+esc(a.snapshot.dueDate||date(new Date(a.endedAt).toISOString().slice(0,10)))+' · '+esc(a.snapshot.plannedStart||a.snapshot.startTime||'Čas neurčen')+'</strong><p>'+esc(a.snapshot.assignedName||a.actorName)+'</p><p>'+esc(a.reason)+'</p></article>').join('')+'</details>':''}${job.gardenName?`<p><strong>Zahrada:</strong> ${esc(job.gardenName)}</p>`:''}${job.city?`<p><strong>Město:</strong> ${esc(job.city)}</p>`:''}</details>${manager()?`<div class="actions"><button class="btn" type="button" data-job-edit="${esc(job.id)}">Upravit zakázku</button></div>`:''}${manager()?'<section class="job-danger"><h3>Odstranění zakázky</h3><p>Zakázka zmizí všem přiřazeným kolegům. Fotografie na Google Disku zůstanou zachované.</p><button class="btn danger" type="button" id="job-detail-delete">Smazat zakázku</button></section>':''}</div>`);
   if(job.jobType==='installation')diaryUI.bind(job);
+  if(getSession()?.features?.attendance!==false){
+    const section=document.createElement('section');
+    section.className='job-extra';
+    section.innerHTML='<h3>Skutečně odpracovaná doba</h3><div data-actual-work role="status">Načítám…</div>';
+    modal.querySelector('.job-detail-content')?.append(section);
+    const target=section.querySelector('[data-actual-work]');
+    try{
+      const result=await db.request('/api/jobs/'+encodeURIComponent(job.id)+'/actual-work');
+      const records=result.records||[];
+      if(!section.isConnected)return;
+      const valid=records.filter(r=>r.valid);
+      target.innerHTML='<p><strong>'+esc(attendanceHours(valid.reduce((sum,r)=>sum+r.endAt-r.startAt,0)))+'</strong> · pouze platné zapsané úseky</p>'+records.map(r=>'<p>'+esc(r.userName+' · '+attendanceLocal(r.startAt).replace('T',' ')+'–'+attendanceLocal(r.endAt).slice(11)+' · '+attendanceHours(r.endAt-r.startAt)+(r.valid?'':' · vyžaduje kontrolu docházky'))+'</p>').join('');
+      if(manager()){
+        const team=(await db.request('/api/jobs/people')).people.filter(p=>job.assignedTos.includes(p.id));
+        if(!section.isConnected)return;
+        section.insertAdjacentHTML('beforeend',`<form data-work-form><label>Pracovník<select name="userId" required>${team.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')}</select></label><label>Skutečný začátek<input type="datetime-local" name="start" required></label><label>Skutečný konec<input type="datetime-local" name="end" required></label><p>Úsek musí ležet v uzavřené směně. Plánovaný čas se nepočítá.</p><p class="form-message" role="alert"></p><button class="btn" type="submit">Přidat skutečnou práci</button></form>`);
+        const form=section.querySelector('[data-work-form]');
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          const button=form.querySelector('button');button.disabled=true;
+          try{
+            await db.request('/api/jobs/'+encodeURIComponent(job.id)+'/actual-work',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({version:result.version,userId:form.elements.userId.value,start:form.elements.start.value,end:form.elements.end.value})});
+            await closeDialog(modal);await details(job.id,true);
+          }catch(error){form.querySelector('.form-message').textContent=error.message;}finally{button.disabled=false;}
+        };
+      }
+    }catch(error){if(section.isConnected)target.textContent=error.message;}
+  }
   modal.querySelector('[data-edit-visits]')?.addEventListener('click',async()=>{
     if((photosUI.hasChanges()||diaryUI.hasChanges())&&!confirm('Zavřít rozpracované změny a upravit návštěvy?'))return;
     try{
