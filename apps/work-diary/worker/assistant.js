@@ -243,6 +243,8 @@ async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
+  if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
+  if(!options.propose&&intent==='jobs.update') return updateJob(env,m,h,params,options);
   if(intent==='customers.update') return updateCustomer(env,m,h,params,options);
   if(intent==='customers.create') return createCustomer(env,m,h,params,options);
   if(!options.propose&&intent==='jobs.create'&&params.dueDate) return createJob(env, m, h, params, today, tomorrow, options);
@@ -313,6 +315,7 @@ async function run(env, ctx, m, h, command, today, options){
   if(intent==='jobs.search'||intent==='jobs.history'||intent==='jobs.hours'||intent==='jobs.materials'||intent==='protocol.draft'){
     return jobIntent(env, ctx, m, h, intent, params, today, tomorrow, options);
   }
+  if(intent==='jobs.update') return updateJob(env,m,h,params,options);
   if(intent==='jobs.create') return createJob(env, m, h, params, today, tomorrow, options);
   if(intent==='attendance.hours'||intent==='attendance.report') return attendanceIntent(env, m, h, intent, params, today);
   if(intent==='customers.search'||intent==='customers.contact'||intent==='customers.history'||intent==='customers.tariffs') return customerIntent(env, m, h, intent, params, options);
@@ -333,9 +336,9 @@ async function findJobs(env, m, h, query){
 function jobBody(job, patch){
   const assignedTo = patch.assignedTo??job.assignedTo??'';
   const body = {
-    version:job.version, title:job.title, jobType:job.jobType||'service', customerId:job.customerId??null, customerAddressId:job.customerAddressId??null,
-    customerName:job.customerName||'', city:job.city||'', description:job.description||'', address:job.address||'', gardenId:job.gardenId??null,
-    assignedTo, assignedTos:patch.assignedTos||(assignedTo?[assignedTo]:[]), dueDate:(patch.dueDate??job.dueDate)||'', startTime:job.startTime||'', endTime:job.endTime||'',
+    version:job.version, title:patch.title??job.title, jobType:job.jobType||'service', customerId:job.customerId??null, customerAddressId:job.customerAddressId??null,
+    customerName:job.customerName||'', city:job.city||'', description:(patch.description??job.description)||'', address:job.address||'', gardenId:job.gardenId??null,
+    assignedTo, assignedTos:patch.assignedTos??job.assignedTos??(assignedTo?[assignedTo]:[]), dueDate:(patch.dueDate??job.dueDate)||'', startTime:job.startTime||'', endTime:job.endTime||'',
     status:patch.status||job.status, incompleteReason:(patch.incompleteReason??job.incompleteReason)||''
   };
   if(job.discipline) body.discipline = job.discipline;
@@ -400,6 +403,33 @@ async function applyStored(env, m, h, intent, params){
   if(intent==='jobs.reschedule'||intent==='jobs.assign') return applyJobChange(env, m, h, params);
   if(intent==='jobs.status') return applyStatus(env, m, h, params);
   return applyDeparture(env, m, h, params);
+}
+async function updateJob(env,m,h,params,options){
+  if(!manager(m)||options.preview||!on(h.features,'jobs')) return {reply:'Zakázku může upravit správce mimo náhled role.'};
+  let id=params.jobId||(params.current?options.context?.jobId:'');
+  if(!id&&!params.current&&params.query){
+    const found=await findJobs(env,m,h,params.query);
+    if(found.error) return {reply:found.error};
+    const picked=oneJob(found.jobs,params.query);
+    if(picked.error||picked.choices) return {reply:picked.error||'Našel jsem více zakázek. Upřesněte název.'};
+    id=picked.job.id;
+  }
+  if(!id) return {reply:'Nejdříve vyhledejte konkrétní zakázku.'};
+  const loaded=await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(id));
+  if(!loaded.ok) return {reply:blocked(loaded)||'Zakázku nelze načíst.'};
+  const job=loaded.data.job;
+  if(!options.propose&&job.version!==params.version) return {reply:'Zakázku mezitím někdo změnil. Zadejte úpravu znovu.'};
+  const patch=params.patch||{};
+  if(patch.title&&patch.title.length>120||patch.description&&patch.description.length>4000) return {reply:'Název nebo popis je příliš dlouhý. Nic jsem nezměnil.'};
+  const changes=[];
+  if(patch.title&&patch.title!==job.title) changes.push('název: '+job.title+' → '+patch.title);
+  if(patch.description&&patch.description!==job.description) changes.push('popis: '+patch.description);
+  if(!changes.length) return {reply:'Zakázka už má tyto údaje.',job:{id,title:job.title}};
+  const summary=`Upravit zakázku „${job.title}“: ${changes.join('; ')}? Ostatní údaje zůstanou beze změny.`;
+  if(options.propose) return {reply:summary,job:{id,title:job.title},confirm:await propose(env,m,{intent:'jobs.update',params:{jobId:id,version:job.version,patch}},summary)};
+  const result=await callJson(()=>handleJobs(write('/api/jobs/'+id,'PUT',jobBody(job,patch),h._headers),env,m,h));
+  if(!result.ok) return {reply:result.data.error||'Zakázku se nepodařilo upravit.'};
+  return {reply:`Zakázka „${result.data.job?.title||job.title}“ byla upravena.`,mutated:'jobs',job:{id,title:result.data.job?.title||job.title}};
 }
 async function applyJobChange(env, m, h, params){
   if(!manager(m)) return {reply:'Termín a přiřazení mění vlastník nebo správce.'};
