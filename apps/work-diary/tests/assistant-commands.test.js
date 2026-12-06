@@ -146,3 +146,14 @@ test('Rescheduling handles relative dates, inflected weekdays and invalid dates'
   assert.equal(date('pátek nebo sobotu'),'');
   assert.equal(parseAssistantCommand('Přesuň zakázku Beta na příští pátek','2026-11-23').params.dueDate,'2026-12-04');
 });
+
+test('Name matching handles accents, ambiguous surnames and typo suggestions', async()=>{
+  const {matchAssistantNames} = await import('../web/assistant-commands.js');
+  const rows = [{id:1,name:'Petr Novák'},{id:2,name:'Jan Novák'},{id:3,name:'Marek Černý'}];
+  assert.deepEqual(matchAssistantNames('Novak',rows).matches.map(x=>x.id),[1,2]);
+  assert.deepEqual(matchAssistantNames('Petr Novak',rows).matches.map(x=>x.id),[1]);
+  assert.deepEqual(matchAssistantNames('Marek Cerny',rows).matches.map(x=>x.id),[3]);
+  assert.deepEqual(matchAssistantNames('Novka',rows).suggestions.map(x=>x.id),[1,2]);
+  assert.equal(matchAssistantNames('Novka',rows).matches.length,0);
+  assert.equal(matchAssistantNames('',rows).matches.length,0);
+});
