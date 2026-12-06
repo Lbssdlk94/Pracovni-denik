@@ -188,3 +188,23 @@ test('Material quote resolves aliases and SKU without silently choosing a wrong 
   assert.match(planMaterialLines([{name:'RV14',quantity:0.0001}],catalog).error,/desetinnými/);
   assert.match(planMaterialLines([{name:'hadice 32 mm',quantity:1}],catalog).error,/nevidím/);
 });
+
+test('Czech conversational phrasing preserves exact payload and recognizes daily queries',()=>{
+  assert.equal(intent('Prosím, ukaž zákazníka Nováka.'),'customers.search');
+  assert.equal(parseAssistantCommand('Můžeš mi vytvořit zakázku Servis?',today).params.title,'Servis');
+  assert.equal(parseAssistantCommand('Můžeš mi vytvoř zakázku Servis na zítra.',today).params.title,'Servis');
+  assert.equal(parseAssistantCommand('Prosím založ zákazníka Jana Nováka; telefon 123456789.',today).params.name,'Jana Nováka');
+  assert.equal(intent('Co nás čeká zítra?'),'jobs.tomorrow');
+  assert.equal(intent('Co mě čeká dnes?'),'jobs.today');
+  assert.equal(intent('Kdo je teď v práci?'),'attendance.active');
+  assert.equal(intent('Zahaj směnu'),'attendance.arrive');
+  assert.equal(intent('Zapiš odchod z práce'),'attendance.leave');
+  assert.equal(intent('Jedu k zákazníkovi'),'jobs.depart');
+});
+
+test('Negated reports and questions about attendance never start or end a shift',()=>{
+  const writes=new Set(['attendance.arrive','attendance.leave','jobs.depart','jobs.create','jobs.reschedule','jobs.assign']);
+  for(const command of ['Nejsem na cestě k zákazníkovi','Nejedu k zákazníkovi','Jsem na cestě?','Jsem v práci?','Kdy mám ukončit práci?','Kdy byl příchod do práce?','Nechci zahájit směnu','Přesuň zakázku Beta na pátek a naplánuj návštěvy','Ukonči docházku a zahaj směnu']){
+    assert.ok(!writes.has(intent(command)),command);
+  }
+});

@@ -660,3 +660,25 @@ test('Fleet expenses use recorded amounts, and unavailable purchases or profit n
   assert.match((await ask('Spočítej ziskovost zakázky Beta')).reply,/nelze určit/);
  }finally{env.sqlite.close();}
 });
+
+test('Conversational Czech reads real records and clarifies rather than proposing ambiguous attendance writes', async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const created=await json(await call(env,'/api/customers/cesky',people.owner,'PUT',{version:0,name:'Jan Novák',phones:[],addresses:[]}));
+  assert.equal(created.status,200);
+  const read=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Můžeš mi najít zákazníka Jana Nováka?'}));
+  assert.equal(read.status,200);
+  assert.match(read.body.reply,/Jan Novák/);
+  assert.equal(read.body.confirm,null);
+  for(const text of ['Nejsem na cestě k zákazníkovi','Jsem v práci?','Kdy mám ukončit práci?','Ukonči docházku a zahaj směnu']){
+   const response=await json(await call(env,'/api/assistant',people.owner,'POST',{text}));
+   assert.equal(response.status,200,text);
+   assert.equal(response.body.confirm,null,text);
+   assert.ok(!response.body.mutated,text);
+  }
+  const proposal=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Můžeš mi vytvořit zakázku Kontrola filtru?'}));
+  assert.ok(proposal.body.confirm?.id);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola filtru'").get().n,0);
+ }finally{env.sqlite.close();}
+});
