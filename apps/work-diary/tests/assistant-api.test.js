@@ -304,3 +304,28 @@ test('Assistant prunes stale audit events and rate-limits bursts', async()=>{
     assert.equal(limited.body.code, 'assistant_rate');
   }finally{env.sqlite.close();}
 });
+
+test('Assistant resolves Czech customer identities and refuses ambiguous writes', async()=>{
+  const env = environment();
+  try{
+    await ready(env);
+    for(const [id,name,city] of [['petr-novak','Petr Novák','Plzeň'],['jan-novak','Jan Novák','Tábor']]){
+      const created = await call(env,'/api/customers/'+id,people.owner,'PUT',{version:0,name,phones:[],addresses:[{id:'address-'+id,address:'Zahradní 1',city}]});
+      assert.equal(created.status,200,await created.clone().text());
+    }
+    const ask = async text=>(await json(await call(env,'/api/assistant',people.owner,'POST',{text}))).body;
+    const matches = await ask('Najdi zakaznika Novak');
+    assert.match(matches.reply,/Petr Novák.*Plzeň/);
+    assert.match(matches.reply,/Jan Novák.*Tábor/);
+    const typo = await ask('Najdi zákazníka Novka');
+    assert.match(typo.reply,/Myslíte/);
+    assert.equal(typo.confirm,null);
+    const contact = await ask('Kontakt na Nováka');
+    assert.match(contact.reply,/víc zákazníků/);
+    for(const command of ['Přesuň zakázku na pátek','Přiřaď Marka a Petra k zakázce Beta','Přesuň zakázku Beta na pátek a vytvoř zakázku Alfa']){
+      const answer=await ask(command);
+      assert.equal(answer.confirm,null);
+      assert.match(answer.reply,/Upřesněte|jednoznačný/);
+    }
+  }finally{env.sqlite.close();}
+});
