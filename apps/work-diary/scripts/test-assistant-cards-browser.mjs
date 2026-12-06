@@ -4,7 +4,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-const require = createRequire('/opt/app-template/node_modules/playwright/package.json');
+const require = createRequire('/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json');
 const {chromium} = require('playwright');
 const root = path.resolve('web');
 const cards = [
@@ -18,7 +18,7 @@ const cards = ${JSON.stringify(cards)};
 const opened = [];
 window.__opened = opened;
 window.__requests = [];
-localStorage.setItem('pd-assistant-threads-v1:co:u1', JSON.stringify([{id:'t1', title:'Najdi zákazníka', updatedAt:Date.now(), draft:'', context:{customerId:cards[0].id, customerName:cards[0].title}, items:[{role:'user', text:'Najdi zákazníka Nováka', at:Date.now()},{role:'assistant', text:'Našel jsem 1 zákazníka.', at:Date.now(), cards, suggestions:['Zobraz jeho zakázky']}]}]));
+localStorage.setItem('pd-assistant-threads-v1:co:workspace:normal:u1', JSON.stringify([{id:'t1', title:'Najdi zákazníka', updatedAt:Date.now(), draft:'', context:{customerId:cards[0].id, customerName:cards[0].title}, items:[{role:'user', text:'Najdi zákazníka Nováka', at:Date.now()},{role:'assistant', text:'Našel jsem 1 zákazníka.', at:Date.now(), cards, suggestions:['Zobraz jeho zakázky']}]}]));
 const db = {async request(url){
   window.__requests.push(url);
   if(url.startsWith('/api/customers/')) return {customer:{id:cards[0].id, name:cards[0].title, email:'jan@example.cz', phones:[{number:'+420602318746'}], addresses:[{address:'Klatovská 128', city:'Plzeň'}]}};
@@ -35,14 +35,14 @@ const server = http.createServer(async (request, response)=>{
   const url = new URL(request.url, 'http://127.0.0.1');
   if(url.pathname==='/harness.html'){response.writeHead(200, {'content-type':'text/html; charset=utf-8'}); response.end(harness); return;}
   if(url.pathname==='/bubble.html'){response.writeHead(200, {'content-type':'text/html; charset=utf-8'}); response.end(harness.replace('<div id="assistant-page"></div>', '<nav><button data-page="jobs">Zakázky</button></nav>')); return;}
-  const file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
+  const file = path.normalize(path.join(root, decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname)));
   if(!file.startsWith(root)){response.writeHead(403); response.end(); return;}
   try{const body = await readFile(file); response.writeHead(200, {'content-type':types[path.extname(file)]||'application/octet-stream'}); response.end(body);}
   catch{response.writeHead(404); response.end();}
 });
 await new Promise(resolve=>server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}/harness.html`;
-const browser = await chromium.launch({headless:true, args:['--no-sandbox']});
+const browser = await chromium.launch({executablePath:'/usr/bin/chromium',headless:true, args:['--no-sandbox']});
 const errors = [];
 try{
   async function openPage(width){
@@ -112,6 +112,13 @@ try{
   await bubble.locator('[data-close-assistant]').click();
   assert.equal(await bubble.locator('#assistant-page').isVisible(), false);
   assert.deepEqual(errors, []);
+  await bubble.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
+  await bubble.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await bubble.context().setOffline(true);
+  const cached=await bubble.evaluate(async()=>{const commands=await import('./assistant-commands.js?v=assistant-integration-v39');const visits=await import('./job-visits-ui.js?v=assistant-integration-v39');return [commands.parseAssistantCommand('Vymaž kontext','2026-12-06').intent,typeof visits.mountJobVisits,(await fetch('./app.js?v=assistant-integration-v39')).ok];});
+  assert.deepEqual(cached,['context.reset','function',true]);
+  await bubble.context().setOffline(false);
+  console.log('PASS service worker install and offline assistant/visit modules with exact versions');
   console.log('PASS desktop panel and mobile existing detail for customer, job and material, including quotes, apostrophe, diacritics and HTML characters. The assistant opens from a bubble and is not in the bottom row. Production untouched.');
 }finally{
   await browser.close();

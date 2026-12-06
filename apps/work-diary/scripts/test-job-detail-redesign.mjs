@@ -35,6 +35,10 @@ try{
   const footer=await page.locator('.sticky-action-bar').boundingBox();assert(footer&&footer.y>=0&&footer.y+footer.height<=900,'Action bar must remain visible at '+width);
   await page.screenshot({path:'.qa/detail-'+scheme+'-'+width+'.png'});
  }
+ await page.locator('.job-document-section>summary').filter({hasText:'Plánované návštěvy'}).click();await page.locator('[data-edit-visits]').click();await page.locator('#visit-plan').waitFor();
+ await page.locator('#visit-plan [name=start]').fill('08:00');await page.locator('#visit-plan [name=end]').fill('10:00');
+ await page.locator('[data-add-visit]').click();const visitRows=page.locator('[data-visit-row]');await visitRows.nth(1).locator('[name=date]').fill(new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10));
+ await page.locator('#visit-plan button[type=submit]').click();await page.locator('.job-detail-refined').waitFor();assert.equal((await call('/api/jobs/build')).job.visits.length,2);
  await page.locator('#modal [data-close]').click();await page.setViewportSize({width:1440,height:900});await nav();assert.equal(await page.locator('#job-side-panel').count(),0);
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-technician-photo]').click();await page.locator('#job-photos-panel:not([hidden])').waitFor();await page.locator('#job-photos-back').click();

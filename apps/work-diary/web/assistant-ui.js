@@ -1,4 +1,4 @@
-import {interpretAssistant} from './assistant-commands.js?v=inquiries-v1';
+import {interpretAssistant} from './assistant-commands.js?v=assistant-integration-v39';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=inquiries-v1';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
@@ -12,7 +12,7 @@ const STATUS = {planned:'Naplánováno', on_way:'Na cestě', in_progress:'Probí
 
 function scopeOf(session){
   const user = session?.user?.id || 'anonymous';
-  const company = session?.installation?.id || session?.workspace?.workspaceId || 'company';
+  const company = [session?.installation?.id||'company',session?.workspace?.workspaceId||'workspace',session?.rolePreview?.active?session.rolePreview.role||'preview':'normal'].join(':');
   return `${company}:${user}`;
 }
 function threadsKey(session){return `pd-assistant-threads-v1:${scopeOf(session)}`;}
@@ -222,7 +222,7 @@ function resolvedTheme(){
   const explicit = root.dataset.theme || root.dataset.colorScheme || document.body?.dataset?.theme;
   if(explicit==='light'||explicit==='dark') return explicit;
   if(root.classList.contains('dark')||document.body.classList.contains('dark')) return 'dark';
-  return 'light';
+  return matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
 }
 
 function rememberOpenedJob(api, session, id){
@@ -952,11 +952,12 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     if(!navigator.onLine){if(alive()) push(session,'assistant','Potvrzení bez připojení neodešlu. Nic jsem nezapsal. Návrh zůstává v telefonu.');return false;}
     const understanding = thread.understanding||null;
     thread.understanding = null;
+    const follow= /^(další|dalsi|pokračuj|pokracuj)[.!?]?$/i.test(commandText.trim());thread.context={...(thread.context||{}),page:follow?(thread.context?.page||0)+1:0,lastText:follow?thread.context?.lastText||'':commandText};
     const data = await api.db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:commandText, mode:runtime.mode==='local'?'local':'basic', ...(understanding?{understanding}:{}), ...(thread.context?{context:thread.context}:{}), ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{}), ...(concept?{concept}:{})})});
     if(!alive()) return false;
     let reply = data.reply||'Hotovo.';
     if(confirmId && !data.mutated && !data.concept && current()?.draftConcept && !/zůstává|nezapsal|neuložil|nepodařilo/i.test(reply)) reply += ' Návrh zůstává. Nic dalšího jsem nezapsal.';
-    push(session,'assistant', reply, {confirm:data.confirm||null, suggestions:data.suggestions||[], cards:data.cards||[], concept:data.concept||null, context:data.context||thread.context});
+    push(session,'assistant', reply, {confirm:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||null}});
     if(cancelId){discardConcept(current()); persist(session);}
     else if(data.concept) adoptConcept(current(), data.concept);
     if(!cancelId&&data.cards?.length&&!data.concept){runtime.mobileTab='result';runtime.resultFresh=true;}
