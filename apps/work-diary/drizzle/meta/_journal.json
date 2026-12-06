@@ -428,6 +428,20 @@
       "when": 1796402001000,
       "tag": "0072_customer_reliability",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1796402002000,
+      "tag": "0073_job_visits",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1796402003000,
+      "tag": "0074_job_actual_work",
+      "breakpoints": true
     }
   ]
 }
