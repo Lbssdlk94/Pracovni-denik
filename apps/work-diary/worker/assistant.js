@@ -396,16 +396,19 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
   if(intent==='jobs.assign'){
     const people = await attendanceGet(env, m, h, `/api/attendance?month=${today.slice(0,7)}`+(manager(m)?'&userId=all':''));
     if(!people.ok) return {reply:blocked(people)||'Kolegy se nepodařilo načíst.'};
-    const {matches:hits,suggestions} = matchAssistantNames(params.person, people.data.employees||[]);
-    if(!hits.length&&suggestions.length) return {reply:'Myslíte '+suggestions.map(person=>person.name).slice(0,8).join(', ')+'? Zadejte přesné jméno. Nic jsem nezměnil.'};
-    if(!params.person||!hits.length) return {reply:params.person?`Pracovníka „${params.person}“ v týmu nevidím.`:'Řekněte, koho mám přiřadit.'};
-    if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.'};
-    const summary = `Přiřadit ${hits[0].name} k zakázce „${job.title}“? Dosavadní přiřazení se nahradí tímto člověkem.`;
-    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, assignedTo:hits[0].id, assignedTos:[hits[0].id]}}, summary)};
+    const selected=[];
+    for(const name of params.persons||[params.person]){
+      const {matches:hits,suggestions}=matchAssistantNames(name,people.data.employees||[]);
+      if(!hits.length&&suggestions.length) return {reply:'Myslíte '+suggestions.map(person=>person.name).slice(0,8).join(', ')+'? Zadejte přesné jméno. Nic jsem nezměnil.'};
+      if(hits.length!==1) return {reply:hits.length?'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.':`Pracovníka „${name||''}“ v týmu nevidím. Nic jsem nezměnil.`};
+      if(!selected.some(p=>p.id===hits[0].id)) selected.push(hits[0]);
+    }
+    const summary = `Přiřadit ${selected.map(p=>p.name).join(', ')} k zakázce „${job.title}“? Dosavadní přiřazení se nahradí tímto seznamem.`;
+    if(options.propose) return {reply:summary,job:{id:job.id,title:job.title},confirm:await propose(env,m,{intent,params:{jobId:job.id,version:job.version,assignedTo:selected[0].id,assignedTos:selected.map(p=>p.id)}},summary)};
   }
   if(intent==='jobs.reschedule'){
     const summary = `Přesunout zakázku „${job.title}“ z ${job.dueDate||'bez termínu'} na ${dueDate}? Čas návštěvy zůstane ${job.startTime||'bez času'}.`;
-    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, dueDate}}, summary)};
+    if(options.propose) return {reply:summary, job:{id:job.id, title:job.title}, confirm:await propose(env, m, {intent, params:{jobId:job.id, version:job.version, dueDate}}, summary)};
   }
   if(intent==='jobs.status'){
     const summary = `Změnit stav zakázky „${job.title}“ na ${STATUS[params.status]||params.status}?`;
@@ -455,6 +458,7 @@ async function applyJobChange(env, m, h, params){
   const loaded = await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(params.jobId));
   if(!loaded.ok) return {reply:blocked(loaded)||'Zakázku se nepodařilo načíst.'};
   const job = loaded.data.job;
+  if(params.version!=null&&params.version!==job.version) return {reply:'Zakázka se mezitím změnila. Zadejte plán znovu.'};
   const result = await callJson(()=>handleJobs(write('/api/jobs/'+encodeURIComponent(job.id),'PUT', jobBody(job, params), h._headers), env, m, h));
   if(!result.ok&&result.data.code==='job_schedule_warning'){
     const summary = `V plánu je kolize. Uložit „${job.title}“ přesto? ${result.data.error||''}`;
@@ -879,7 +883,20 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
     const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule&month=${day.slice(0,7)}&day=${day}`);
     if(!result.ok) return {reply:blocked(result)||'Zakázky se nepodařilo načíst.'};
     const rows = (result.data.jobs||[]).filter(job=>['missing','unchecked'].includes(job.materialStatus||'unchecked'));
-    return {reply:`Nákup a příprava na ${day}:\n`+lines(rows, job=>`• ${job.title}: ${MATERIAL_STATE[job.materialStatus]||'nezkontrolovaný'}${job.materialNote?' · '+job.materialNote:''}`, 'Zakázku s chybějícím nebo nezkontrolovaným materiálem tu nevidím.')};
+    const totals=new Map(), missing=[];
+    for(const job of rows.slice(0,30)){
+      const detail=await serviceGet(env,ctx,m,h,job.id);
+      const items=detail.ok?detail.data.report?.materialItems||[]:[];
+      if(!items.length){missing.push(job.title);continue;}
+      for(const item of items){
+        const key=item.itemId+'|'+item.unit;
+        const old=totals.get(key);
+        if(old) old.quantity=Math.round((old.quantity+item.quantity)*1000)/1000;
+        else totals.set(key,{name:item.name,unit:item.unit,quantity:item.quantity});
+      }
+    }
+    const listed=[...totals.values()];
+    return {reply:`Nákup a příprava na ${day} (evidované množství, nikoli stav skladu):\n`+lines(listed,item=>`• ${item.name}: ${item.quantity} ${item.unit}`,'Žádné vyplněné katalogové položky.')+(missing.length?'\nBez seznamu nebo nedostupné: '+missing.join(', '):'')+(rows.length>30?'\nPřehled zahrnuje prvních 30 zakázek.':'')};
   }
   const picked = await namedJob(env, m, h, params, options);
   if(picked.error) return {reply:picked.error};
