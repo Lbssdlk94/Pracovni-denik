@@ -243,6 +243,7 @@ async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
+  if(intent==='customers.update') return updateCustomer(env,m,h,params,options);
   if(intent==='customers.create') return createCustomer(env,m,h,params,options);
   if(!options.propose&&intent==='jobs.create'&&params.dueDate) return createJob(env, m, h, params, today, tomorrow, options);
   if(!options.propose&&intent==='jobs.reschedule'&&params.jobId) return applyJobChange(env, m, h, params);
@@ -593,6 +594,37 @@ async function createCustomer(env,m,h,params,options){
   return {reply:`Zákazník „${name}“ je založený.`,mutated:'customers',customer:{id,name}};
 }
 
+async function updateCustomer(env,m,h,params,options){
+  if(!manager(m)||options.preview||!on(h.features,'customers')) return {reply:'Zákazníka může upravit správce mimo náhled role.'};
+  let id=params.id||(params.current?options.context?.customerId:'');
+  if(!id&&!params.current){
+    const existing=await allAssistantCustomers(env,m,h);
+    if(existing.error) return {reply:existing.error};
+    const {matches}=matchAssistantNames(params.query,existing.rows);
+    if(matches.length!==1) return {reply:matches.length?'Našel jsem více zákazníků. Upřesněte jméno.':'Zákazníka jsem nenašel.'};
+    id=matches[0].id;
+  }
+  if(!id) return {reply:'Nejdříve vyhledejte zákazníka.'};
+  const loaded=await customersGet(env,m,h,'/api/customers/'+encodeURIComponent(id));
+  if(!loaded.ok) return {reply:blocked(loaded)||'Zákazníka nelze načíst.'};
+  const customer=loaded.data.customer;
+  if(!options.propose&&customer.version!==params.version) return {reply:'Zákazníka mezitím někdo změnil. Zadejte úpravu znovu.'};
+  const {phone,email,address,city}=params.patch||{};
+  if(phone&&!/^\+?[0-9 ()-]{3,50}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||city&&!address) return {reply:'Kontaktní údaje nejsou platné. Nic jsem nezměnil.'};
+  const phones=[...(customer.phones||[])],addresses=[...(customer.addresses||[])];
+  const changes=[];
+  if(phone&&!phones.some(p=>p.number.replace(/\D/g,'')===phone.replace(/\D/g,''))){phones.push({id:crypto.randomUUID(),number:phone,label:''});changes.push('přidat telefon '+phone);}
+  if(address&&!addresses.some(a=>foldHint(a.address)===foldHint(address)&&foldHint(a.city)===foldHint(city))){addresses.push({id:crypto.randomUUID(),address,city:city||'',label:''});changes.push('přidat adresu '+[address,city].filter(Boolean).join(', '));}
+  if(email&&email!==customer.email) changes.push('změnit e-mail '+(customer.email||'(nevyplněný)')+' → '+email);
+  if(!changes.length) return {reply:'Tyto údaje už zákazník má. Nic jsem nezměnil.',customer:{id,name:customer.name}};
+  if(phones.length>20||addresses.length>20) return {reply:'Překročen limit 20 kontaktů nebo adres. Nic jsem nezměnil.'};
+  const summary=`U zákazníka „${customer.name}“: ${changes.join('; ')}? Ostatní údaje zůstanou beze změny.`;
+  if(options.propose) return {reply:summary,customer:{id,name:customer.name},confirm:await propose(env,m,{intent:'customers.update',params:{id,version:customer.version,patch:params.patch}},summary)};
+  const result=await callJson(()=>handleCustomers(write('/api/customers/'+id,'PUT',{version:customer.version,name:customer.name,email:email||customer.email,phones,addresses},h._headers),env,m,h));
+  if(!result.ok) return {reply:result.data.error||'Zákazníka se nepodařilo upravit.'};
+  return {reply:`Údaje zákazníka „${customer.name}“ byly upraveny.`,mutated:'customers',customer:{id,name:customer.name}};
+}
+
 async function createJob(env, m, h, params, today, tomorrow, options){
   if(!manager(m)) return {reply:'Novou zakázku zakládá vlastník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role zakázku nezakládám.'};
@@ -615,16 +647,32 @@ async function createJob(env, m, h, params, today, tomorrow, options){
       customer=matches[0];
     }
   }
-  const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}? Bude plánovaná a bez přiřazení, dokud ji neupravíte.`;
+  let garden=null, address=null;
+  if(customer){
+    const detail=await customersGet(env,m,h,'/api/customers/'+encodeURIComponent(customer.id));
+    if(!detail.ok) return {reply:blocked(detail)||'Zákazníka nelze načíst.'};
+    const gardens=detail.data.customer?.gardens||[], addresses=detail.data.customer?.addresses||[];
+    if(params.gardenId||params.gardenQuery){
+      const matches=gardens.filter(g=>params.gardenId?g.id===params.gardenId:foldHint(g.name)===foldHint(params.gardenQuery));
+      if(matches.length!==1) return {reply:'Upřesněte zahradu: '+gardens.map(g=>g.name).join(', ')};
+      garden=matches[0];
+    }else if(gardens.length>1) return {reply:'Zákazník má více zahrad. Doplňte ; zahrada NÁZEV: '+gardens.map(g=>g.name).join(', ')};
+    if(params.customerAddressId||params.addressQuery){
+      const matches=addresses.filter(a=>params.customerAddressId?a.id===params.customerAddressId:foldHint(a.address)===foldHint(params.addressQuery));
+      if(matches.length!==1) return {reply:'Upřesněte adresu: '+addresses.map(a=>a.address).join(', ')};
+      address=matches[0];
+    }
+  }else if(params.gardenQuery||params.addressQuery) return {reply:'Nejdříve vyberte zákazníka.'};
+  const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}${garden?' · zahrada '+garden.name:''}${address?' · adresa '+address.address:''}? Bude plánovaná a bez přiřazení, dokud ji neupravíte.`;
   if(options.propose){
     const discipline = m._workspace?.selectedDiscipline&&m._workspace.selectedDiscipline!=='all'?m._workspace.selectedDiscipline:m._workspace?.disciplines?.[0];
-    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, discipline:discipline||null,...(customer?{customerId:customer.id}:{})}}, summary);
+    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, discipline:discipline||null,...(customer?{customerId:customer.id}:{}),...(garden?{gardenId:garden.id}:{}),...(address?{customerAddressId:address.id}:{})}}, summary);
     return {reply:summary, confirm};
   }
   const id = crypto.randomUUID();
   const result = await callJson(()=>handleJobs(write('/api/jobs/'+id,'PUT',{
     version:0, title, jobType:'service', status:'planned', incompleteReason:'', description:'Vytvořeno z pracovního asistenta.',
-    dueDate, customerName:customer?.name||'', ...(customer?{customerId:customer.id}:{}), assignedTo:'', assignedTos:[], ...(params.discipline?{discipline:params.discipline}:{})
+    dueDate, customerName:customer?.name||'', ...(customer?{customerId:customer.id}:{}), ...(garden?{gardenId:garden.id}:{}), ...(address?{customerAddressId:address.id}:{}), assignedTo:'', assignedTos:[], ...(params.discipline?{discipline:params.discipline}:{})
   }, h._headers), env, m, h));
   if(!result.ok) return {reply:result.data.error||'Zakázku se nepodařilo vytvořit.'};
   return {reply:`Zakázka „${result.data.job?.title||title}“ je založená na ${dueDate}.`, mutated:'jobs',job:{id,title}};
