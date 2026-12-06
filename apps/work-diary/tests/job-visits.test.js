@@ -42,3 +42,28 @@ test('Assistant prepares named multi-day visits and stores them only on confirma
   assert.equal((await ok(await call('/api/jobs/realizace'))).job.visits.length,2);
  }finally{env.sqlite.close();}
 });
+
+test('Actual work is explicitly linked to closed attendance, not inferred from visits',async()=>{
+ const env=environment(),ctx={waitUntil:p=>p.catch(()=>{})};
+ const call=(path,method='GET',value)=>api(request(path,people.owner,method,value),env,ctx);
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call('/api/me'));
+  const {attendanceInstant}=await import('../web/attendance-model.js');
+  const start=attendanceInstant('2026-12-01T07:00'),end=attendanceInstant('2026-12-01T16:00');
+  env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES(?,?,?,?,?,'manual','manual',1,?,?)").run('shift',people.owner.id,'Marek',start,end,start,end);
+  await ok(await call('/api/jobs/actual','PUT',{version:0,title:'Realizace Alfa',jobType:'installation',status:'planned',dueDate:'2026-12-01',assignedTo:people.owner.id}));
+  const first=await ok(await call('/api/jobs/actual/actual-work'));
+  assert.equal(first.records.length,0);
+  const value={version:1,userId:people.owner.id,start:'2026-12-01T08:00',end:'2026-12-01T11:00'};
+  await ok(await call('/api/jobs/actual/actual-work','POST',value));
+  const result=await ok(await call('/api/jobs/actual/actual-work'));
+  assert.equal(result.records[0].valid,true);
+  assert.equal(result.records[0].shiftId,'shift');
+  assert.equal((await call('/api/jobs/actual/actual-work','POST',{...value,version:2})).status,409);
+  const answer=await ok(await call('/api/assistant','POST',{text:'Kolik hodin strávil Marek na zakázce Alfa?'}));
+  assert.match(answer.reply,/3 h 00 min/);
+  env.sqlite.prepare('UPDATE attendance_shifts SET end_at=? WHERE id=?').run(start+3600000,'shift');
+  assert.equal((await ok(await call('/api/jobs/actual/actual-work'))).records[0].valid,false);
+ }finally{env.sqlite.close();}
+});
