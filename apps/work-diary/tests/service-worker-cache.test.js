@@ -12,3 +12,10 @@ test('Every statically imported offline module is cached under its exact query-v
  assert.deepEqual(missing,[],'Offline imports must match the exact cached URL, including its version.');
  assert.ok(source.includes("pathname.startsWith('/api/')"),'API must not be served from the static offline cache');
 });
+
+test('Every local stylesheet, script, icon and manifest from the current HTML is cached under its exact URL',()=>{
+ const source=readFileSync('web/sw.js','utf8'),assets=new Set(JSON.parse(source.match(/const ASSETS=(\[[^\n]+\]);/)[1].replaceAll("'",'"')));
+ const html=readFileSync('web/index.html','utf8');
+ const missing=[...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map(m=>m[1]).filter(url=>!assets.has(url));
+ assert.deepEqual(missing,[]);
+});
