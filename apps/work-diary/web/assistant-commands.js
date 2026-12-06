@@ -264,6 +264,13 @@ export function parseAssistantCommand(input, today){
     const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
     return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
   }
+  if(/^(?:ukaz|zobraz|spocitej|kolik)\b/.test(text)&&/\b(?:ziskovost|zisk|naklady zakazky|ztrata zakazky)\b/.test(text))return {intent:'finance.profitUnavailable',params:{},text:original};
+  if(/^(?:ukaz|zobraz|najdi) (?:nakupy|zalohy|nakupy a zalohy|uctenky)\b/.test(text)&&!/vozidl|aut/.test(text))return {intent:'finance.purchasesUnavailable',params:{},text:original};
+  if(/^(?:ukaz|zobraz|spocitej) (?:naklady|vydaje|uctenky) (?:vozidel|vozidla|aut)\b/.test(text)){
+    const selected=text.match(/\b(20\d{2}) (0[1-9]|1[0-2])\b/);
+    const previous=new Date(today+'T12:00:00Z');previous.setUTCDate(1);previous.setUTCMonth(previous.getUTCMonth()-1);
+    return {intent:'finance.fleet',params:{month:selected?selected[1]+'-'+selected[2]:/minuly mesic/.test(text)?previous.toISOString().slice(0,7):month||today.slice(0,7)},text:original};
+  }
   if(/^(?:ukaz|zobraz|spocitej) (?:financni prehled|souhrn uctovani)\b/.test(text)){
     const selected=text.match(/\b(20\d{2}) (0[1-9]|1[0-2])\b/);
     const previous=new Date(today+'T12:00:00Z');previous.setUTCDate(1);previous.setUTCMonth(previous.getUTCMonth()-1);
@@ -271,7 +278,7 @@ export function parseAssistantCommand(input, today){
   }
   if(/^(?:zkontroluj|ukaz|zobraz) (?:nesrovnalosti v dochazce|dochazku)$/.test(text))return {intent:'attendance.check',params:{},text:original};
   if(/^(?:zobraz|ukaz|najdi) (?:neuhrazene platby|platby po splatnosti)\b/.test(text)) return {intent:'finance.subscriptions',params:{overdue:/po splatnosti/.test(text)},text:original};
-  if(/^(?:ukaz|zobraz|spocitej) (?:uctovani|vyuctovani|naklady) zakazky\b/.test(text)){
+  if(/^(?:ukaz|zobraz|spocitej) (?:uctovani|vyuctovani) zakazky\b/.test(text)){
     const query=capture(original,[/^(?:ukaž|zobraz|spočítej)\s+(?:účtování|vyúčtování|náklady)\s+zakázky\s+(.+)/iu]);
     const current=/^(?:teto|aktualni|vybrane)$/.test(foldCzech(query));
     return {intent:'finance.job',params:{query:current?'':query,current},text:original};
