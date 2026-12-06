@@ -235,6 +235,10 @@ export function parseAssistantCommand(input, today){
   if(new RegExp('\\b(?:a|pak|potom|dale|nasledne) '+action+'\\b').test(text)) return clarify;
 
   if(/\b(smaz|odstran|vymaz|zrus zakaz|zrus protokol)\b/.test(text)&&text!=='vymaz kontext') return {intent:'refused.destructive', params:{}, text:original};
+  if(/^(?:ne )?(?:radsi|radeji|misto toho|oprav termin) (?:na |ve |v )?/.test(text)){
+    const target = original.match(/^(?:ne[, ]+)?(?:rad[sš]i|rad[eě]ji|m[ií]sto toho|oprav term[ií]n)\s+(?:(?:na|ve|v)\s+)?(.+)$/iu)?.[1]||'';
+    return {intent:'context.correctDate',params:{dueDate:rescheduleDate('termin na '+target,today)},text:original};
+  }
   if(/^(zapomen kontext|novy rozhovor|zrus kontext|vymaz kontext)$/.test(text)) return {intent:'context.reset',params:{},text:original};
   if(/^(?:a )?(?:jeho kontakt|kontakt na nej|telefon na nej|jeho telefon|jeji kontakt|jeji telefon|kontakt na ni)$/.test(text)) return {intent:'customers.contact',params:{current:true},text:original};
   if(/^(?:a )?(?:jeho historie|jeji historie|historie jeho zakazek|historie jejich zakazek|jeho zakazky|jeji zakazky)$/.test(text)) return {intent:'customers.history',params:{current:true},text:original};
@@ -256,8 +260,9 @@ export function parseAssistantCommand(input, today){
   }
   if(/\bprirad\b/.test(text)){
     const person = capture(original, [/přiřaď\s+(.+?)\s+k\s+/iu]);
+    const current = /\bk (?:ni|nemu|teto zakazce)\b/.test(text);
     if(!person||/\b(?:a|nebo|i)\b/.test(foldCzech(person))||person.includes(',')) return clarify;
-    return {intent:'jobs.assign', params:{person:softenName(person), query:softenName(capture(original, [/zakáz(?:ce|ku|ce)\s+(.+)/iu, /realizaci\s+(.+)/iu, /k\s+(.+)/iu]))}, text:original};
+    return {intent:'jobs.assign', params:{person:softenName(person), current, query:current?'':softenName(capture(original, [/zakáz(?:ce|ku|ce)\s+(.+)/iu, /realizaci\s+(.+)/iu, /k\s+(.+)/iu]))}, text:original};
   }
   if(/\b(oznac|nastav stav)\b/.test(text)&&/zakaz/.test(text)){
     const state = foldCzech(capture(original, [/\s+jako\s+(.+)/iu, /\s+na\s+(.+)/iu]));
