@@ -454,3 +454,60 @@ button.tap-feedback,.btn.tap-feedback{filter:brightness(.9);box-shadow:inset 0 0
  }
  #mobile-more-menu .more-close::after{content:none!important;display:none!important}
 }
+
+/* Dark theme: explicit foreground/background pairs for legacy module surfaces.
+   Do not use light foreground tokens as filled-button backgrounds. */
+@media(prefers-color-scheme:dark){
+ :root{--pd-fill:#21654d;--pd-fill-text:#fff;--pd-selected:#31574a}
+ .shell .page-title h1,.shell .page-title h2,#jobs .page-title h1,.shell h1,.shell h2,.shell h3{color:var(--pd-text)}
+ .shell .page-title p,.shell .page-title small{color:var(--pd-muted)}
+ #jobs :is(.job-card,.job-card-compact,.job-card-done,.job-card-incomplete){background:var(--pd-surface)!important;color:var(--pd-text);border-color:var(--pd-gray)}
+ #jobs .job-card-done{background:#20372e!important;border-color:#416752}
+ #jobs .job-card-incomplete{background:var(--pd-danger-soft)!important;border-color:#94534c}
+ #jobs .job-card-featured{background:#174739!important;color:#eef8f3}
+ #jobs .job-card-compact :is(h2,h3,.job-visit-meta strong,.job-work-title strong,.job-title,.job-customer-name){color:var(--pd-text)}
+ #jobs .job-card-compact :is(.job-visit-meta>span,.job-work-title,.job-place,.job-schedule-meaning,.job-detail-date,small){color:var(--pd-muted)}
+ #jobs .job-card-compact .job-visit-meta{min-width:0;overflow-wrap:normal}
+ #jobs .job-card-compact .job-visit-meta>*{min-width:0;overflow-wrap:normal;word-break:normal}
+ #jobs .job-card-compact :is(.btn,.job-arrival){background:var(--soft);border-color:var(--pd-gray);color:var(--pd-text)}
+ #jobs .job-card-compact .btn.primary,#jobs-new{background:var(--pd-fill);border-color:var(--pd-fill);color:var(--pd-fill-text)}
+ #jobs .jobs-view-switch,#jobs .jobs-quick{background:var(--soft);border-color:var(--pd-gray)}
+ #jobs .jobs-view-switch button,#jobs .jobs-quick button{background:transparent;color:var(--pd-muted);border-color:transparent;box-shadow:none}
+ #jobs .jobs-view-switch button[aria-pressed=true],#jobs .jobs-quick button[aria-pressed=true]{background:var(--pd-selected)!important;color:var(--pd-text)!important;border-color:var(--pd-sage-line)}
+ #jobs .jobs-daily-nav :is(button,input,select),#jobs .jobs-daily-nav .btn,#jobs .jobs-daily-nav .field input{background:var(--pd-surface)!important;color:var(--pd-text)!important;border-color:var(--pd-gray)}
+ #jobs :is(.jobs-calendar,.jobs-calendar-day,.jobs-daily-empty,.jobs-filters,.jobs-table-wrap,.job-table-scroll,.jobs-timeline-toolbar,.jobs-timeline-untimed,.jobs-timeline-axis,.jobs-timeline-corner,.jobs-timeline-person,.jobs-week-scroll,.jobs-timeline-scroll){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #jobs .jobs-calendar-day small,#jobs .jobs-weekdays{color:var(--pd-muted)}
+ #jobs :is(.jobs-calendar-day,.jobs-day,.jobs-week-day,.jobs-day-button,.jobs-day-strip button,.jobs-week-strip button,.jobs-day-chip,.job-day-chip)[aria-pressed=true],#jobs :is(.jobs-calendar-day,.jobs-day,.jobs-week-day,.jobs-day-button,.jobs-day-chip,.job-day-chip).selected{background:var(--pd-selected)!important;color:var(--pd-text)!important;border-color:var(--pd-sage-line)}
+ #jobs :is(.jobs-calendar-day,.jobs-day,.jobs-week-day,.jobs-day-button,.jobs-day-chip,.job-day-chip)[aria-pressed=true] :is(strong,span,small),#jobs :is(.jobs-calendar-day,.jobs-day,.jobs-week-day,.jobs-day-button,.jobs-day-chip,.job-day-chip).selected :is(strong,span,small){color:var(--pd-text)!important}
+ #jobs-filter-panel>summary,.manager-planning #jobs-filter-panel>summary,.manager-planning .jobs-filter-fields{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #jobs .job-kind,.job-kind,.job-state-planned,.job-state-on_way{background:var(--pd-sage-soft);color:var(--pd-forest);border-color:var(--pd-sage-line)}
+ .job-state-done,.payment-paid,.protocol-ready{background:#244a37!important;color:#c1efd3!important;border-color:#45785a!important}
+ .job-state-in_progress,.payment-partial,.protocol-draft,.protocol-missing,.fleet-warning,.defect-warning{background:var(--pd-warning-soft)!important;color:var(--pd-warning)!important;border-color:#745d36!important}
+ .job-state-incomplete,.job-reason,.job-card-incomplete .job-reason,.payment-overdue,.service-conflict,.job-danger,.delete-warning{background:var(--pd-danger-soft)!important;color:var(--pd-danger)!important;border-color:#76504b!important}
+ .job-detail-customer strong,.job-detail-summary>h3,.job-detail-content>section h2,.job-extra>summary,.job-customer-picker legend{color:var(--pd-text)}
+ .job-detail-customer small,.job-detail-person small,.job-detail-summary .job-schedule-meaning,dialog#modal.job-detail-dialog .modal-head h2{color:var(--pd-muted)}
+ .job-detail-summary,.job-detail-content>section,.service-report-details,.job-customer-picker,.explicit-planning,.handoff-summary,.composer-result,.job-attempt-history article{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ .shell :is(.customer-card,.customer-compact,.customer-garden,.garden-card,.garden-customer-link,.garden-history-card,.defect-card,.tracked-defect,.material-group,.material-item-row,.subscription-card,.subscription-plan-row,.tariff-service,.subscription-service-balances>div,.attendance-day-row,.attendance-day-body,.fleet-selection,.fleet-more,.storage-card,.panel,.record-card,.zone-row,.address-candidate,.device-permissions,.finance-card,.purchase-card,.inquiry-card,.form-card){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);box-shadow:none}
+ .shell :is(.material-group-head,.material-category-chip,.customer-avatar,.customer-phone,.job-customer-avatar,.folder-icon,.empty-icon,.attendance-total,.attendance-counter,.garden-sort,.garden-distance,.note-box,.form-draft-status,.backlog-reasons span,.notification-item.unread){background:var(--pd-sage-soft);color:var(--pd-forest);border-color:var(--pd-gray)}
+ .attendance-day-hours,.attendance-day-hint,.fleet-author,.fleet-consumption small,.fleet-more>summary{color:var(--pd-muted)}
+ .shell :is(.material-category-tabs,.photo-phase-tabs) button{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ .shell :is(.material-category-tabs,.photo-phase-tabs) button[aria-pressed=true]{background:var(--pd-selected);color:var(--pd-text)}
+ .shell :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea),dialog :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea){background-color:var(--soft);color:var(--pd-text);border-color:var(--pd-gray)}
+ .shell .search input,dialog .search input{background-color:transparent}
+ .shell :is(.btn.primary,.btn.accent),dialog :is(.btn.primary,.btn.accent){background:var(--pd-fill);color:var(--pd-fill-text);border-color:var(--pd-fill)}
+ .shell .btn:disabled,dialog .btn:disabled{background:var(--soft);color:var(--pd-muted);border-color:var(--pd-gray)}
+ #assistant-root :is(.assistant-launch,.assistant-mark,.assistant-bubble.user,.assistant-confirm .yes,.assistant-modes button[aria-pressed=true],.assistant-form button:not(.voice):not(.file)){background:var(--pd-fill);color:#fff;border-color:var(--pd-fill)}
+ #assistant-root .assistant-close{background:var(--soft);color:var(--pd-text)}
+ #dispatch-center .dispatch-message.own{background:#294a40;color:var(--pd-text)}
+ #dispatch-center .dispatch-message:not(.own){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #dispatch-center .dispatch-job-card{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #dispatch-center .dispatch-compose-row textarea{background:var(--soft);color:var(--pd-text);border-color:var(--pd-gray)}
+ #dispatch-center .dispatch-job-card .dispatch-decision[data-state=pending]{background:var(--pd-warning-soft);color:var(--pd-warning)}
+ #dispatch-center .dispatch-job-card .dispatch-decision[data-state=confirmed]{background:#244a37;color:#c1efd3}
+ #dispatch-center .dispatch-job-card .dispatch-decision[data-state=cancelled]{background:var(--pd-danger-soft);color:var(--pd-danger)}
+ #dispatch-center .dispatch-job-card .dispatch-decision[data-state=rescheduled]{background:var(--pd-information-soft);color:var(--pd-information)}
+ #dispatch-center .dispatch-job-card>span:last-child{color:var(--pd-forest)}
+ .topbar .dispatch-trigger,.topbar .notification-bell{border-radius:50%}
+ /* Documents, map tiles, photos and exports keep their original content colours. */
+ @media print{html,body{color-scheme:light;background:white;color:#1d2523}}
+}
