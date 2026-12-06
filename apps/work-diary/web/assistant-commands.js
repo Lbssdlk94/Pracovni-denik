@@ -316,6 +316,17 @@ export function parseAssistantCommand(input, today){
     }
     return {intent:'customers.create',params:record,text:original};
   }
+  if(/^naplanuj navstevy\b/.test(text)){
+    const raw=capture(original,[/^naplánuj návštěvy\s+(.+)/iu]);
+    const [target,...parts]=raw.split(/\s*;\s*/);
+    const visits=parts.map(part=>{
+      const m=part.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})\s+(.+)$/u);
+      return m?{date:m[1],start:m[2],end:m[3],person:m[4]}:null;
+    });
+    if(!target||!visits.length||visits.some(v=>!v))return clarify;
+    const current=/^(?:tuto|aktualni|vybranou)$/.test(foldCzech(target));
+    return {intent:'jobs.visits',params:{query:current?'':target,current,visits},text:original};
+  }
   if(/^(?:vytvor|zaloz|naplanuj)\b/.test(text)&&/zakaz|realizac/.test(text)&&/\b(?:vicedenn\w*|od .+ do .+|na \d+ (?:dny|dni|dnu))\b/.test(text)) return {intent:'jobs.multidayUnavailable',params:{},text:original};
   if(/^(?:vytvor|zaloz) (?:novou )?zakazku\b/.test(text)){
     const raw=capture(original,[/^(?:vytvoř|založ)\s+(?:novou\s+)?zakázku\s+(.+)/iu]);
