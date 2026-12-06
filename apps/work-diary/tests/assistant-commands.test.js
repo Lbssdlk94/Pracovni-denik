@@ -168,3 +168,12 @@ test('Compound or negative actions do not silently execute a single write', ()=>
   assert.equal(parseAssistantCommand('Označ zakázku Nedokončený servis jako hotovou.',today).params.status,'done');
   assert.equal(parseAssistantCommand('Označ zakázku Hotovo jako hotovou nebo nedokončenou.',today).params.status,'');
 });
+
+test('Follow-up corrections preserve numeric dates and can refer to the selected job', ()=>{
+  assert.equal(parseAssistantCommand('Ne, radši 15. 12. 2026.',today).params.dueDate,'2026-12-15');
+  assert.equal(parseAssistantCommand('Ne, radši ve čtvrtek.',today).params.dueDate,'2026-11-26');
+  const assign=parseAssistantCommand('Přiřaď Marka k ní.',today);
+  assert.equal(assign.intent,'jobs.assign');
+  assert.equal(assign.params.query,'');
+  assert.equal(assign.params.current,true);
+});
