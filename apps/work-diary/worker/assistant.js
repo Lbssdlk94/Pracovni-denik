@@ -254,7 +254,8 @@ async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
-  if(intent==='jobs.multidayUnavailable') return {reply:'Evidence zakázek zatím podporuje pouze jeden plánovaný den. Vícedenní realizaci jsem nezaložil ani nerozdělil na samostatné zakázky.'};
+  if(intent==='jobs.visits') return planVisits(env,m,h,params,options);
+  if(intent==='jobs.multidayUnavailable') return {reply:'Nejdříve vytvořte jednu zakázku typu realizace. Poté použijte „Naplánuj návštěvy tuto; 2026-12-14 07:00-16:00 Marek“. Samostatné zakázky jsem nevytvořil.'};
   if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
   if(!options.propose&&intent==='jobs.update') return updateJob(env,m,h,params,options);
   if(intent==='customers.update') return updateCustomer(env,m,h,params,options);
@@ -290,7 +291,7 @@ async function run(env, ctx, m, h, command, today, options){
 
   if(intent==='jobs.today'||intent==='jobs.tomorrow'){
     const day = intent==='jobs.today'?today:tomorrow;
-    const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&month=${day.slice(0,7)}&day=${day}`);
+    const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&includeVisits=1&month=${day.slice(0,7)}&day=${day}`);
     const error = blocked(result,'Zakázky se nepodařilo načíst.');
     if(error) return {reply:error};
     const label = intent==='jobs.today'?'Dnes':'Zítra', rows = result.data.jobs||[], page = pageOf(options);
@@ -427,6 +428,37 @@ async function applyStored(env, m, h, intent, params){
   if(intent==='jobs.status') return applyStatus(env, m, h, params);
   return applyDeparture(env, m, h, params);
 }
+async function planVisits(env,m,h,params,options){
+  if(!manager(m)||options.preview||!on(h.features,'jobs')) return {reply:'Návštěvy plánuje správce mimo náhled role.'};
+  let id=params.jobId||(params.current?options.context?.jobId:'');
+  if(!id&&params.query){
+    const found=await findJobs(env,m,h,params.query);
+    if(found.error)return {reply:found.error};
+    const picked=oneJob(found.jobs,params.query);
+    if(!picked.job)return {reply:picked.error||'Upřesněte zakázku.'};
+    id=picked.job.id;
+  }
+  if(!id)return {reply:'Nejdříve vyhledejte realizaci.'};
+  const loaded=await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(id));
+  if(!loaded.ok)return {reply:blocked(loaded)||'Zakázka není dostupná.'};
+  const job=loaded.data.job;
+  if(job.jobType!=='installation')return {reply:'Plán návštěv je určen pro realizace.'};
+  if(!options.propose){
+    const result=await callJson(()=>handleJobs(write('/api/jobs/'+id+'/visits','PUT',{version:params.version,visits:params.visits},h._headers),env,m,h));
+    if(!result.ok)return {reply:result.data.error||'Návštěvy se nepodařilo uložit.'};
+    return {reply:'Plán návštěv byl uložen.',mutated:'jobs',job:{id,title:job.title}};
+  }
+  const team=await jobsGet(env,m,h,'/api/jobs/people');
+  if(!team.ok)return {reply:blocked(team)||'Pracovníky nelze načíst.'};
+  const visits=[];
+  for(const row of params.visits){
+    const {matches}=matchAssistantNames(row.person,team.data.people||[]);
+    if(matches.length!==1||!job.assignedTos.includes(matches[0].id))return {reply:'Pracovníka „'+row.person+'“ nelze jednoznačně vybrat mezi přiřazenými pracovníky.'};
+    visits.push({date:row.date,start:row.start,end:row.end,userId:matches[0].id});
+  }
+  const summary='Nahradit plán návštěv realizace „'+job.title+'“?\n'+params.visits.map(v=>[v.date,v.start+'–'+v.end,v.person].join(' · ')).join('\n')+'\nZakázka a evidence zůstávají společné.';
+  return {reply:summary,job:{id,title:job.title},confirm:await propose(env,m,{intent:'jobs.visits',params:{jobId:id,version:job.version,visits}},summary)};
+}
 async function updateJob(env,m,h,params,options){
   if(!manager(m)||options.preview||!on(h.features,'jobs')) return {reply:'Zakázku může upravit správce mimo náhled role.'};
   let id=params.jobId||(params.current?options.context?.jobId:'');
@@ -516,7 +548,7 @@ async function applyPunch(env, m, h, kind, params){
 async function jobIntent(env, ctx, m, h, intent, params, today, tomorrow, options){
   if(intent==='jobs.materials'&&!params.query){
     const day = params.when==='today'?today:tomorrow;
-    const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&month=${day.slice(0,7)}&day=${day}`);
+    const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&includeVisits=1&month=${day.slice(0,7)}&day=${day}`);
     const error = blocked(result);
     if(error) return {reply:error};
     return materialForJobs(env, ctx, m, h, result.data.jobs||[], day);
@@ -881,7 +913,7 @@ function keptReport(current, patch){
 async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, options){
   if(intent==='materials.shopping'){
     const day = params.when==='today'?today:tomorrow;
-    const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule&month=${day.slice(0,7)}&day=${day}`);
+    const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule&includeVisits=1&month=${day.slice(0,7)}&day=${day}`);
     if(!result.ok) return {reply:blocked(result)||'Zakázky se nepodařilo načíst.'};
     const rows = (result.data.jobs||[]).filter(job=>['missing','unchecked'].includes(job.materialStatus||'unchecked'));
     const totals=new Map(), missing=[];
