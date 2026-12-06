@@ -640,3 +640,23 @@ test('Financial period uses report date and pending subscription payments remain
   assert.match((await ask('Ukaž neuhrazené platby',people.worker)).reply,/pouze správci/);
  }finally{env.sqlite.close();}
 });
+
+test('Fleet expenses use recorded amounts, and unavailable purchases or profit never fabricate data',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const car=await call(env,'/api/vehicles/car-assistant',people.owner,'PUT',{operationId:'car-op',version:0,name:'Dodávka',plate:'1A1 1234',odometer:1000,leadDays:30});
+  assert.equal(car.status,200,await car.clone().text());
+  const fuel=await call(env,'/api/vehicles/car-assistant/entries/fuel-assistant',people.owner,'PUT',{operationId:'fuel-op',version:0,kind:'fuel',date:'2026-12-01',odometer:1100,costMinor:175000,litersMilli:50000,full:true});
+  assert.equal(fuel.status,200,await fuel.clone().text());
+  const ask=async(text,person=people.owner)=>(await json(await call(env,'/api/assistant',person,'POST',{text}))).body;
+  const result=await ask('Ukaž výdaje vozidel 2026-12');
+  assert.match(result.reply,/1[\s\u00a0]?750/);
+  assert.match(result.reply,/0 z 1/);
+  assert.match((await ask('Ukaž výdaje vozidel 2026-12',people.worker)).reply,/pouze správci/);
+  assert.match((await ask('Ukaž nákupy a zálohy')).reply,/nemají.*evidenci/);
+  assert.match((await ask('Spočítej ziskovost zakázky Beta')).reply,/nelze určit/);
+ }finally{env.sqlite.close();}
+});
