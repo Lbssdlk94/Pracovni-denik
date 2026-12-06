@@ -254,6 +254,7 @@ async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
+  if(intent==='jobs.multidayUnavailable') return {reply:'Evidence zakázek zatím podporuje pouze jeden plánovaný den. Vícedenní realizaci jsem nezaložil ani nerozdělil na samostatné zakázky.'};
   if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
   if(!options.propose&&intent==='jobs.update') return updateJob(env,m,h,params,options);
   if(intent==='customers.update') return updateCustomer(env,m,h,params,options);
