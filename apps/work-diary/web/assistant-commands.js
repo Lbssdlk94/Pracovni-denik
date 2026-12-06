@@ -234,7 +234,16 @@ export function parseAssistantCommand(input, today){
   if(new RegExp('(?:^| )ne'+action+'\\b').test(text)) return clarify;
   if(new RegExp('\\b(?:a|pak|potom|dale|nasledne) '+action+'\\b').test(text)) return clarify;
 
-  if(/\b(smaz|odstran|vymaz|zrus zakaz|zrus protokol)\b/.test(text)) return {intent:'refused.destructive', params:{}, text:original};
+  if(/\b(smaz|odstran|vymaz|zrus zakaz|zrus protokol)\b/.test(text)&&text!=='vymaz kontext') return {intent:'refused.destructive', params:{}, text:original};
+  if(/^(zapomen kontext|novy rozhovor|zrus kontext|vymaz kontext)$/.test(text)) return {intent:'context.reset',params:{},text:original};
+  if(/^(?:a )?(?:jeho kontakt|kontakt na nej|telefon na nej|jeho telefon|jeji kontakt|jeji telefon|kontakt na ni)$/.test(text)) return {intent:'customers.contact',params:{current:true},text:original};
+  if(/^(?:a )?(?:jeho historie|jeji historie|historie jeho zakazek|historie jejich zakazek|jeho zakazky|jeji zakazky)$/.test(text)) return {intent:'customers.history',params:{current:true},text:original};
+  if(/^(?:presun|preloz) (?:ji|to|tuto zakazku) na /.test(text)) return {intent:'jobs.reschedule',params:{current:true,query:'',dueDate:rescheduleDate(original,today)},text:original};
+  if(/^(?:oznac ji jako|nastav ji jako) /.test(text)){
+    const state=text.split(' jako ')[1];
+    const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
+    return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
+  }
   if(/^(napoveda|pomoc|co umis|co umite|jak fungujes)\b/.test(text)) return {intent:'help', params:{}, text:original};
   if(/^(dals\w*|pokracuj\w*)\b/.test(text)&&text.split(' ').length<=3) return {intent:'more', params:{}, text:original};
   if(/jsem na ceste/.test(text)) return {intent:'jobs.depart', params:{query:softenName(capture(original, [/k\s+(.+)/iu])), current:CURRENT.test(text)||/\bzakaznikovi\b/.test(text)}, text:original};
@@ -266,7 +275,7 @@ export function parseAssistantCommand(input, today){
   }
 
   if(/\bmaterial/.test(text)){
-    const query = materialQuery(capture(original, [/materiál(?:u|y)?\s+(.+)/iu]));
+    const query = /\b(?:aktualni|teto|tuhle|tuto) zakaz(?:ce|ku)\b/.test(text)?'':materialQuery(capture(original, [/materiál(?:u|y)?\s+(.+)/iu]));
     const day = /\bdnes\b/.test(text)?'today':'tomorrow';
     if(/nakup|dokoup/.test(text)) return {intent:'materials.shopping', params:{when:day}, text:original};
     if(/pripraven|stav material|kontrola material/.test(text)) return {intent:'materials.readiness', params:{query, current:CURRENT.test(text)}, text:original};
