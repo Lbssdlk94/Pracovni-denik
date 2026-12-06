@@ -1,10 +1,10 @@
-import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-v2';
-import {answerOffline} from './assistant-offline.js?v=assistant-v2';
+import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=integration-20261206-v1';
+import {answerOffline} from './assistant-offline.js?v=integration-20261206-v1';
 import {peekCachedJobs} from './cloud.js?v=assistant-v2';
 
 function historyKey(session){
   const user = session?.user?.id || 'anonymous';
-  const company = session?.installation?.id || session?.workspace?.workspaceId || 'company';
+  const company = [session?.installation?.id||'company',session?.workspace?.workspaceId||'workspace',session?.rolePreview?.active?session.rolePreview.role||'preview':'normal'].join(':');
   return `pd-assistant-history-v2:${company}:${user}`;
 }
 const esc = value => String(value??'').replace(/[&<>"']/g, char=>({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[char]));
@@ -17,6 +17,17 @@ function saveHistory(session, items){
   try{localStorage.setItem(historyKey(session), JSON.stringify(items.slice(-40)));}catch{/* soukromý režim */ }
 }
 
+const emptyContext=()=>({jobId:null,customerId:null,pendingId:null,page:0,lastText:''});
+function loadContext(scope){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(scope+':context')||'null');
+    if(saved&&Date.now()-saved.at<30*60*1000) return {...emptyContext(),jobId:saved.jobId||null,customerId:saved.customerId||null};
+  }catch{}
+  return emptyContext();
+}
+function saveContext(scope,context){
+  try{sessionStorage.setItem(scope+':context',JSON.stringify({at:Date.now(),jobId:context.jobId,customerId:context.customerId}));}catch{}
+}
 export function mountWorkAssistant({db, getSession, onChanged}={}){
   const existing = document.querySelector('#assistant-root');
   if(!getSession?.()?.user){existing?.remove();return;}
@@ -24,11 +35,11 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
   const root = document.createElement('div');
   root.id = 'assistant-root';
   document.body.appendChild(root);
-  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:'', context:{jobId:null, page:0, lastText:''}};
+  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:'', context:emptyContext()};
   const remember = ()=>{
     const session = getSession();
     const scope = historyKey(session);
-    if(scope!==state.scope){state.scope=scope;state.items=loadHistory(session);state.mode='basic';}
+    if(scope!==state.scope){state.scope=scope;state.items=loadHistory(session);state.mode='basic';state.context=loadContext(scope);}
   };
   const Speech = window.SpeechRecognition||window.webkitSpeechRecognition;
   const paint = ()=>{
@@ -105,12 +116,15 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     if(!selected.available){push('assistant', selected.detail);return;}
     state.busy = true; paint();
     const session = getSession();
+    const requestScope = historyKey(session);
     try{
       if(session?.rolePreview?.active&&(confirmId||cancelId)){push('assistant','V náhledu role změny neukládám.');return;}
       if(!navigator.onLine && !confirmId && !cancelId){
         if(file){push('assistant','Soubor bez připojení neukládám. Až budete online, vložte ho znovu. Nic se teď nezměnilo.');return;}
         const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
         const command = parseAssistantCommand(clean, today);
+        state.context=emptyContext();saveContext(requestScope,state.context);
+        if(command.intent==='context.reset'){push('assistant','Kontext rozhovoru jsem vymazal.');return;}
         let jobs = null;
         try{const cached = await peekCachedJobs(`/api/jobs?state=all&order=schedule&month=${today.slice(0,7)}`);jobs = cached?.jobs ?? null;}catch{jobs = null;}
         const tomorrowDate = new Date(today+'T12:00:00Z');tomorrowDate.setUTCDate(tomorrowDate.getUTCDate()+1);
@@ -119,15 +133,23 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
         return;
       }
       if(!navigator.onLine){push('assistant','Potvrzení bez připojení neodešlu. Nic se neuložilo.');return;}
-      const cont = more||/^(dals\w*|pokracuj\w*)\b/i.test(clean)&&clean.split(/\s+/).length<=3;
+      const cont = more||parseAssistantCommand(clean,'2026-01-01').intent==='more';
       if(!confirmId&&!cancelId&&!cont){state.context.lastText=clean;state.context.page=0;}
-      const context = confirmId||cancelId?null:{...(state.context.jobId?{jobId:state.context.jobId}:{}), ...(cont?{page:more?state.context.page+1:state.context.page}:{}), ...(state.context.lastText?{lastText:state.context.lastText}:{})};
+      const context = confirmId||cancelId?null:{...(state.context.jobId?{jobId:state.context.jobId}:{}), ...(state.context.customerId?{customerId:state.context.customerId}:{}), ...(state.context.pendingId?{pendingId:state.context.pendingId}:{}), ...(cont?{page:more?state.context.page+1:state.context.page}:{}), ...(state.context.lastText?{lastText:state.context.lastText}:{})};
       const data = await db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:clean, mode:state.mode, ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{}), ...(context?{context}:{})})});
-      if(data.job?.id) state.context.jobId=data.job.id;
+      if(historyKey(getSession())!==requestScope) return;
+      if(data.context){state.context.jobId=data.context.jobId||null;state.context.customerId=data.context.customerId||null;}
+      else if(data.job?.id){state.context.jobId=data.job.id;state.context.customerId=null;}
+      if(parseAssistantCommand(clean,'2026-01-01').intent==='context.reset'){state.context.page=0;state.context.lastText='';}
+      if(data.confirm?.id) state.context.pendingId=data.confirm.id;
+      else if(confirmId||cancelId||parseAssistantCommand(clean,'2026-01-01').intent!=='context.correctDate') state.context.pendingId=null;
+      saveContext(requestScope,state.context);
       if(!confirmId&&!cancelId) state.context.page = cont?state.context.page+1:0;
       push('assistant', data.reply||'Hotovo.', {confirm:data.confirm, suggestions:data.suggestions, ...(data.hasMore?{more:{text:state.context.lastText||clean}}:{})});
       if(data.mutated) onChanged?.(data.mutated);
     }catch(error){
+      if(historyKey(getSession())!==requestScope) return;
+      state.context=emptyContext();saveContext(requestScope,state.context);
       const offline = !navigator.onLine||error?.status===0||/fetch|network|Failed/i.test(error?.message||'');
       push('assistant', offline?'Potřebná data nejsou v zařízení. Připojte se a příkaz zopakujte. Rozpracované změny deníku zůstávají beze změny.':(error?.message||'Asistent teď neodpověděl.'));
     }finally{state.busy=false;paint();}

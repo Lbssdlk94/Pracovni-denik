@@ -1,6 +1,6 @@
 import {createDispatchUI} from './dispatch-ui.js?v=dispatch-081';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant} from './assistant-ui.js?v=assistant-v1';
+import {mountWorkAssistant} from './assistant-ui.js?v=integration-20261206-v1';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
@@ -30,7 +30,7 @@ import {createServiceWorkUI} from './service-work-ui.js?v=draft-recovery-v1';
 import {createCustomersUI} from './customers-ui.js?v=customer-profile-v1';
 import {createNotificationsUI} from './notifications-ui.js?v=notifications-redesign-v1';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=job-detail-v1';
+import {createJobsUI} from './jobs-ui.js?v=integration-20261206-v1';
 import {createBlowoutUI} from './blowout-ui.js?v=workspace-controls-v1';
 import {createAttendanceUI} from './attendance-ui.js?v=home-redesign-v1';
 import {createAccessUI} from './access-ui.js?v=session-startup-v1';
