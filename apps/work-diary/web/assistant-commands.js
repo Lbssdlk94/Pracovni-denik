@@ -38,7 +38,43 @@ export function nextWeekday(today, name){
 }
 
 function weekdayIn(text){
-  return WEEKDAYS.find(name=>text.includes(name))||'';
+  const words = text.split(' ');
+  const forms = ['nedele nedeli','pondeli','utery','streda stredu','ctvrtek','patek','sobota sobotu'];
+  const matches = forms.flatMap((form,i)=>form.split(' ').some(word=>words.includes(word))?[WEEKDAYS[i]]:[]);
+  return matches.length===1?matches[0]:'';
+}
+
+function shiftedDate(today, days){
+  const date = new Date(today+'T12:00:00Z');
+  date.setUTCDate(date.getUTCDate()+days);
+  return date.toISOString().slice(0,10);
+}
+
+function rescheduleDate(original, today){
+  // Only interpret the date part, not a customer's name or job title.
+  const target = original.match(/\s+na\s+(.+)$/iu)?.[1]?.trim().replace(/[?!,]+$/,'')||'';
+  const text = foldCzech(target);
+  if(text==='dnes') return today;
+  if(/^zitr[ae]$/.test(text)) return 'tomorrow';
+  if(text==='pozitri') return shiftedDate(today,2);
+  if(text==='za tyden') return shiftedDate(today,7);
+  const relative = text.match(/^za (\d{1,3}) (?:den|dny|dni|dnu)$/);
+  if(relative && Number(relative[1])>0) return shiftedDate(today,Number(relative[1]));
+  const explicit = target.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\.?$/);
+  if(explicit){
+    const [,day,month,year] = explicit;
+    const iso = `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`;
+    const date = new Date(iso+'T12:00:00Z');
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso?iso:'';
+  }
+  const weekday = weekdayIn(text);
+  if(!weekday||! /^(?:pristi )?\w+$/.test(text)) return '';
+  if(text.startsWith('pristi ')){
+    const current = new Date(today+'T12:00:00Z').getUTCDay()||7;
+    const targetDay = WEEKDAYS.indexOf(weekday)||7;
+    return shiftedDate(today,8-current+targetDay-1);
+  }
+  return nextWeekday(today,weekday);
 }
 
 export function foldCzech(value){
@@ -77,7 +113,9 @@ function namedMonth(text, today){
 
 function capture(original, patterns){
   for(const pattern of patterns){
-    const match = original.match(pattern);
+    // Match Czech keywords with or without accents without altering captured data.
+    const source = pattern.source.replace(/[áčďéěíňóřšťúůýž]/g, char=>`[${char}${foldCzech(char)}]`);
+    const match = original.match(new RegExp(source, pattern.flags));
     if(match?.[1]) return match[1].replace(/[?.!,]+$/g,'').replace(/^(zakázku|zakázka|zákazníka|zákazník)\s+/i,'').trim();
   }
   return '';
@@ -173,14 +211,14 @@ export function parseAssistantCommand(input, today){
   if(/aktivni/.test(text)&&/dochaz|smen/.test(text)) return {intent:'attendance.active', params:{}, text:original};
   if(/\b(presun|preloz)\b/.test(text)){
     const dayName = weekdayIn(text);
-    return {intent:'jobs.reschedule', params:{query:softenName(capture(original, [/zakázku\s+(?:u\s+)?(.+?)\s+na\s+/iu, /u\s+(.+?)\s+na\s+/iu])), dueDate:dayName?nextWeekday(today, dayName):(/\bzitra|zitre/.test(text)?'tomorrow':''), weekday:dayName}, text:original};
+    return {intent:'jobs.reschedule', params:{query:softenName(capture(original, [/zakázku\s+(?:u\s+)?(.+?)\s+na\s+/iu, /u\s+(.+?)\s+na\s+/iu])), dueDate:rescheduleDate(original,today), weekday:dayName}, text:original};
   }
   if(/\bprirad\b/.test(text)) return {intent:'jobs.assign', params:{person:softenName(capture(original, [/přiřaď\s+(\p{L}+)/iu])), query:softenName(capture(original, [/zakáz(?:ce|ku|ce)\s+(.+)/iu, /realizaci\s+(.+)/iu, /k\s+(.+)/iu]))}, text:original};
   if(/\b(oznac|nastav stav)\b/.test(text)&&/zakaz/.test(text)){
     const status = /nedokonc/.test(text)?'incomplete':/hotov|dokonc/.test(text)?'done':/probiha|v praci/.test(text)?'in_progress':/plan/.test(text)?'planned':'';
     return {intent:'jobs.status', params:{query:softenName(capture(original, [/zakázku\s+(.+?)\s+jako\s+/iu])), status}, text:original};
   }
-  if(/\btyden/.test(text)&&/\b(prac|plan|zakaz|mame|navstev)\b/.test(text)&&!/vykaz|hodin|dochaz/.test(text)) return {intent:'jobs.week', params:{}, text:original};
+  if(/\btyden/.test(text)&&/\b(prac|plan|zakaz|mame|navstev)/.test(text)&&!/vykaz|hodin|dochaz/.test(text)) return {intent:'jobs.week', params:{}, text:original};
   if(/\b(zapis|dopln)\b/.test(text)&&/zavad|poznam/.test(text)){
     const note = capture(original, [/závadu\s+(.+)/iu, /poznámku\s+(.+)/iu]);
     return {intent:'protocol.note', params:{field:/zavad/.test(text)?'defects':'notes', note, current:CURRENT.test(text), query:capture(original, [/zakáz(?:ce|ku|ky)\s+(.+?)(?:\s+závadu|\s+poznámku|$)/iu]).replace(/[?.!,]+$/g,'').trim()}, text:original};
