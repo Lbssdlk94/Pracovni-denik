@@ -363,3 +363,26 @@ test('Conversation remembers unique selections and clears stale or ambiguous tar
     assert.equal(missing.context.jobId,null);
   }finally{env.sqlite.close();}
 });
+
+test('Correcting a pending date replaces rather than commits the previous proposal',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    const saved=await call(env,'/api/jobs/correct-job',people.owner,'PUT',{version:0,title:'Servis Beta',status:'planned',dueDate:'2026-12-06',incompleteReason:'',assignedTo:people.owner.id});
+    assert.equal(saved.status,200,await saved.clone().text());
+    const ask=async(text,context)=>(await json(await call(env,'/api/assistant',people.owner,'POST',{text,context}))).body;
+    const first=await ask('Přesuň zakázku Beta na pátek');
+    assert.ok(first.confirm?.id);
+    const corrected=await ask('Ne, radši ve čtvrtek',{...first.context,pendingId:first.confirm.id});
+    assert.ok(corrected.confirm?.id);
+    assert.notEqual(corrected.confirm.id,first.confirm.id);
+    assert.equal(env.sqlite.prepare('SELECT kind FROM assistant_events WHERE id=?').get(first.confirm.id).kind,'cancelled');
+    assert.equal(env.sqlite.prepare('SELECT due_date FROM jobs WHERE id=?').get('correct-job').due_date,'2026-12-06');
+    const old=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:first.confirm.id}));
+    assert.equal(old.body.mutated,null);
+    const result=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:corrected.confirm.id}));
+    assert.equal(result.body.mutated,'jobs');
+    const payload=JSON.parse(env.sqlite.prepare('SELECT payload FROM assistant_events WHERE id=?').get(corrected.confirm.id).payload);
+    assert.equal(env.sqlite.prepare('SELECT due_date FROM jobs WHERE id=?').get('correct-job').due_date,payload.params.dueDate);
+  }finally{env.sqlite.close();}
+});
