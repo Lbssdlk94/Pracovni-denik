@@ -81,6 +81,30 @@ export function foldCzech(value){
   return String(value||'').toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
 }
 
+// Exact normalized tokens and inflected prefixes are preferred. A typo is a
+// suggestion only; the caller must not use it as a confirmed identity.
+export function matchAssistantNames(query, rows, fields=row=>[row.name]){
+  const needle = foldCzech(query);
+  if(!needle) return {matches:[], suggestions:[]};
+  const words = needle.split(' ');
+  const candidates = rows.map(row=>({row, values:fields(row).filter(Boolean).map(foldCzech)}));
+  const exact = candidates.filter(({values})=>values.some(value=>value===needle));
+  if(exact.length) return {matches:exact.map(x=>x.row), suggestions:[]};
+  const matches = candidates.filter(({values})=>words.every(word=>values.some(value=>value.split(' ').some(token=>token===word||word.length>=3&&token.startsWith(word)))));
+  if(matches.length) return {matches:matches.map(x=>x.row), suggestions:[]};
+  const near = (a,b)=>{
+    if(a.length<4||Math.abs(a.length-b.length)>1||! /^[a-z]+$/.test(a)||! /^[a-z]+$/.test(b)) return false;
+    if(a.length===b.length){
+      const differences = [...a].map((char,i)=>char===b[i]? -1:i).filter(i=>i>=0);
+      return differences.length===1||differences.length===2&&differences[1]===differences[0]+1&&a[differences[0]]===b[differences[1]]&&a[differences[1]]===b[differences[0]];
+    }
+    const [short,long] = a.length<b.length?[a,b]:[b,a];
+    return [...long].some((_,i)=>long.slice(0,i)+long.slice(i+1)===short);
+  };
+  const suggestions = candidates.filter(({values})=>words.every(word=>values.some(value=>value.split(' ').some(token=>token===word||near(word,token))))).map(x=>x.row);
+  return {matches:[], suggestions};
+}
+
 export function assistantSuggestions(){
   return [
     'Co máme dnes za práci?',
@@ -122,6 +146,7 @@ function capture(original, patterns){
 }
 
 function softenName(value){
+  if(/[@0-9]/.test(value)) return value;
   return value.replace(/\b(\p{L}{3,}?)(?:ovi|em|ou|a|e|u|y)\b/gu,(full, stem)=>stem.length>=3?stem:full);
 }
 
