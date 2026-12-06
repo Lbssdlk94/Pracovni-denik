@@ -12,6 +12,7 @@ struct AssistantSheet: View {
     @State private var scope = ""
     @State private var jobId: String?
     @State private var customerId: String?
+    @State private var pendingId: String?
     @State private var busy = false
     @State private var listening = false
     @State private var recognizer: SFSpeechRecognizer? = SFSpeechRecognizer(locale: Locale(identifier: "cs-CZ"))
@@ -95,7 +96,15 @@ struct AssistantSheet: View {
     }
     func loadHistory() {
         let next = store.scope
-        if next != scope { scope = next; jobId = nil; customerId = nil; items = AssistantTurn.load(scope: next) }
+        if next != scope {
+            scope = next; pendingId = nil; jobId = nil; customerId = nil
+            if let saved = UserDefaults.standard.dictionary(forKey: "pd-assistant-context-v1:" + next),
+               let at = saved["at"] as? Double, Date().timeIntervalSince1970 - at < 1800 {
+                jobId = saved["jobId"] as? String
+                customerId = saved["customerId"] as? String
+            }
+            items = AssistantTurn.load(scope: next)
+        }
     }
     func send(_ value: String = "", confirmId: String? = nil, cancelId: String? = nil) async {
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,7 +115,8 @@ struct AssistantSheet: View {
         }
         if confirmId == nil && cancelId == nil { say(clean, mine: true); text = "" }
         if !store.online {
-            jobId = nil; customerId = nil
+            jobId = nil; customerId = nil; pendingId = nil
+            saveContext()
             if confirmId != nil || cancelId != nil { say("Potvrzení bez připojení neodešlu. Nic se neuložilo.", mine: false); return }
             say(offlineReply(clean), mine: false)
             return
@@ -120,6 +130,7 @@ struct AssistantSheet: View {
             var context: [String: APIValue] = [:]
             if let jobId { context["jobId"] = .string(jobId) }
             if let customerId { context["customerId"] = .string(customerId) }
+            if let pendingId { context["pendingId"] = .string(pendingId) }
             body["context"] = .object(context)
         }
         let requestScope = store.scope
@@ -130,12 +141,21 @@ struct AssistantSheet: View {
                 jobId = result["context"]["jobId"].string.isEmpty ? nil : result["context"]["jobId"].string
                 customerId = result["context"]["customerId"].string.isEmpty ? nil : result["context"]["customerId"].string
             }
+            pendingId = result["confirm"]["id"].string.isEmpty ? nil : result["confirm"]["id"].string
+            saveContext()
             say(result["reply"].string.isEmpty ? "Hotovo." : result["reply"].string, mine: false, confirm: result["confirm"]["id"].string.isEmpty ? nil : result["confirm"]["id"].string)
         } catch {
             guard requestScope == store.scope else { return }
-            jobId = nil; customerId = nil
+            jobId = nil; customerId = nil; pendingId = nil
+            saveContext()
             say(error.localizedDescription, mine: false)
         }
+    }
+    private func saveContext() {
+        var saved: [String: Any] = ["at": Date().timeIntervalSince1970]
+        if let jobId { saved["jobId"] = jobId }
+        if let customerId { saved["customerId"] = customerId }
+        UserDefaults.standard.set(saved, forKey: "pd-assistant-context-v1:" + scope)
     }
     func say(_ text: String, mine: Bool, confirm: String? = nil) {
         items.append(AssistantTurn(text: text, mine: mine, confirm: confirm))
