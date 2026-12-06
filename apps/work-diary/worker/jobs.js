@@ -1,3 +1,4 @@
+import {handleJobActualWork} from './job-actual-work.js';
 import {handleJobVisits,visitRows} from './job-visits.js';
 import {workspaceWriteDiscipline} from './workspace-resources.js';
 import {workspaceJobScope,workspaceGardenNotesSql} from './workspace-policy.js';
@@ -66,9 +67,10 @@ export async function handleJobs(request,env,m,h){
   const listRevisionAfter=cacheSnapshot?((await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0):null;
   return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs:list.map(record),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
  }
- const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|visits))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
+ const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|visits|actual-work))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
  const id=match[1],statusOnly=match[2]==='/status',departure=match[2]==='/departure';
  const find=()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+scope,id,m.user_id);
+ if(match[2]==='/actual-work')return handleJobActualWork(request,env,m,h,await find());
  if(match[2]==='/visits')return handleJobVisits(request,env,m,h,await find());
  if(match[2]==='/geocode')return await handleJobGeocode(request,env,m,h,()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+managerGate,id,m.user_id));
  if(method==='GET'&&!statusOnly&&!departure){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');return json({job:{...record(row),attempts:await jobAttempts(env,id)}});}
