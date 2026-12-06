@@ -250,6 +250,22 @@ export function parseAssistantCommand(input, today){
     const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
     return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
   }
+  if(/^(?:uprav zakaznika|dopln zakaznikovi)\b/.test(text)){
+    const body=capture(original,[/^(?:uprav zákazníka|doplň zákazníkovi)\s+(.+)/iu]);
+    const parts=body.split(/\s*;\s*/);
+    const target=parts.shift()?.trim()||'';
+    const current=/^(?:tohoto|aktualniho|aktualnimu|vybraneho|vybranemu)$/.test(foldCzech(target));
+    const patch={};
+    for(const part of parts){
+      const match=part.match(/^(telefon|e-mail|email|adresa|m[eě]sto)\s*:?\s+(.+)$/iu);
+      if(!match) return clarify;
+      const key={telefon:'phone',email:'email',adresa:'address',mesto:'city'}[foldCzech(match[1]).replace(' ','')];
+      if(!key||patch[key]) return clarify;
+      patch[key]=match[2].trim();
+    }
+    if(!target||!Object.keys(patch).length||patch.city&&!patch.address) return clarify;
+    return {intent:'customers.update',params:{query:current?'':target,current,patch},text:original};
+  }
   if(/^(?:vytvor|zaloz|pridej) (?:noveho )?zakaznika\b/.test(text)){
     const body=capture(original,[/^(?:vytvoř|založ|přidej)\s+(?:nového\s+)?zákazníka\s+(.+)/iu]);
     const parts=body.split(/\s*;\s*/);
@@ -265,7 +281,15 @@ export function parseAssistantCommand(input, today){
     return {intent:'customers.create',params:record,text:original};
   }
   if(/^(?:vytvor|zaloz) (?:novou )?zakazku\b/.test(text)){
-    const body=capture(original,[/^(?:vytvoř|založ)\s+(?:novou\s+)?zakázku\s+(.+)/iu]);
+    const raw=capture(original,[/^(?:vytvoř|založ)\s+(?:novou\s+)?zakázku\s+(.+)/iu]);
+    const [body,...qualifiers]=raw.split(/\s*;\s*/);
+    let gardenQuery='',addressQuery='';
+    for(const qualifier of qualifiers){
+      const match=qualifier.match(/^(zahrada|adresa)\s+(.+)$/iu);
+      if(!match) return clarify;
+      if(foldCzech(match[1])==='zahrada'){if(gardenQuery)return clarify;gardenQuery=match[2];}
+      else {if(addressQuery)return clarify;addressQuery=match[2];}
+    }
     const datePart=body.match(/\s+na\s+(.+)$/iu);
     const dueDate=datePart?rescheduleDate('termin na '+datePart[1],today):'';
     const base=datePart?body.slice(0,datePart.index):body;
@@ -274,7 +298,7 @@ export function parseAssistantCommand(input, today){
     const current=/^(nej|ni|tohoto zakaznika|tuto zakaznici)$/.test(foldCzech(customerQuery));
     const title=(link?base.slice(0,link.index):base).trim();
     if(!title||datePart&&!dueDate||link&&!customerQuery) return clarify;
-    return {intent:'jobs.create',params:{title,when:dueDate==='tomorrow'?'tomorrow':'today',...(dueDate&&dueDate!=='tomorrow'?{dueDate}:{}),customerQuery:current?'':customerQuery,currentCustomer:current},text:original};
+    return {intent:'jobs.create',params:{title,when:dueDate==='tomorrow'?'tomorrow':'today',...(dueDate&&dueDate!=='tomorrow'?{dueDate}:{}),customerQuery:current?'':customerQuery,currentCustomer:current,gardenQuery,addressQuery},text:original};
   }
   if(/^(napoveda|pomoc|co umis|co umite|jak fungujes)\b/.test(text)) return {intent:'help', params:{}, text:original};
   if(/^(dals\w*|pokracuj\w*)\b/.test(text)&&text.split(' ').length<=3) return {intent:'more', params:{}, text:original};
