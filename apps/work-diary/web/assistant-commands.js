@@ -227,6 +227,13 @@ export function parseAssistantCommand(input, today){
   const month = namedMonth(text, today);
   const unknown = {intent:'unknown', params:{}, text:original};
   if(!text) return unknown;
+  // Never interpret a truncated command or just the first half of a compound write.
+  const clarify = {intent:'clarify', params:{}, text:original};
+  if(String(input||'').trim().length>500) return clarify;
+  const action = '(?:presun|preloz|prirad|oznac|nastav|pridej|vytvor|zaloz|zapis|dopln|zacni|ukonci|najdi|ukaz|otevri|zobraz)';
+  if(new RegExp('(?:^| )ne'+action+'\\b').test(text)) return clarify;
+  if(new RegExp('\\b(?:a|pak|potom|dale|nasledne) '+action+'\\b').test(text)) return clarify;
+
   if(/\b(smaz|odstran|vymaz|zrus zakaz|zrus protokol)\b/.test(text)) return {intent:'refused.destructive', params:{}, text:original};
   if(/^(napoveda|pomoc|co umis|co umite|jak fungujes)\b/.test(text)) return {intent:'help', params:{}, text:original};
   if(/^(dals\w*|pokracuj\w*)\b/.test(text)&&text.split(' ').length<=3) return {intent:'more', params:{}, text:original};
@@ -238,10 +245,15 @@ export function parseAssistantCommand(input, today){
     const dayName = weekdayIn(text);
     return {intent:'jobs.reschedule', params:{query:softenName(capture(original, [/zakázku\s+(?:u\s+)?(.+?)\s+na\s+/iu, /u\s+(.+?)\s+na\s+/iu])), dueDate:rescheduleDate(original,today), weekday:dayName}, text:original};
   }
-  if(/\bprirad\b/.test(text)) return {intent:'jobs.assign', params:{person:softenName(capture(original, [/přiřaď\s+(\p{L}+)/iu])), query:softenName(capture(original, [/zakáz(?:ce|ku|ce)\s+(.+)/iu, /realizaci\s+(.+)/iu, /k\s+(.+)/iu]))}, text:original};
+  if(/\bprirad\b/.test(text)){
+    const person = capture(original, [/přiřaď\s+(.+?)\s+k\s+/iu]);
+    if(!person||/\b(?:a|nebo|i)\b/.test(foldCzech(person))||person.includes(',')) return clarify;
+    return {intent:'jobs.assign', params:{person:softenName(person), query:softenName(capture(original, [/zakáz(?:ce|ku|ce)\s+(.+)/iu, /realizaci\s+(.+)/iu, /k\s+(.+)/iu]))}, text:original};
+  }
   if(/\b(oznac|nastav stav)\b/.test(text)&&/zakaz/.test(text)){
-    const status = /nedokonc/.test(text)?'incomplete':/hotov|dokonc/.test(text)?'done':/probiha|v praci/.test(text)?'in_progress':/plan/.test(text)?'planned':'';
-    return {intent:'jobs.status', params:{query:softenName(capture(original, [/zakázku\s+(.+?)\s+jako\s+/iu])), status}, text:original};
+    const state = foldCzech(capture(original, [/\s+jako\s+(.+)/iu, /\s+na\s+(.+)/iu]));
+    const status = /^(?:nedokoncena|nedokoncenou|nedokonceno)$/.test(state)?'incomplete':/^(?:hotova|hotovou|hotovo|dokoncena|dokoncenou|dokonceno)$/.test(state)?'done':/^(?:probiha|v praci)$/.test(state)?'in_progress':/^(?:planovana|planovanou|naplanovana|naplanovanou)$/.test(state)?'planned':'';
+    return {intent:'jobs.status', params:{query:softenName(capture(original, [/zakázku\s+(.+?)\s+(?:jako|na)\s+/iu])), status}, text:original};
   }
   if(/\btyden/.test(text)&&/\b(prac|plan|zakaz|mame|navstev)/.test(text)&&!/vykaz|hodin|dochaz/.test(text)) return {intent:'jobs.week', params:{}, text:original};
   if(/\b(zapis|dopln)\b/.test(text)&&/zavad|poznam/.test(text)){
@@ -294,9 +306,9 @@ export function parseAssistantCommand(input, today){
     const title = capture(original, [/zakázku\s+(.+)/iu])||'Nová zakázka';
     return {intent:'jobs.create', params:{title, when:/\bzitra|zitre/.test(text)?'tomorrow':'today'}, text:original};
   }
-  if(/\bzitra\b|\bzitrek\b|\bzitrej/.test(text)) return {intent:'jobs.tomorrow', params:{}, text:original};
+  if(/\bzitra\b|\bzitrek\b|\bzitrej/.test(text)&&/prac|zakaz|navstev|co mam|plan|servis/.test(text)) return {intent:'jobs.tomorrow', params:{}, text:original};
   if(/budouc|co nas ceka|nadchaz/.test(text)) return {intent:'jobs.upcoming', params:{}, text:original};
-  if(/\bdnes\b|dnesni|co mame za prac/.test(text)) return {intent:'jobs.today', params:{}, text:original};
+  if(/\bdnes\b|dnesni|co mame za prac/.test(text)&&/prac|zakaz|navstev|co mam|plan|servis/.test(text)) return {intent:'jobs.today', params:{}, text:original};
   if(/zakaz/.test(text)) return {intent:'jobs.search', params:{query:softenName(capture(original, [/zakáz(?:ku|ky|ka|ce)?\s+(.+)/iu]))}, text:original};
   return unknown;
 }
