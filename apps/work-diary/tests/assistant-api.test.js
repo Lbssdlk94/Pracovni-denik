@@ -386,3 +386,31 @@ test('Correcting a pending date replaces rather than commits the previous propos
     assert.equal(env.sqlite.prepare('SELECT due_date FROM jobs WHERE id=?').get('correct-job').due_date,payload.params.dueDate);
   }finally{env.sqlite.close();}
 });
+
+test('Customer creation and linked job creation require confirmation and prevent duplicates',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    const ask=async(text,context)=>(await json(await call(env,'/api/assistant',people.owner,'POST',{text,context}))).body;
+    const proposed=await ask('Vytvoř zákazníka Petr Novák; telefon 777123456; email petr@example.com; adresa Lesní 1; město Plzeň');
+    assert.ok(proposed.confirm?.id,proposed.reply);
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM customers').get().n,0);
+    const accepted=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposed.confirm.id}));
+    assert.equal(accepted.body.mutated,'customers',accepted.body.reply);
+    const customerId=accepted.body.context.customerId;
+    assert.ok(customerId);
+    const duplicate=await ask('Založ zákazníka Petr Novak');
+    assert.equal(duplicate.confirm,null);
+    assert.match(duplicate.reply,/už existuje/);
+    const job=await ask('Vytvoř zakázku Servis závlahy pro něj na zítra',accepted.body.context);
+    assert.ok(job.confirm?.id,job.reply);
+    assert.match(job.reply,/Petr Novák/);
+    const done=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:job.confirm.id}));
+    assert.equal(done.body.mutated,'jobs',done.body.reply);
+    const record=env.sqlite.prepare('SELECT title,customer_id FROM jobs WHERE id=?').get(done.body.context.jobId);
+    assert.equal(record.customer_id,customerId);
+    assert.equal(record.title,'Servis závlahy');
+    assert.equal((await ask('Vytvoř zakázku Servis pro neexistujícího zákazníka')).confirm,null);
+    assert.equal((await ask('Vytvoř zakázku Servis na 31. 11. 2026')).confirm,null);
+  }finally{env.sqlite.close();}
+});
