@@ -103,6 +103,17 @@ async function jobsGet(env, m, h, path){return callJson(()=>handleJobs(get(path,
 async function customersGet(env, m, h, path){return callJson(()=>handleCustomers(get(path, h._headers), env, m, h));}
 async function attendanceGet(env, m, h, path){return callJson(()=>handleAttendance(get(path, h._headers), env, m, h, h.features));}
 async function materialsGet(env, m, h){return callJson(()=>handleMaterials(get('/api/materials', h._headers), env, m, h));}
+async function allAssistantMaterials(env,m,h){
+  let cursor=null,items=[];
+  for(let page=0;page<20;page++){
+    const result=await callJson(()=>handleMaterials(get('/api/materials'+(cursor?'?after='+encodeURIComponent(cursor):''),h._headers),env,m,h));
+    if(!result.ok) return {error:blocked(result)||'Katalog nelze načíst.'};
+    items.push(...(result.data.items||[]));
+    cursor=result.data.nextCursor;
+    if(!cursor) return {items};
+  }
+  return {error:'Katalog je příliš rozsáhlý. Použijte evidenci materiálu.'};
+}
 async function serviceGet(env, ctx, m, h, id){return callJson(()=>handleServiceWork(get('/api/jobs/'+encodeURIComponent(id)+'/service', h._headers), env, ctx, m, h));}
 async function diaryGet(env, m, h, id){return callJson(()=>handleJobDiary(get('/api/jobs/'+encodeURIComponent(id)+'/diary', h._headers), env, m, h));}
 async function subscriptionsGet(env, m, h, path){return callJson(()=>handleSubscriptions(get(path, h._headers), env, m, h));}
@@ -319,6 +330,14 @@ async function run(env, ctx, m, h, command, today, options){
   if(intent==='jobs.create') return createJob(env, m, h, params, today, tomorrow, options);
   if(intent==='attendance.hours'||intent==='attendance.report') return attendanceIntent(env, m, h, intent, params, today);
   if(intent==='customers.search'||intent==='customers.contact'||intent==='customers.history'||intent==='customers.tariffs') return customerIntent(env, m, h, intent, params, options);
+  if(intent==='materials.quote'){
+    const catalog=await allAssistantMaterials(env,m,h);
+    if(catalog.error)return {reply:catalog.error};
+    const plan=planMaterialLines(params.lines,catalog.items);
+    if(plan.error)return {reply:plan.error};
+    const totals=materialTotals(plan.lines).map(row=>materialMoney(row.amount,row.currency)).join(', ');
+    return {reply:'Katalogová cena: '+totals+'.\n'+plan.lines.map(materialSummary).join('\n')+'\nNic jsem neuložil.'};
+  }
   if(intent==='materials.search') return materialSearch(env, m, h, params.query||'', options);
   if(intent==='materials.add'||intent==='materials.price'||intent==='materials.readiness'||intent==='materials.shopping') return materialCommand(env, ctx, m, h, intent, params, today, tomorrow, options);
   if(intent==='protocol.check'||intent==='protocol.note') return protocolCommand(env, ctx, m, h, intent, params, options);
@@ -881,10 +900,9 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
   }
   if(!writer(m)) return {reply:'Materiál do protokolu může zapsat pracovník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role materiál nezapisuji.'};
-  const catalog = await materialsGet(env, m, h);
-  if(!catalog.ok) return {reply:blocked(catalog)||'Katalog se nepodařilo načíst.'};
-  if(catalog.data.nextCursor) return {reply:'Katalog je delší než jedna stránka. Upřesněte položku v katalogu, ať nesáhnu vedle. Nic jsem nepřidal.'};
-  const plan = planMaterialLines(params.lines, catalog.data.items||[]);
+  const catalog = await allAssistantMaterials(env,m,h);
+  if(catalog.error) return {reply:catalog.error};
+  const plan = planMaterialLines(params.lines, catalog.items);
   if(plan.error) return {reply:plan.error};
   const existing = current.report?.materialItems||[];
   const preview = plan.lines.map(line=>{
