@@ -288,7 +288,7 @@ async function run(env, ctx, m, h, command, today, options){
   }
   if(intent==='help') return {reply:'Umím zakázky, docházku, hodiny na zakázce z evidence, zákazníky, materiál a přípravu servisního protokolu. Zápis vždy nejdřív potvrdíte a stejné potvrzení se nespustí dvakrát. Mazání nechávám na stávajících obrazovkách.', suggestions:assistantSuggestions()};
   if(intent==='context.reset') return {reply:'Kontext rozhovoru jsem vymazal. Nový příkaz nezačne s předchozím zákazníkem ani zakázkou.'};
-  if(intent==='clarify') return {reply:'Příkaz není jednoznačný nebo obsahuje více akcí. Zadejte prosím jednu konkrétní akci. Nic jsem nezměnil.'};
+  if(intent==='clarify') return {reply:({jobTitle:'Jak se má zakázka jmenovat? Doplňte název a případně zákazníka a datum. Nic jsem nezměnil.',jobDate:'Upřesněte jeden platný termín zakázky. Pokud potřebujete zadat čas nebo více návštěv, použijte plánování návštěv. Nic jsem nezměnil.',jobAmbiguous:'Rozumím, že jde o založení zakázky, ale zadání není jednoznačné. Zadejte jeden název, jeden termín a případně zákazníka. Nic jsem nezměnil.'}[params.reason]||'Příkaz není jednoznačný nebo obsahuje více akcí. Zadejte prosím jednu konkrétní akci. Nic jsem nezměnil.')};
   if(intent==='refused.destructive') return {reply:'Smazání nebo zrušení tady nespouštím, aby se nic omylem neztratilo. Použijte stávající obrazovku záznamu.'};
 
   if(intent.startsWith('jobs.')||intent.startsWith('protocol.')){

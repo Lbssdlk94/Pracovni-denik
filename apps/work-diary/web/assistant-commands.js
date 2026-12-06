@@ -237,6 +237,75 @@ export function planMaterialLines(lines, items){
   return {lines:resolved};
 }
 
+
+// Extract dates independently of the location of the action and object words.
+// Preserve the original spelling of the title and customer. Never guess two dates.
+const CREATE_WORDS = new Set(['vytvor','vytvorit','vytvori','zaloz','zalozit','pridej','pridat','vytvur','vytovr']);
+const JOB_WORDS = new Set(['zakazku','zakazka','zakazky','zakazce','zakazkou','zakazk','zakazkku','zakazkua']);
+const MONTH_DATES = ['ledna','unora','brezna','dubna','kvetna','cervna','cervence','srpna','zari','rijna','listopadu','prosince'];
+function calendarDate(year,month,day){
+  const iso=String(year).padStart(4,'0')+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  const d=new Date(iso+'T12:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso?iso:'';
+}
+function flexibleDate(value,today){
+  const folded=foldCzech(value);
+  const numeric=value.match(/^(\d{1,2})\.\s*(\d{1,2})\.?(?:\s*(\d{4}))?$/);
+  const named=folded.match(/^(\d{1,2}) (\w+)(?: (\d{4}))?$/);
+  const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(iso)return calendarDate(+iso[1],+iso[2],+iso[3]);
+  if(numeric||named&&MONTH_DATES.includes(named[2])){
+    const day=+(numeric||named)[1],month=numeric?+numeric[2]:MONTH_DATES.indexOf(named[2])+1;
+    const explicit=(numeric||named)[3],year=explicit?+explicit:+today.slice(0,4);
+    const date=calendarDate(year,month,day);
+    return date&&!explicit&&date<today?calendarDate(year+1,month,day):date;
+  }
+  return rescheduleDate('termín na '+value.replace(/zejtra|zejtre/iu,'zítra'),today);
+}
+function flexibleJobCreate(command,today){
+  const [body,...qualifiers]=command.split(/\s*;\s*/);
+  const tokens=[...body.matchAll(/\p{L}+/gu)];
+  const actions=tokens.filter(m=>CREATE_WORDS.has(foldCzech(m[0])));
+  const objects=tokens.filter(m=>JOB_WORDS.has(foldCzech(m[0])));
+  if(!actions.length||!objects.length)return null;
+  const fail=reason=>({intent:'clarify',params:{reason}});
+  const folded=foldCzech(body);
+  if(['pridej','pridat'].includes(foldCzech(actions[0][0]))&&(foldCzech(objects[0][0])!=='zakazku'||/\b(?:material\w*|protokol\w*|poznamk\w*|pracovnik\w*)\b/.test(folded)))return null;
+  if(actions.length!==1||objects.length!==1||/\b(?:presun|preloz|prirad|uprav|smaz|oznac|ukonci|naplanuj)\b/.test(folded)||/\b(?:nechci|nepokousej|nepotrebuji|nevytvarej|nezakladej|nepridavej|nevytvorit|nezalozit|nepridat|nebo|pokud|jestli|jak|proc|kdy|zda|muzu|musim|mam|kdyby|napriklad)\b/.test(folded))return fail('jobAmbiguous');
+  if(/\b(?:vicedenn\w*|od .+ do .+|na \d+ (?:dny|dni|dnu))\b/.test(folded))return {intent:'jobs.multidayUnavailable',params:{}};
+  // Strip only a recognized date expression and the action/object markers.
+  const datePattern=/(?<![\p{L}\d])(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?|\d{1,2}\.?(?:\s+)(?:ledna|[úu]nora|b[řr]ezna|dubna|kv[ěe]tna|[čc]ervna|[čc]ervence|srpna|z[aá][řr][ií]|[řr][ií]jna|listopadu|prosince)(?:\s+\d{4})?|za \d{1,3} (?:den|dny|dni|dn[uů])|za t[yý]den|poz[ií]t[řr][ií]|z[ií]tr[ae]|zejtr[ae]|dnes|(?:p[řr][ií][šs]t[ií]\s+)?(?:pond[ěe]l[ií]|[úu]ter[yý]|st[řr]ed[au]|[čc]tvrtek|p[aá]tek|sobot[au]|ned[ěe]l[ei]))(?![\p{L}\d])/giu;
+  const dates=[...body.matchAll(datePattern)];
+  if(dates.length>1||/\b\d{1,2}:\d{2}\b/.test(body))return fail('jobDate');
+  const date=dates[0],dueDate=date?flexibleDate(date[0],today):'';
+  if(date&&!dueDate)return fail('jobDate');
+  if(/^[„“"']/.test(body.trim()))return fail('jobAmbiguous');
+  const dateRange=date?{index:date.index,0:date[0]}:null;
+  if(dateRange){
+    const prefix=body.slice(0,date.index).match(/(?:^|\s)(?:na|v|ve|dne)\s+$/iu);
+    if(prefix){dateRange.index-=prefix[0].length;dateRange[0]=prefix[0]+date[0];}
+  }
+  const ranges=[...actions,...objects,...(dateRange?[dateRange]:[])].sort((a,b)=>b.index-a.index);
+  let remaining=body;
+  for(const r of ranges)remaining=remaining.slice(0,r.index)+' '+remaining.slice(r.index+r[0].length);
+  remaining=remaining.replace(/^(?:\s*(?:pros[ií]m|mi|n[aá]m|novou|nov[aá]|na|v|ve|te[ďd])(?=\s|[,?!]|$)[, ]*)+/iu,'').replace(/\s+/g,' ').trim().replace(/[.,?!]+$/,'').trim();
+  if(/^(?:pro|u)(?=\s|$)/iu.test(remaining))return fail('jobTitle');
+  const link=remaining.match(/\s+(?:pro|u)\s+(.+)$/iu);
+  const title=(link?remaining.slice(0,link.index):remaining).trim();
+  const customerQuery=link?link[1].replace(/^z[aá]kazn[ií]ka\s+/iu,'').trim():'';
+  if(!title||/^(?:na|v|ve|pro|u)$/i.test(title)||link&&!customerQuery)return fail('jobTitle');
+  if(!date&&/(?:^|\s)(?:na|termin|datum)\s+\S+/iu.test(foldCzech(remaining)))return fail('jobDate');
+  let gardenQuery='',addressQuery='';
+  for(const qualifier of qualifiers){
+    const m=qualifier.match(/^(zahrada|adresa)\s+(.+)$/iu);
+    if(!m)return fail('jobAmbiguous');
+    if(foldCzech(m[1])==='zahrada'){if(gardenQuery)return fail('jobAmbiguous');gardenQuery=m[2];}
+    else {if(addressQuery)return fail('jobAmbiguous');addressQuery=m[2];}
+  }
+  const current=/^(nej|ni|tohoto zakaznika|tuto zakaznici)$/.test(foldCzech(customerQuery));
+  return {intent:'jobs.create',params:{title,when:dueDate==='tomorrow'?'tomorrow':'today',...(dueDate&&dueDate!=='tomorrow'?{dueDate}:{}),customerQuery:current?'':softenName(customerQuery),currentCustomer:current,gardenQuery,addressQuery}};
+}
+
 export function parseAssistantCommand(input, today){
   const original = String(input||'').trim().slice(0,500);
   // Polite command prefixes must not leak into names, titles or notes.
@@ -245,7 +314,8 @@ export function parseAssistantCommand(input, today){
     const infinitives={vytvorit:'vytvoř',zalozit:'založ',ukazat:'ukaž',zobrazit:'zobraz',najit:'najdi',otevrit:'otevři',presunout:'přesuň',priradit:'přiřaď',naplanovat:'naplánuj',upravit:'uprav',spocitat:'spočítej',zahajit:'zahaj',ukoncit:'ukonči'};
     commandText=commandText.replace(/^\p{L}+/u,word=>infinitives[foldCzech(word)]||word);
   }
-  const text = foldCzech(commandText);
+  commandText=commandText.replace(/^(?:vyhledej|hledej)(?=\s)/iu,'najdi').replace(/^p[řr]id[eě]l(?=\s)/iu,'přiřaď').replace(/^p[řr]epl[aá]nuj(?=\s)/iu,'přesuň');
+  const text = foldCzech(commandText).replace(/\bzejtr[ae]\b/g,'zitra');
   const month = namedMonth(text, today);
   const unknown = {intent:'unknown', params:{}, text:original};
   if(!text) return unknown;
@@ -358,27 +428,9 @@ export function parseAssistantCommand(input, today){
     const current=/^(?:tuto|aktualni|vybranou)$/.test(foldCzech(target));
     return {intent:'jobs.visits',params:{query:current?'':target,current,visits},text:original};
   }
-  if(/^(?:vytvor|zaloz|naplanuj)\b/.test(text)&&/zakaz|realizac/.test(text)&&/\b(?:vicedenn\w*|od .+ do .+|na \d+ (?:dny|dni|dnu))\b/.test(text)) return {intent:'jobs.multidayUnavailable',params:{},text:original};
-  if(/^(?:vytvor|zaloz) (?:novou )?zakazku\b/.test(text)){
-    const raw=capture(commandText,[/^(?:vytvoř|založ)\s+(?:novou\s+)?zakázku\s+(.+)/iu]);
-    const [body,...qualifiers]=raw.split(/\s*;\s*/);
-    let gardenQuery='',addressQuery='';
-    for(const qualifier of qualifiers){
-      const match=qualifier.match(/^(zahrada|adresa)\s+(.+)$/iu);
-      if(!match) return clarify;
-      if(foldCzech(match[1])==='zahrada'){if(gardenQuery)return clarify;gardenQuery=match[2];}
-      else {if(addressQuery)return clarify;addressQuery=match[2];}
-    }
-    const datePart=body.match(/\s+na\s+(.+)$/iu);
-    const dueDate=datePart?rescheduleDate('termin na '+datePart[1],today):'';
-    const base=datePart?body.slice(0,datePart.index):body;
-    const link=base.match(/\s+pro\s+(.+)$/iu);
-    const customerQuery=link?link[1].replace(/^z[aá]kazn[ií]ka\s+/iu,''):'';
-    const current=/^(nej|ni|tohoto zakaznika|tuto zakaznici)$/.test(foldCzech(customerQuery));
-    const title=(link?base.slice(0,link.index):base).trim();
-    if(!title||datePart&&!dueDate||link&&!customerQuery) return clarify;
-    return {intent:'jobs.create',params:{title,when:dueDate==='tomorrow'?'tomorrow':'today',...(dueDate&&dueDate!=='tomorrow'?{dueDate}:{}),customerQuery:current?'':customerQuery,currentCustomer:current,gardenQuery,addressQuery},text:original};
-  }
+  const jobCreate=flexibleJobCreate(commandText,today);
+  if(jobCreate)return {...jobCreate,text:original};
+  if(/^(?:naplanuj)\b/.test(text)&&/zakaz|realizac/.test(text)&&/\b(?:vicedenn\w*|od .+ do .+|na \d+ (?:dny|dni|dnu))\b/.test(text))return {intent:'jobs.multidayUnavailable',params:{},text:original};
   if(/^(napoveda|pomoc|co umis|co umite|jak fungujes)\b/.test(text)) return {intent:'help', params:{}, text:original};
   if(/^(dals\w*|pokracuj\w*)\b/.test(text)&&text.split(' ').length<=3) return {intent:'more', params:{}, text:original};
   if(/^(?:jsem na ceste|jedu|jsem v praci|koncim v praci)\b/.test(text)&&/\?\s*$/.test(commandText)) return clarify;
@@ -457,10 +509,7 @@ export function parseAssistantCommand(input, today){
     const intent = /histori/.test(text)?'customers.history':/kontakt/.test(text)?'customers.contact':'customers.search';
     return {intent, params:{query}, text:original};
   }
-  if(/\b(vytvor|zaloz|nova) zakaz/.test(text)){
-    const title = capture(commandText, [/zakázku\s+(.+)/iu])||'Nová zakázka';
-    return {intent:'jobs.create', params:{title, when:/\bzitra|zitre/.test(text)?'tomorrow':'today'}, text:original};
-  }
+  if(/^(?:kam (?:zitra jedeme|jedeme zitra)|jak vypada zitrek|mame zitra nejake? zakazky|mame zitra nejaky zakazky)$/.test(text))return {intent:'jobs.tomorrow',params:{},text:original};
   if(/^(?:co (?:nas|me) ceka|co (?:mame|mam) v planu) (?:na )?zitra$/.test(text)) return {intent:'jobs.tomorrow',params:{},text:original};
   if(/^(?:co (?:nas|me) ceka|co (?:mame|mam) v planu) dnes$/.test(text)) return {intent:'jobs.today',params:{},text:original};
   if(/\bzitra\b|\bzitrek\b|\bzitrej/.test(text)&&/prac|zakaz|navstev|co mam|plan|servis/.test(text)) return {intent:'jobs.tomorrow', params:{}, text:original};

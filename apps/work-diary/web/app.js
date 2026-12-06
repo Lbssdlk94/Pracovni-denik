@@ -1,6 +1,6 @@
 import {createDispatchUI} from './dispatch-ui.js?v=dispatch-081';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant} from './assistant-ui.js?v=assistant-061-v1';
+import {mountWorkAssistant} from './assistant-ui.js?v=assistant-062-v1';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';

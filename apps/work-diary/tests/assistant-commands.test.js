@@ -208,3 +208,17 @@ test('Negated reports and questions about attendance never start or end a shift'
     assert.ok(!writes.has(intent(command)),command);
   }
 });
+
+test('Intent and date are independent of word order and Czech colloquial spelling',()=>{
+ const date='2026-12-06';
+ for(const sentence of ['Vytvoř mi prosím zakázku Servis závlahy u Nováka na 15. dubna','Na 15. dubna vytvoř prosím zakázku Servis závlahy u Nováka','Zakázku Servis závlahy u Nováka na 15. 4. 2027 vytvoř','Zakázku Servis závlahy u Nováka založ 2027-04-15','Vytovř zakázku Servis závlahy u Nováka dne 15. dubna']){
+  const c=parseAssistantCommand(sentence,date);
+  assert.equal(c.intent,'jobs.create',sentence);
+  assert.equal(c.params.title,'Servis závlahy',sentence);
+  assert.equal(c.params.customerQuery,'Novák',sentence);
+  assert.equal(c.params.dueDate,'2027-04-15',sentence);
+ }
+ assert.equal(parseAssistantCommand('Vytvoř zakázku Servis na zejtra',date).params.when,'tomorrow');
+ for(const sentence of ['Co nás čeká zejtra?','Kam zítra jedeme?','Jak vypadá zítřek?','Máme zejtra nějaký zakázky?'])assert.equal(intent(sentence),'jobs.tomorrow',sentence);
+ for(const sentence of ['Vytvoř zakázku na 15. dubna','Vytvoř zakázku Servis na 31. dubna','Vytvoř zakázku Servis na 15. dubna nebo 16. dubna','Vytvoř zakázku Servis na zítra v 8:00','Nevytvářej zakázku Servis na 15. dubna','Jak vytvořit zakázku na 15. dubna?','Vytvoř zakázku Servis na 15. dubna a přiřaď Marka'])assert.notEqual(intent(sentence),'jobs.create',sentence);
+});

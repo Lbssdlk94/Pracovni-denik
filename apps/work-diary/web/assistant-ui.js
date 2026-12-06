@@ -1,4 +1,4 @@
-import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-061-v1';
+import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-062-v1';
 import {answerOffline} from './assistant-offline.js?v=integration-20261206-v1';
 import {peekCachedJobs} from './cloud.js?v=assistant-v2';
 

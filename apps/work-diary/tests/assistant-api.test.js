@@ -682,3 +682,29 @@ test('Conversational Czech reads real records and clarifies rather than proposin
   assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola filtru'").get().n,0);
  }finally{env.sqlite.close();}
 });
+
+test('Keyword based job proposal resolves named customer and calendar date without guessing or saving',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/customers/keyword-customer',people.owner,'PUT',{version:0,name:'Jan Novák',phones:[],addresses:[]});
+  const result=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Na 15. dubna 2027 vytvoř mi prosím zakázku Servis závlahy u Nováka'}));
+  assert.equal(result.status,200);
+  assert.match(result.body.reply,/2027-04-15/);
+  assert.match(result.body.reply,/Jan Novák/);
+  assert.ok(result.body.confirm?.id);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Servis závlahy'").get().n,0);
+  const saved=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:result.body.confirm.id}));
+  assert.equal(saved.status,200);
+  assert.equal(saved.body.mutated,'jobs');
+  const row=env.sqlite.prepare("SELECT due_date,customer_id FROM jobs WHERE title='Servis závlahy'").get();
+  assert.equal(row.due_date,'2027-04-15');
+  assert.equal(row.customer_id,'keyword-customer');
+  for(const text of ['Vytvoř zakázku na 15. dubna','Vytvoř zakázku Servis na 31. dubna','Vytvoř zakázku Servis na 15. dubna nebo 16. dubna']){
+   const reply=await json(await call(env,'/api/assistant',people.owner,'POST',{text}));
+   assert.equal(reply.status,200);
+   assert.equal(reply.body.confirm,null);
+   assert.match(reply.body.reply,/Nic jsem nezměnil/);
+  }
+ }finally{env.sqlite.close();}
+});
