@@ -254,6 +254,9 @@ async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
+  if(intent==='attendance.correction') return assistantCorrection(env,m,h,params,options);
+  if(intent==='attendance.corrections') return assistantCorrections(env,m,h,today);
+  if(intent==='finance.job'||intent==='finance.subscriptions') return assistantFinance(env,ctx,m,h,intent,params,options);
   if(intent==='jobs.visits') return planVisits(env,m,h,params,options);
   if(intent==='jobs.multidayUnavailable') return {reply:'Nejdříve vytvořte jednu zakázku typu realizace. Poté použijte „Naplánuj návštěvy tuto; 2026-12-14 07:00-16:00 Marek“. Samostatné zakázky jsem nevytvořil.'};
   if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
@@ -777,6 +780,58 @@ async function createJob(env, m, h, params, today, tomorrow, options){
   return {reply:`Zakázka „${result.data.job?.title||title}“ je založená na ${dueDate}.`, mutated:'jobs',job:{id,title}};
 }
 
+async function assistantCorrection(env,m,h,params,options){
+  if(!on(h.features,'attendance')||options.preview||!writer(m))return {reply:'Opravy docházky nejsou dostupné.'};
+  let startAt,endAt;
+  try{startAt=attendanceInstant(params.start);endAt=attendanceInstant(params.end);}catch(e){return {reply:e.message};}
+  if(endAt<=startAt||endAt>Date.now()||!params.reason?.trim())return {reply:'Zadejte ukončenou směnu v minulosti a důvod opravy.'};
+  const summary=`Navrhnout chybějící vlastní směnu ${params.start} až ${params.end}? Důvod: ${params.reason}. Správce musí žádost schválit.`;
+  if(options.propose)return {reply:summary,confirm:await propose(env,m,{intent:'attendance.correction',params},summary)};
+  const result=await callJson(()=>handleAttendance(write('/api/attendance/corrections','POST',{id:crypto.randomUUID(),shiftId:crypto.randomUUID(),version:0,startAt,endAt,reason:params.reason},h._headers),env,m,h,h.features));
+  return result.ok?{reply:'Žádost o doplnění vlastní docházky čeká na schválení. Směna zatím nebyla zapsána.',mutated:'attendance'}:{reply:blocked(result)||'Žádost se nepodařilo vytvořit.'};
+}
+async function assistantCorrections(env,m,h,today){
+  if(!on(h.features,'attendance'))return {reply:'Docházka je vypnutá.'};
+  const result=await attendanceGet(env,m,h,'/api/attendance?month='+today.slice(0,7)+(manager(m)?'&userId=all':''));
+  if(!result.ok)return {reply:blocked(result)||'Žádosti nelze načíst.'};
+  return {reply:'Čekající opravy docházky:\n'+lines(result.data.pendingCorrections||[],r=>`• ${r.userName}: ${r.reason}`,'Žádná čekající žádost.')};
+}
+async function assistantFinance(env,ctx,m,h,intent,params,options){
+  if(intent==='finance.job'){
+    if(m.role!=='owner'||!on(h.features,'workCharges')||!on(h.features,'jobs')||options.preview)return {reply:'Účtování zakázky je dostupné pouze vlastníkovi.'};
+    if(!params.query&&!options.context?.jobId)return {reply:'Nejdříve vyberte zakázku.'};
+    const picked=await namedJob(env,m,h,params,options);
+    if(picked.error)return {reply:picked.error};
+    const result=await serviceGet(env,ctx,m,h,picked.job.id);
+    if(!result.ok)return {reply:blocked(result)||'Protokol nelze načíst.'};
+    const report=result.data.report;
+    if(!report)return {reply:'Zakázka nemá vyplněný protokol.'};
+    const material=on(h.features,'materials')?materialTotals(report.materialItems||[]):[];
+    const charges=report.workCharges;
+    const parts=material.map(x=>'Materiál: '+materialMoney(x.amount,x.currency));
+    if(charges){parts.push('Práce: '+materialMoney(charges.labourMinor,charges.currency),'Cesta: '+materialMoney(charges.travelMinor,charges.currency));}
+    if(!parts.length)return {reply:'V protokolu nejsou uložené ceny materiálu ani účtování práce.'};
+    const total=(charges?.totalMinor||0)+material.filter(x=>x.currency==='CZK').reduce((s,x)=>s+x.amount,0);
+    return {reply:`Účtování zakázky „${picked.job.title}“:\n${parts.join('\n')}\nEvidovaná částka v Kč: ${materialMoney(total,'CZK')}. Nejde o potvrzenou platbu ani čistý zisk.`,job:{id:picked.job.id,title:picked.job.title}};
+  }
+  if(!manager(m)||options.preview||!on(h.features,'subscriptions'))return {reply:'Přehled plateb předplatného je dostupný pouze správci.'};
+  const rows=[];let cursor=null;
+  for(let page=0;page<20;page++){
+    const result=await subscriptionsGet(env,m,h,'/api/subscriptions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+    if(!result.ok)return {reply:blocked(result)||'Platby nelze načíst.'};
+    for(const sub of result.data.subscriptions||[]){
+      for(const p of sub.periods||[]){
+        if(p.paymentStatus==='paid'||params.overdue&&p.paymentStatus!=='overdue')continue;
+        if(!Number.isSafeInteger(p.agreedPrice)||!Number.isSafeInteger(p.received))continue;
+        rows.push({name:sub.customerName,due:p.dueDate,amount:Math.max(0,p.agreedPrice-p.received),status:p.paymentStatus});
+      }
+    }
+    cursor=result.data.nextCursor;if(!cursor)break;
+  }
+  const total=rows.reduce((sum,r)=>sum+r.amount,0);
+  return {reply:'Evidované neuhrazené platby předplatného'+(params.overdue?' po splatnosti':'')+':\n'+lines(rows,r=>`• ${r.name} · ${r.due} · ${materialMoney(r.amount,'CZK')}`,'Žádné neuhrazené předplatné.')+'\nZbývá podle evidence: '+materialMoney(total,'CZK')+(cursor?' (neúplný přehled)':'')+'. Nejde o všechny faktury firmy.'};
+}
+
 async function attendanceIntent(env, m, h, intent, params, today){
   const month = params.month||today.slice(0,7);
   const people = await attendanceGet(env, m, h, `/api/attendance?month=${month}`+(manager(m)?'&userId=all':''));
@@ -793,13 +848,13 @@ async function attendanceIntent(env, m, h, intent, params, today){
     if(!manager(m)&&userId!==m.user_id) return {reply:'Můžete zobrazit jen vlastní docházku.'};
   }
   const period = params.period||'month';
-  const range = period==='week'?weekRange(today):period==='today'?{start:today,end:today}:null;
-  const months = range&&range.start.slice(0,7)!==range.end.slice(0,7)?[range.start.slice(0,7), range.end.slice(0,7)]:[month];
+  const range = period==='week'?weekRange(today):period==='lastWeek'?weekRange(addDays(today,-7)):period==='yesterday'?{start:addDays(today,-1),end:addDays(today,-1)}:period==='today'?{start:today,end:today}:null;
+  const months = range?[...new Set([range.start.slice(0,7),range.end.slice(0,7)])]:[month];
   let shifts = [];
   for(const value of months){
     const page = value===month&&(manager(m)?userId:m.user_id)?people:await attendanceGet(env,m,h,`/api/attendance?month=${value}&userId=${encodeURIComponent(userId)}`);
     if(!page.ok) return {reply:blocked(page)||'Docházku se nepodařilo načíst.'};
-    shifts = shifts.concat((page.data.shifts||[]).filter(shift=>!params.person||shift.userId===userId));
+    shifts = shifts.concat((page.data.shifts||[]).filter(shift=>(!params.person&&!params.self&&intent==='attendance.report'&&manager(m))||shift.userId===userId));
   }
   const unique = [...new Map(shifts.map(shift=>[shift.id, shift])).values()];
   let total = 0;
@@ -813,7 +868,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
     const row = (people.data.summary||[]).find(item=>item.userId===userId);
     total = row?.durationMs||0;
   }
-  const label = period==='week'?'tento týden':period==='today'?'dnes':month;
+  const label = period==='week'?'tento týden':period==='lastWeek'?'minulý týden':period==='yesterday'?'včera':period==='today'?'dnes':month;
   const sentence = `${userName}: ${attendanceHours(total)} (${label}).`;
   if(intent==='attendance.report'){
     if(range){
@@ -830,7 +885,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
       const body = rows.map(row=>`• ${row.userName}: ${attendanceHours(row.durationMs||0)}`).join('\n')||sentence;
       return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřená směna se počítá jen do teď.`};
     }
-    const rows = manager(m)&&!params.person?(people.data.summary||[]):[{userName, durationMs:total}];
+    const rows = manager(m)&&!params.person&&!params.self?(people.data.summary||[]):[{userName, durationMs:total}];
     const body = rows.map(row=>`• ${row.userName}: ${attendanceHours(row.durationMs||0)}`).join('\n')||sentence;
     return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřené směny se do součtu uzavřených hodin nepočítají.`};
   }
