@@ -428,6 +428,13 @@
       "when": 1796578824578,
       "tag": "0060_job_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796579457332,
+      "tag": "0061_job_actual_work",
+      "breakpoints": true
     }
   ]
 }
