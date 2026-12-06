@@ -567,3 +567,49 @@ test('Assistant collision warning requires a separate confirmation and preserves
     assert.match(multiday.body.reply,/Nejdříve vytvořte jednu zakázku/);
   }finally{env.sqlite.close();}
 });
+
+test('Assistant never adds colleagues hours to own attendance and submits a correction for approval',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const {attendanceInstant}=await import('../web/attendance-model.js');
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const yesterday=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+  for(const [id,user,hours] of [['owner-shift',people.owner.id,2],['worker-shift',people.worker.id,5]]){
+   const start=attendanceInstant(yesterday+'T07:00'),end=start+hours*3600000;
+   env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES(?,?,?,?,?,'manual','manual',1,?,?)").run(id,user,user,start,end,start,end);
+  }
+  const hours=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Kolik hodin jsem včera odpracoval?'}));
+  assert.match(hours.body.reply,/2 h 00 min/);
+  const proposed=await json(await call(env,'/api/assistant',people.worker,'POST',{text:'Navrhni opravu docházky '+yesterday+' 13:00-15:00; důvod Zapomenutý příchod'}));
+  assert.ok(proposed.body.confirm?.id,proposed.body.reply);
+  const done=await json(await call(env,'/api/assistant',people.worker,'POST',{confirmId:proposed.body.confirm.id}));
+  assert.match(done.body.reply,/čeká na schválení/);
+  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM attendance_shifts').get().n,2);
+  assert.equal(env.sqlite.prepare("SELECT status FROM attendance_corrections WHERE user_id=?").get(people.worker.id).status,'pending');
+ }finally{env.sqlite.close();}
+});
+
+test('Assistant reads saved job charges for owner only',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const saved=await call(env,'/api/jobs/billable-assistant',people.owner,'PUT',{version:0,title:'Účtování Beta',status:'planned',assignedTo:people.worker.id});
+  assert.equal(saved.status,200,await saved.clone().text());
+  const rates=await json(await call(env,'/api/work-rates',people.owner,'PUT',{version:0,hourlyMinor:90000,travelMinor:40000}));
+  assert.equal(rates.status,200);
+  const report=await call(env,'/api/jobs/billable-assistant/service',people.owner,'PUT',{version:1,operationId:'charge-assistant',report:{date:'2026-12-01',work:'Test',workCharges:{rateId:rates.body.rate.id,hours:1.2,kilometers:31}}});
+  assert.equal(report.status,200,await report.clone().text());
+  const ask=person=>call(env,'/api/assistant',person,'POST',{text:'Ukaž účtování zakázky Beta'}).then(json);
+  const owner=await ask(people.owner);
+  assert.match(owner.body.reply,/2[\s\u00a0]?600/);
+  assert.match(owner.body.reply,/Nejde o potvrzenou platbu/);
+  const worker=await ask(people.worker);
+  assert.match(worker.body.reply,/pouze vlastníkovi/);
+  assert.doesNotMatch(worker.body.reply,/600/);
+ }finally{env.sqlite.close();}
+});
