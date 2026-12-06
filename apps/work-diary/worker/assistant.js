@@ -581,8 +581,21 @@ async function jobIntent(env, ctx, m, h, intent, params, today, tomorrow, option
 function jobHoursUnavailable(){
   return {reply:'Odpracované hodiny na zakázce v téhle evidenci nemám. Plánovaný čas z rozvrhu nepoužívám, abych nic neodhadoval.'};
 }
-async function recordedJobHours(env, m, h, job, person){
-  return jobHoursUnavailable();
+async function recordedJobHours(env,m,h,job,person){
+  const result=await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(job.id)+'/actual-work');
+  if(!result.ok)return {reply:blocked(result)||'Evidenci práce nelze načíst.'};
+  let rows=result.data.records||[];
+  if(!rows.length)return jobHoursUnavailable();
+  if(person){
+    const people=[...new Map(rows.map(r=>[r.userId,{id:r.userId,name:r.userName}])).values()];
+    const {matches}=matchAssistantNames(person,people);
+    if(matches.length!==1)return {reply:'Pracovníka nelze v evidenci práce jednoznačně vybrat.'};
+    rows=rows.filter(r=>r.userId===matches[0].id);
+  }
+  const valid=rows.filter(r=>r.valid);
+  if(!valid.length)return {reply:'Evidované úseky již neodpovídají docházce; vyžadují kontrolu.'};
+  const workMs=valid.reduce((sum,r)=>sum+r.endAt-r.startAt,0);
+  return {reply:`Skutečně evidovaná práce na „${job.title}“: ${attendanceHours(workMs)}.${valid.length!==rows.length?' Neplatné úseky po opravě docházky nezapočítávám.':''}`,workMs,travelMs:0};
 }
 async function realizationHours(env, m, h){
   if(!on(h.features,'jobs')) return {reply:'Zakázky jsou v nastavení firmy vypnuté.'};
@@ -599,7 +612,7 @@ async function realizationHours(env, m, h){
     work += hours.workMs;
     travel += hours.travelMs||0;
   }
-  return {reply:`Realizace, součet z evidence (${sample.length} zakázek): práce ${attendanceHours(work)}, cesta ${attendanceHours(travel)}.${jobs.length>sample.length?' Další zakázky v tomto součtu nejsou, upřesněte název.':''}`};
+  return {reply:`Realizace, součet z evidence (${sample.length} zakázek): práce ${attendanceHours(work)}. Čas cesty v této evidenci není zaznamenán.${jobs.length>sample.length?' Další zakázky v tomto součtu nejsou, upřesněte název.':''}`};
 }
 
 async function jobHistory(env, ctx, m, h, job){
