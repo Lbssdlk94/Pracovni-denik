@@ -414,3 +414,31 @@ test('Customer creation and linked job creation require confirmation and prevent
     assert.equal((await ask('Vytvoř zakázku Servis na 31. 11. 2026')).confirm,null);
   }finally{env.sqlite.close();}
 });
+
+test('Customer edits append contacts and preserve existing details; jobs select an address',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    const saved=await call(env,'/api/customers/contact-test',people.owner,'PUT',{version:0,name:'Petr Novák',email:'old@example.com',phones:[{id:'phone1',number:'777111222'}],addresses:[{id:'address1',address:'Lesní 1',city:'Plzeň'}]});
+    assert.equal(saved.status,200,await saved.clone().text());
+    const ask=async(text,context)=>(await json(await call(env,'/api/assistant',people.owner,'POST',{text,context}))).body;
+    const proposed=await ask('Uprav zákazníka Petr Novák; telefon 777333444; adresa Nová 2; město Tábor; email new@example.com');
+    assert.ok(proposed.confirm?.id,proposed.reply);
+    const before=env.sqlite.prepare('SELECT phones,email FROM customers WHERE id=?').get('contact-test');
+    assert.equal(JSON.parse(before.phones).length,1);
+    assert.equal(before.email,'old@example.com');
+    const done=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposed.confirm.id}));
+    assert.equal(done.body.mutated,'customers',done.body.reply);
+    const after=env.sqlite.prepare('SELECT phones,addresses,email FROM customers WHERE id=?').get('contact-test');
+    assert.equal(JSON.parse(after.phones).length,2);
+    assert.equal(JSON.parse(after.addresses).length,2);
+    assert.equal(after.email,'new@example.com');
+    const again=await ask('Uprav zákazníka tohoto; telefon 777333444',done.body.context);
+    assert.equal(again.confirm,null);
+    const job=await ask('Vytvoř zakázku Servis pro něj na zítra; adresa Nová 2',done.body.context);
+    assert.ok(job.confirm?.id,job.reply);
+    const created=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:job.confirm.id}));
+    assert.equal(created.body.mutated,'jobs',created.body.reply);
+    assert.equal(env.sqlite.prepare('SELECT customer_address_id FROM jobs WHERE id=?').get(created.body.job.id).customer_address_id,JSON.parse(after.addresses)[1].id);
+  }finally{env.sqlite.close();}
+});
