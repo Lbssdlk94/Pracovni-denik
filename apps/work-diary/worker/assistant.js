@@ -258,7 +258,11 @@ async function run(env, ctx, m, h, command, today, options){
   if(intent==='attendance.correction') return assistantCorrection(env,m,h,params,options);
   if(intent==='attendance.check') return assistantAttendanceCheck(env,m,h,today);
   if(intent==='attendance.corrections') return assistantCorrections(env,m,h,today);
-  if(intent==='finance.job'||intent==='finance.subscriptions'||intent==='finance.period') return assistantFinance(env,ctx,m,h,intent,params,options);
+  if(intent==='finance.profitUnavailable'||intent==='finance.purchasesUnavailable'){
+    if(!manager(m)||options.preview)return {reply:'Tento finanční přehled není ve vaší roli dostupný.'};
+    return {reply:intent==='finance.profitUnavailable'?'Skutečnou ziskovost ani náklady zakázky nelze určit: účtování v protokolu není evidence skutečných nákladů a přijatých plateb.':'Obecné nákupy a zálohy nemají v této větvi zapojenou evidenci. Účtenky vozidel lze zkontrolovat příkazem „Ukaž výdaje vozidel“.',suggestions:['Ukaž finanční přehled','Ukaž výdaje vozidel']};
+  }
+  if(intent==='finance.job'||intent==='finance.subscriptions'||intent==='finance.period'||intent==='finance.fleet') return assistantFinance(env,ctx,m,h,intent,params,options);
   if(intent==='jobs.visits') return planVisits(env,m,h,params,options);
   if(intent==='jobs.multidayUnavailable') return {reply:'Nejdříve vytvořte jednu zakázku typu realizace. Poté použijte „Naplánuj návštěvy tuto; 2026-12-14 07:00-16:00 Marek“. Samostatné zakázky jsem nevytvořil.'};
   if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
@@ -808,6 +812,17 @@ async function assistantAttendanceCheck(env,m,h,today){
   return {reply:'Kontrola docházky:\n'+(issues.length?issues.slice(0,20).join('\n'):'Žádná starší neukončená směna v načteném období.')+'\nČekající žádosti o opravu: '+pending.length+'. Jde o upozornění, nic jsem automaticky nezměnil.'};
 }
 async function assistantFinance(env,ctx,m,h,intent,params,options){
+  if(intent==='finance.fleet'){
+    if(!manager(m)||options.preview||!on(h.features,'vehicles'))return {reply:'Přehled vozidel je dostupný pouze správci.'};
+    if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(params.month||''))return {reply:'Zadejte měsíc RRRR-MM.'};
+    const kinds=[['fuel','fleetFuel','Palivo'],['service','fleetService','Servis'],['expense','fleetExpenses','Ostatní výdaje']].filter(([,feature])=>on(h.features,feature));
+    if(!kinds.length)return {reply:'Evidence výdajů vozidel je vypnutá.'};
+    const rows=(await env.DB.prepare("SELECT e.kind,e.cost_minor,EXISTS(SELECT 1 FROM vehicle_receipts r WHERE r.entry_id=e.id AND r.vehicle_id=e.vehicle_id) has_receipt FROM vehicle_entries e JOIN vehicles v ON v.id=e.vehicle_id WHERE e.deleted_at IS NULL AND e.date LIKE ? AND e.kind IN ("+kinds.map(()=>'?').join(',')+") AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin')) ORDER BY e.id LIMIT 10001").bind(params.month+'-%',...kinds.map(k=>k[0]),m.user_id).all()).results;
+    const included=rows.slice(0,10000),cost=included.reduce((sum,r)=>sum+r.cost_minor,0);
+    const detail=kinds.map(([kind,,label])=>label+': '+materialMoney(included.filter(r=>r.kind===kind).reduce((sum,r)=>sum+r.cost_minor,0)));
+    const receipt=on(h.features,'fleetReceipts')?'\nZáznamy s přiloženou účtenkou: '+included.filter(r=>r.has_receipt).length+' z '+included.length+'.':'';
+    return {reply:`Výdaje vozidel za ${params.month}:\n${detail.join('\n')}\nCelkem: ${materialMoney(cost)}.${receipt}${rows.length>10000?' Přehled je omezen na prvních 10 000 záznamů.':''} Výdaje nejsou přiřazené ke konkrétní zakázce.`};
+  }
   if(intent==='finance.period'){
     if(m.role!=='owner'||!on(h.features,'workCharges')||!on(h.features,'jobs')||options.preview)return {reply:'Finanční přehled účtování je dostupný pouze vlastníkovi.'};
     if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(params.month||''))return {reply:'Zadejte platný měsíc ve formátu RRRR-MM.'};
