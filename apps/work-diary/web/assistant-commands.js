@@ -250,6 +250,23 @@ export function parseAssistantCommand(input, today){
     const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
     return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
   }
+  if(/^(?:preved|prevest) poptavku\b/.test(text)) return {intent:'inquiries.unavailable',params:{},text:original};
+  if(/^uprav zakazku\b/.test(text)){
+    const body=capture(original,[/^uprav zakázku\s+(.+)/iu]);
+    const parts=body.split(/\s*;\s*/);
+    const target=parts.shift()?.trim()||'';
+    const current=/^(?:tuto|aktualni|vybranou)$/.test(foldCzech(target));
+    const patch={};
+    for(const part of parts){
+      const match=part.match(/^(n[aá]zev|popis)\s*:?\s+(.+)$/iu);
+      if(!match) return clarify;
+      const key=foldCzech(match[1])==='nazev'?'title':'description';
+      if(patch[key]) return clarify;
+      patch[key]=match[2].trim();
+    }
+    if(!target||!Object.keys(patch).length) return clarify;
+    return {intent:'jobs.update',params:{query:current?'':target,current,patch},text:original};
+  }
   if(/^(?:uprav zakaznika|dopln zakaznikovi)\b/.test(text)){
     const body=capture(original,[/^(?:uprav zákazníka|doplň zákazníkovi)\s+(.+)/iu]);
     const parts=body.split(/\s*;\s*/);
