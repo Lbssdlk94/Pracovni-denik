@@ -1,5 +1,5 @@
 import {workspaceJobScope} from './workspace-policy.js';
-import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames} from '../web/assistant-commands.js';
+import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames, flexibleDate, foldCzech} from '../web/assistant-commands.js';
 import {featureEnabled} from '../web/features.js';
 import {attendanceHours, attendanceInstant} from '../web/attendance-model.js';
 import {readImportSheet} from '../web/assistant-import.js';
@@ -167,7 +167,18 @@ export async function handleAssistant(request, env, ctx, m, h){
   const today = pragueDate(new Date());
   const command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
   const context = contextOf(body.context);
-  const answer = command.intent==='context.correctDate'?await correctDate(env,m,h,command,context,today,preview):await run(env, ctx, m, h, command, today, {propose:true, preview, context});
+  let answer;
+  // Drafts are actor/company scoped server records, not client-supplied parameters.
+  if(context?.draftId){
+    answer=await resumeDraft(env,ctx,m,h,command,context,today,preview);
+  }
+  if(!answer)answer=command.intent==='context.correctDate'?await correctDate(env,m,h,command,context,today,preview):await run(env, ctx, m, h, command, today, {propose:true, preview, context});
+  if(command.intent==='clarify'&&command.params.draft&&manager(m)&&!preview&&on(h.features,'jobs')&&!answer.draftId){
+    const kind=command.params.reason;
+    const params=command.params.draft;
+    answer.draftId=await storeDraft(env,m,kind,kind==='jobTitle'?{...params,dueDate:params.dueDate||(params.when==='tomorrow'?addDays(today,1):today)}:params);
+  }
+
   // Only a successful, unique selection is remembered. Explicit failed searches
   // invalidate previous selections instead of silently targeting a stale record.
   let next = {jobId:context?.jobId||null,customerId:context?.customerId||null};
@@ -175,9 +186,54 @@ export async function handleAssistant(request, env, ctx, m, h){
   else if(answer.job?.id) next={jobId:answer.job.id,customerId:null};
   else if(answer.customer?.id) next={jobId:null,customerId:answer.customer.id};
   else if(command.intent.startsWith('customers.')||command.intent.startsWith('jobs.')||command.intent.startsWith('protocol.')||command.intent.startsWith('materials.')) next={jobId:null,customerId:null};
+  if(answer.draftId)next.draftId=answer.draftId;
   return h.json(reply(mode, answer.reply, {...answer,context:next}));
 }
 
+async function storeDraft(env,m,kind,params){
+  await ensureAudit(env);
+  const now=Date.now(),company=await companyOf(env,m),id=crypto.randomUUID();
+  await env.DB.prepare("DELETE FROM assistant_events WHERE kind='draft' AND expires_at<?").bind(now).run();
+  await env.DB.prepare('INSERT INTO assistant_events(id,actor_id,company_id,kind,action,payload,summary,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,m.user_id,company,'draft',kind,JSON.stringify(params),'Rozpracované zadání',now,now+10*60*1000).run();
+  return id;
+}
+async function resumeDraft(env,ctx,m,h,command,context,today,preview){
+  if(preview||!manager(m)||!on(h.features,'jobs'))return null;
+  await ensureAudit(env);
+  const row=await ownEvent(env,context.draftId,m);
+  const claim=()=>env.DB.prepare("UPDATE assistant_events SET kind='cancelled' WHERE id=? AND actor_id=? AND company_id=? AND kind='draft' AND expires_at>=?").bind(context.draftId,m.user_id,row.company_id,Date.now()).run();
+  if(!row||row.kind!=='draft'||row.expires_at<Date.now()){
+    return command.intent==='unknown'?{reply:'Rozpracované zadání už není platné. Zadejte nový příkaz.'}:null;
+  }
+  if(command.intent==='context.reset'){
+    await claim();
+    return {reply:'Rozpracované zadání jsem zrušil. Nic jsem neuložil.'};
+  }
+  const raw=command.text.trim(), folded=foldCzech(raw);
+  if(/^(?:zrus|ne|nech to|zapomen)$/.test(folded)){
+    await claim();return {reply:'Rozpracované zadání jsem zrušil. Nic jsem neuložil.'};
+  }
+  if(command.intent!=='unknown'){await claim();return null;}
+  const params=JSON.parse(row.payload);
+  let next;
+  if(row.action==='jobTitle'){
+    const title=raw.replace(/^(?:n[aá]zev|jmenuje se|bude se jmenovat)\s*:?\s+/iu,'').replace(/[.!?]+$/,'').trim();
+    if(!title||title.length>120||/^(?:ano|jo|ok|dobre|nevim|nechci|mozna)$/.test(foldCzech(title))||flexibleDate(title,today)||/[?;]/.test(raw)||/^(?:co|kdo|kdy|jak|kolik|proc|ukaz|najdi|zobraz)\b/.test(folded))return {reply:'Napište samotný název zakázky, nebo „Zruš“.',draftId:row.id};
+    next={...params,title};
+  }else if(row.action==='jobDate'){
+    const date=flexibleDate(raw.replace(/^(?:na|dne|term[ií]n[: ]*)\s*/iu,'').replace(/[?!]+$/,'').trim(),today);
+    if(!date)return {reply:'Napište jeden platný termín, například 15. dubna nebo zítra. Případně napište „Zruš“.',draftId:row.id};
+    next={...params,dueDate:date==='tomorrow'?addDays(today,1):date};
+  }else if(row.action==='jobCustomer'){
+    const number=/^\d{1,2}$/.test(folded)?Number(folded):0;
+    const choices=params.choices||[];
+    const matches=number?[choices[number-1]].filter(Boolean):choices.filter(c=>foldCzech(c.name)===folded);
+    if(matches.length!==1)return {reply:'Vyberte zákazníka číslem nebo přesným jménem: '+choices.map((c,i)=>(i+1)+'. '+c.name).join(', '),draftId:row.id};
+    next={...params.job,customerId:matches[0].id,currentCustomer:false,customerQuery:''};
+  }else return null;
+  if(!(await claim()).meta.changes)return {reply:'Rozpracované zadání už není platné. Zadejte nový příkaz.'};
+  return run(env,ctx,m,h,{intent:'jobs.create',params:next},today,{propose:true,preview,context});
+}
 async function correctDate(env,m,h,command,context,today,preview){
   if(preview||!manager(m)) return {reply:'Termín může upravit pouze správce mimo náhled role.'};
   if(!command.params.dueDate) return {reply:'Upřesněte nový termín. Nic jsem nezměnil.'};
@@ -200,6 +256,7 @@ function contextOf(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return null;
   const context = {};
   if(typeof value.jobId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.jobId)) context.jobId=value.jobId;
+  if(typeof value.draftId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.draftId)) context.draftId=value.draftId;
   if(typeof value.pendingId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.pendingId)) context.pendingId=value.pendingId;
   if(typeof value.customerId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.customerId)) context.customerId=value.customerId;
   if(Number.isInteger(value.page)&&value.page>=0&&value.page<=50) context.page=value.page;
@@ -751,7 +808,14 @@ async function createJob(env, m, h, params, today, tomorrow, options){
       const existing=await allAssistantCustomers(env,m,h);
       if(existing.error) return {reply:existing.error};
       const {matches}=matchAssistantNames(params.customerQuery,existing.rows);
-      if(matches.length!==1) return {reply:matches.length?'Našel jsem více zákazníků. Upřesněte jméno: '+matches.map(c=>c.name).join(', '):'Zákazníka jsem nenašel. Zakázku jsem nevytvořil.'};
+      if(matches.length!==1){
+        if(matches.length>1&&options.propose){
+          const choices=matches.slice(0,10).map(c=>({id:c.id,name:c.name}));
+          const draftId=await storeDraft(env,m,'jobCustomer',{job:{...params,dueDate},choices});
+          return {reply:'Našel jsem více zákazníků. Vyberte číslo nebo přesné jméno: '+choices.map((c,i)=>(i+1)+'. '+c.name).join(', '),draftId};
+        }
+        return {reply:'Zákazníka jsem nenašel. Zakázku jsem nevytvořil.'};
+      }
       customer=matches[0];
     }
   }

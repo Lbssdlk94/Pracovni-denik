@@ -1,4 +1,4 @@
-import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-062-v1';
+import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-063-v1';
 import {answerOffline} from './assistant-offline.js?v=integration-20261206-v1';
 import {peekCachedJobs} from './cloud.js?v=assistant-v2';
 
@@ -17,16 +17,16 @@ function saveHistory(session, items){
   try{localStorage.setItem(historyKey(session), JSON.stringify(items.slice(-40)));}catch{/* soukromý režim */ }
 }
 
-const emptyContext=()=>({jobId:null,customerId:null,pendingId:null,page:0,lastText:''});
+const emptyContext=()=>({jobId:null,customerId:null,pendingId:null,draftId:null,page:0,lastText:''});
 function loadContext(scope){
   try{
     const saved=JSON.parse(sessionStorage.getItem(scope+':context')||'null');
-    if(saved&&Date.now()-saved.at<30*60*1000) return {...emptyContext(),jobId:saved.jobId||null,customerId:saved.customerId||null};
+    if(saved&&Date.now()-saved.at<30*60*1000) return {...emptyContext(),jobId:saved.jobId||null,customerId:saved.customerId||null,draftId:saved.draftId||null};
   }catch{}
   return emptyContext();
 }
 function saveContext(scope,context){
-  try{sessionStorage.setItem(scope+':context',JSON.stringify({at:Date.now(),jobId:context.jobId,customerId:context.customerId}));}catch{}
+  try{sessionStorage.setItem(scope+':context',JSON.stringify({at:Date.now(),jobId:context.jobId,customerId:context.customerId,draftId:context.draftId}));}catch{}
 }
 export function mountWorkAssistant({db, getSession, onChanged}={}){
   const existing = document.querySelector('#assistant-root');
@@ -135,11 +135,12 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
       if(!navigator.onLine){push('assistant','Potvrzení bez připojení neodešlu. Nic se neuložilo.');return;}
       const cont = more||parseAssistantCommand(clean,'2026-01-01').intent==='more';
       if(!confirmId&&!cancelId&&!cont){state.context.lastText=clean;state.context.page=0;}
-      const context = confirmId||cancelId?null:{...(state.context.jobId?{jobId:state.context.jobId}:{}), ...(state.context.customerId?{customerId:state.context.customerId}:{}), ...(state.context.pendingId?{pendingId:state.context.pendingId}:{}), ...(cont?{page:more?state.context.page+1:state.context.page}:{}), ...(state.context.lastText?{lastText:state.context.lastText}:{})};
+      const context = confirmId||cancelId?null:{...(state.context.jobId?{jobId:state.context.jobId}:{}), ...(state.context.customerId?{customerId:state.context.customerId}:{}), ...(state.context.pendingId?{pendingId:state.context.pendingId}:{}), ...(state.context.draftId?{draftId:state.context.draftId}:{}), ...(cont?{page:more?state.context.page+1:state.context.page}:{}), ...(state.context.lastText?{lastText:state.context.lastText}:{})};
       const data = await db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:clean, mode:state.mode, ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{}), ...(context?{context}:{})})});
       if(historyKey(getSession())!==requestScope) return;
-      if(data.context){state.context.jobId=data.context.jobId||null;state.context.customerId=data.context.customerId||null;}
-      else if(data.job?.id){state.context.jobId=data.job.id;state.context.customerId=null;}
+      if(data.context){state.context.jobId=data.context.jobId||null;state.context.customerId=data.context.customerId||null;state.context.draftId=data.context.draftId||null;}
+      else if(confirmId||cancelId){state.context.draftId=null;}
+      if(!data.context&&data.job?.id){state.context.jobId=data.job.id;state.context.customerId=null;}
       if(parseAssistantCommand(clean,'2026-01-01').intent==='context.reset'){state.context.page=0;state.context.lastText='';}
       if(data.confirm?.id) state.context.pendingId=data.confirm.id;
       else if(confirmId||cancelId||parseAssistantCommand(clean,'2026-01-01').intent!=='context.correctDate') state.context.pendingId=null;
