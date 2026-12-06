@@ -233,6 +233,7 @@ async function run(env, ctx, m, h, command, today, options){
     return run(env, ctx, m, h, base, today, {...options, context:{...(options.context||{}), page:pageOf(options)+1}});
   }
   if(intent==='help') return {reply:'Umím zakázky, docházku, hodiny na zakázce z evidence, zákazníky, materiál a přípravu servisního protokolu. Zápis vždy nejdřív potvrdíte a stejné potvrzení se nespustí dvakrát. Mazání nechávám na stávajících obrazovkách.', suggestions:assistantSuggestions()};
+  if(intent==='clarify') return {reply:'Příkaz není jednoznačný nebo obsahuje více akcí. Zadejte prosím jednu konkrétní akci. Nic jsem nezměnil.'};
   if(intent==='refused.destructive') return {reply:'Smazání nebo zrušení tady nespouštím, aby se nic omylem neztratilo. Použijte stávající obrazovku záznamu.'};
 
   if(intent.startsWith('jobs.')||intent.startsWith('protocol.')){
@@ -322,6 +323,7 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
   if(intent==='jobs.status'&&!params.status) return {reply:'Řekněte, jaký stav mám nastavit: plánovaná, probíhá, hotová nebo nedokončená.'};
   if(intent==='jobs.reschedule'&&!params.dueDate) return {reply:'Řekněte den, třeba pátek nebo zítra. Termín jsem nezměnil.'};
   const dueDate = params.dueDate==='tomorrow'?tomorrow:params.dueDate;
+  if(!params.query&&!options.context?.jobId) return {reply:'Upřesněte název zakázky. Nic jsem nezměnil.'};
   let found;
   if(params.current&&!params.query&&options.context?.jobId) found = {jobs:[]};
   else if(!params.current&&!params.query&&options.context?.jobId) found = {jobs:[]};
