@@ -564,6 +564,6 @@ test('Assistant collision warning requires a separate confirmation and preserves
     assert.equal(env.sqlite.prepare('SELECT due_date FROM jobs WHERE id=?').get('collision-a').due_date,friday);
     const multiday=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Vytvoř vícedenní zakázku od pondělí do středy'}));
     assert.equal(multiday.body.confirm,null);
-    assert.match(multiday.body.reply,/jeden plánovaný den/);
+    assert.match(multiday.body.reply,/Nejdříve vytvořte jednu zakázku/);
   }finally{env.sqlite.close();}
 });
