@@ -1,3 +1,4 @@
+import {workspaceJobScope} from './workspace-policy.js';
 import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames} from '../web/assistant-commands.js';
 import {featureEnabled} from '../web/features.js';
 import {attendanceHours, attendanceInstant} from '../web/attendance-model.js';
@@ -255,8 +256,9 @@ async function run(env, ctx, m, h, command, today, options){
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
   if(intent==='attendance.correction') return assistantCorrection(env,m,h,params,options);
+  if(intent==='attendance.check') return assistantAttendanceCheck(env,m,h,today);
   if(intent==='attendance.corrections') return assistantCorrections(env,m,h,today);
-  if(intent==='finance.job'||intent==='finance.subscriptions') return assistantFinance(env,ctx,m,h,intent,params,options);
+  if(intent==='finance.job'||intent==='finance.subscriptions'||intent==='finance.period') return assistantFinance(env,ctx,m,h,intent,params,options);
   if(intent==='jobs.visits') return planVisits(env,m,h,params,options);
   if(intent==='jobs.multidayUnavailable') return {reply:'Nejdříve vytvořte jednu zakázku typu realizace. Poté použijte „Naplánuj návštěvy tuto; 2026-12-14 07:00-16:00 Marek“. Samostatné zakázky jsem nevytvořil.'};
   if(intent==='inquiries.unavailable') return {reply:'Evidence poptávek není v této verzi deníku zapojená. Poptávku jsem nepřevedl ani nevytvořil zakázku.'};
@@ -796,7 +798,29 @@ async function assistantCorrections(env,m,h,today){
   if(!result.ok)return {reply:blocked(result)||'Žádosti nelze načíst.'};
   return {reply:'Čekající opravy docházky:\n'+lines(result.data.pendingCorrections||[],r=>`• ${r.userName}: ${r.reason}`,'Žádná čekající žádost.')};
 }
+async function assistantAttendanceCheck(env,m,h,today){
+  if(!on(h.features,'attendance'))return {reply:'Docházka je vypnutá.'};
+  const result=await attendanceGet(env,m,h,'/api/attendance?month='+today.slice(0,7)+(manager(m)?'&userId=all':''));
+  if(!result.ok)return {reply:blocked(result)||'Docházku nelze načíst.'};
+  const midnight=attendanceInstant(today+'T00:00');
+  const issues=(result.data.shifts||[]).filter(s=>s.endAt==null&&s.startAt<midnight).map(s=>`• ${s.userName}: neukončená směna z předchozího dne`);
+  const pending=result.data.pendingCorrections||[];
+  return {reply:'Kontrola docházky:\n'+(issues.length?issues.slice(0,20).join('\n'):'Žádná starší neukončená směna v načteném období.')+'\nČekající žádosti o opravu: '+pending.length+'. Jde o upozornění, nic jsem automaticky nezměnil.'};
+}
 async function assistantFinance(env,ctx,m,h,intent,params,options){
+  if(intent==='finance.period'){
+    if(m.role!=='owner'||!on(h.features,'workCharges')||!on(h.features,'jobs')||options.preview)return {reply:'Finanční přehled účtování je dostupný pouze vlastníkovi.'};
+    if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(params.month||''))return {reply:'Zadejte platný měsíc ve formátu RRRR-MM.'};
+    let count=0,labour=0,travel=0,material=new Map();
+    const rows=(await env.DB.prepare("SELECT r.material_items,r.work_charges FROM service_reports r JOIN jobs j ON j.id=r.job_id WHERE j.deleted=0 AND r.date LIKE ? AND "+workspaceJobScope()+" ORDER BY j.id LIMIT 10001").bind(params.month+'-%',m.user_id).all()).results;
+    for(const report of rows.slice(0,10000)){
+      count++;
+      if(on(h.features,'materials'))for(const x of materialTotals(JSON.parse(report.material_items||'[]')))material.set(x.currency,(material.get(x.currency)||0)+x.amount);
+      const charges=JSON.parse(report.work_charges||'null');
+      labour+=charges?.labourMinor||0;travel+=charges?.travelMinor||0;
+    }
+    return {reply:`Souhrn evidovaného účtování za ${params.month} (datum protokolu, ${count} protokolů):\n`+[...material].map(([currency,amount])=>'Materiál: '+materialMoney(amount,currency)).concat(['Práce: '+materialMoney(labour),'Cesta: '+materialMoney(travel),'Celkem v Kč: '+materialMoney(labour+travel+(material.get('CZK')||0))]).join('\n')+(rows.length>10000?'\nPřehled zahrnuje prvních 10 000 protokolů.':'')+'\nNejde o přijaté platby ani zisk.'};
+  }
   if(intent==='finance.job'){
     if(m.role!=='owner'||!on(h.features,'workCharges')||!on(h.features,'jobs')||options.preview)return {reply:'Účtování zakázky je dostupné pouze vlastníkovi.'};
     if(!params.query&&!options.context?.jobId)return {reply:'Nejdříve vyberte zakázku.'};
@@ -852,7 +876,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
   const months = range?[...new Set([range.start.slice(0,7),range.end.slice(0,7)])]:[month];
   let shifts = [];
   for(const value of months){
-    const page = value===month&&(manager(m)?userId:m.user_id)?people:await attendanceGet(env,m,h,`/api/attendance?month=${value}&userId=${encodeURIComponent(userId)}`);
+    const page = value===month?people:await attendanceGet(env,m,h,`/api/attendance?month=${value}&userId=${encodeURIComponent(manager(m)&&intent==='attendance.report'&&!params.person&&!params.self?'all':userId)}`);
     if(!page.ok) return {reply:blocked(page)||'Docházku se nepodařilo načíst.'};
     shifts = shifts.concat((page.data.shifts||[]).filter(shift=>(!params.person&&!params.self&&intent==='attendance.report'&&manager(m))||shift.userId===userId));
   }
