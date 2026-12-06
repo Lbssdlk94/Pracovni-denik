@@ -316,6 +316,7 @@ export function parseAssistantCommand(input, today){
     }
     return {intent:'customers.create',params:record,text:original};
   }
+  if(/^(?:vytvor|zaloz|naplanuj)\b/.test(text)&&/zakaz|realizac/.test(text)&&/\b(?:vicedenn\w*|od .+ do .+|na \d+ (?:dny|dni|dnu))\b/.test(text)) return {intent:'jobs.multidayUnavailable',params:{},text:original};
   if(/^(?:vytvor|zaloz) (?:novou )?zakazku\b/.test(text)){
     const raw=capture(original,[/^(?:vytvoř|založ)\s+(?:novou\s+)?zakázku\s+(.+)/iu]);
     const [body,...qualifiers]=raw.split(/\s*;\s*/);
