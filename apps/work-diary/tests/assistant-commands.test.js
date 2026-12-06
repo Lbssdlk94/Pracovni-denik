@@ -222,3 +222,13 @@ test('Intent and date are independent of word order and Czech colloquial spellin
  for(const sentence of ['Co nás čeká zejtra?','Kam zítra jedeme?','Jak vypadá zítřek?','Máme zejtra nějaký zakázky?'])assert.equal(intent(sentence),'jobs.tomorrow',sentence);
  for(const sentence of ['Vytvoř zakázku na 15. dubna','Vytvoř zakázku Servis na 31. dubna','Vytvoř zakázku Servis na 15. dubna nebo 16. dubna','Vytvoř zakázku Servis na zítra v 8:00','Nevytvářej zakázku Servis na 15. dubna','Jak vytvořit zakázku na 15. dubna?','Vytvoř zakázku Servis na 15. dubna a přiřaď Marka'])assert.notEqual(intent(sentence),'jobs.create',sentence);
 });
+
+test('Multi-request boundaries preserve dates, item lists and structured fields',async()=>{
+ const {splitAssistantRequests}=await import('../web/assistant-commands.js');
+ const date='2026-12-06';
+ assert.deepEqual(splitAssistantRequests('Co máme dnes za práci a co máme zítra za práci?',date).commands.map(c=>c.intent),['jobs.today','jobs.tomorrow']);
+ assert.deepEqual(splitAssistantRequests('Vytvoř zakázku A na 15. 4. 2027. Potom vytvoř zakázku B na 16. 4. 2027',date).commands.map(c=>c.params.dueDate),['2027-04-15','2027-04-16']);
+ assert.equal(splitAssistantRequests('Přidej k aktuální zakázce 2 ks ventil a 3 ks spojka',date),null);
+ assert.equal(splitAssistantRequests('Vytvoř zákazníka Nováka; telefon 123456789',date),null);
+ assert.ok(splitAssistantRequests('Co máme dnes za práci a co máme zítra za práci a kdo je v práci a co máme tento týden za práci',date).error);
+});

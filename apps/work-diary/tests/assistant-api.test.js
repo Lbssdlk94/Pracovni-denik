@@ -771,3 +771,45 @@ test('Assistant disambiguates customers using a numbered continuation and reject
   assert.equal((await send('Výměna filtru',reset.body.context)).body.confirm,null);
  }finally{env.sqlite.close();}
 });
+
+test('Multiple independent requests return actual read results and individually confirmed write proposals',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const send=async(text,person=people.owner)=>json(await call(env,'/api/assistant',person,'POST',{text}));
+  const read=await send('Co máme dnes za práci a co máme zítra za práci?');
+  assert.equal(read.status,200);
+  assert.equal(read.body.parts.length,2);
+  assert.match(read.body.parts[0].reply,/Dnes|dnes/);
+  assert.match(read.body.parts[1].reply,/Zítra|zítra/);
+  assert.equal(read.body.confirm,null);
+  const proposed=await send('Vytvoř zakázku Kontrola A na 15. dubna 2027 a založ zakázku Kontrola B na 16. dubna 2027');
+  assert.equal(proposed.body.parts.length,2);
+  const ids=proposed.body.parts.map(p=>p.confirm?.id);
+  assert.ok(ids.every(Boolean));
+  assert.notEqual(ids[0],ids[1]);
+  assert.equal(proposed.body.confirm,null);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title LIKE 'Kontrola %'").get().n,0);
+  const first=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:ids[0]}));
+  assert.equal(first.body.mutated,'jobs');
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola A'").get().n,1);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola B'").get().n,0);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{cancelId:ids[1]}));
+  const mixed=await send('Co nás čeká zítra a vytvoř zakázku Kontrola C na 17. dubna 2027');
+  assert.equal(mixed.body.parts.length,2);
+  assert.ok(mixed.body.parts[1].confirm?.id);
+  const before=env.sqlite.prepare("SELECT count(*) n FROM assistant_events WHERE kind='proposal'").get().n;
+  for(const text of ['Vytvoř zakázku Test a přiřaď Marka','Vytvoř zakázku Test a smaž zakázku Alfa','Vytvoř zakázku Test a vytvoř zakázku Test','Ukonči docházku a zahaj směnu']){
+    const result=await send(text);
+    assert.equal(result.body.confirm,null,text);
+    assert.equal(result.body.parts,undefined,text);
+    assert.match(result.body.reply,/Nic jsem nezměnil/,text);
+  }
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM assistant_events WHERE kind='proposal'").get().n,before);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const worker=await send('Co máme dnes za práci a vytvoř zakázku Test',people.worker);
+  assert.equal(worker.body.parts.length,2);
+  assert.equal(worker.body.parts[1].confirm,null);
+ }finally{env.sqlite.close();}
+});

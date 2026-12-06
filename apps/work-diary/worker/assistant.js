@@ -1,5 +1,5 @@
 import {workspaceJobScope} from './workspace-policy.js';
-import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames, flexibleDate, foldCzech} from '../web/assistant-commands.js';
+import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames, flexibleDate, foldCzech, splitAssistantRequests} from '../web/assistant-commands.js';
 import {featureEnabled} from '../web/features.js';
 import {attendanceHours, attendanceInstant} from '../web/attendance-model.js';
 import {readImportSheet} from '../web/assistant-import.js';
@@ -48,7 +48,7 @@ function jobLine(job){
 }
 function reply(mode, text, extra={}){
   const info = assistantModeInfo(mode);
-  return {mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:info.available!==true, hasMore:extra.hasMore===true, job:extra.job||null, customer:extra.customer||null, ...(extra.context!==undefined?{context:extra.context}:{})};
+  return {mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:info.available!==true, hasMore:extra.hasMore===true, job:extra.job||null, customer:extra.customer||null, ...(extra.context!==undefined?{context:extra.context}:{}), ...(extra.parts?{parts:extra.parts}:{})};
 }
 async function assistantRate(env, m, h){
   const now = Date.now(), windowMs = 60000, limit = 30, key = 'assistant-rate:'+String(m?.user_id||'').slice(0,100);
@@ -167,6 +167,12 @@ export async function handleAssistant(request, env, ctx, m, h){
   const today = pragueDate(new Date());
   const command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
   const context = contextOf(body.context);
+  const multiple=splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
+  if(multiple){
+    if(context?.draftId)await resumeDraft(env,ctx,m,h,{intent:'clarify',params:{},text:''},context,today,preview);
+    const answer=await runMultiple(env,ctx,m,h,multiple,today,preview);
+    return h.json(reply(mode,answer.reply,{...answer,context:{jobId:null,customerId:null}}));
+  }
   let answer;
   // Drafts are actor/company scoped server records, not client-supplied parameters.
   if(context?.draftId){
@@ -190,6 +196,30 @@ export async function handleAssistant(request, env, ctx, m, h){
   return h.json(reply(mode, answer.reply, {...answer,context:next}));
 }
 
+// Explicit allowlists: no attendance punches, destructive requests, dependent
+// references or protocol writes are silently executed as part of a batch.
+const BATCH_READ=new Set(['jobs.today','jobs.tomorrow','jobs.upcoming','jobs.week','jobs.plannedServices','jobs.incomplete','jobs.search','jobs.history','jobs.hours','jobs.realizationHours','customers.waitingService','customers.search','customers.contact','customers.history','customers.tariffs','attendance.active','attendance.hours','attendance.report','attendance.check','attendance.corrections','materials.search','materials.quote','materials.shopping','materials.price','materials.readiness','jobs.materials','finance.job','finance.period','finance.fleet','finance.subscriptions']);
+const BATCH_WRITE=new Set(['jobs.create','customers.create','jobs.reschedule','jobs.assign','jobs.update','customers.update','jobs.status','materials.add']);
+async function runMultiple(env,ctx,m,h,batch,today,preview){
+ const invalid=reason=>({reply:reason+' Nic jsem nezměnil. Upřesněte požadavky samostatnými příkazy.'});
+ if(batch.error)return invalid(batch.error);
+ const commands=batch.commands;
+ if(commands.some(c=>/^(?:nechci|nepotrebuji|nevim|nevytvarej|nedelej|pokud|jestli|kdyby|jak vytvorit)\b/.test(foldCzech(c.text))))return invalid('Zadání obsahuje podmínku nebo záporný požadavek.');
+ if(commands.some(c=>!BATCH_READ.has(c.intent)&&!BATCH_WRITE.has(c.intent)))return invalid('Některému požadavku nerozumím nebo ho nelze bezpečně kombinovat.');
+ if(commands.some(c=>c.params.current||c.params.currentCustomer||/\b(?:ji|jej|jemu|ni|nemu|tohle|tuto|teto|aktualni|nove vytvorene)\b/.test(foldCzech(c.text))))return invalid('Požadavky odkazují na předchozí výsledek.');
+ const writes=commands.filter(c=>BATCH_WRITE.has(c.intent));
+ if(writes.length>1&&(writes.some(c=>c.intent!=='jobs.create')||new Set(writes.map(c=>foldCzech(c.params.title))).size!==writes.length))return invalid('Více změn může být vzájemně závislých.');
+ const parts=[];
+ for(const command of commands){
+   const answer=await run(env,ctx,m,h,command,today,{propose:true,preview,context:null,batch:true});
+   // An incomplete write never becomes a batch confirmation. Individual
+   // proposals remain independent and are passed through the existing API.
+   parts.push({text:command.text,reply:answer.reply,confirm:answer.confirm||null,hasMore:answer.hasMore===true});
+ }
+ const count=parts.filter(p=>p.confirm).length;
+ const summary=parts.map((p,i)=>(i+1)+'. '+p.reply+(p.hasMore?' (Další výsledky zobrazíte samostatným dotazem.)':'')).join('\n\n');
+ return {reply:summary+(count?'\n\nKaždou změnu potvrďte samostatně. Nic se zatím neuložilo.':''),parts,confirm:count===1?parts.find(p=>p.confirm).confirm:null};
+}
 async function storeDraft(env,m,kind,params){
   await ensureAudit(env);
   const now=Date.now(),company=await companyOf(env,m),id=crypto.randomUUID();
@@ -809,12 +839,12 @@ async function createJob(env, m, h, params, today, tomorrow, options){
       if(existing.error) return {reply:existing.error};
       const {matches}=matchAssistantNames(params.customerQuery,existing.rows);
       if(matches.length!==1){
-        if(matches.length>1&&options.propose){
+        if(matches.length>1&&options.propose&&!options.batch){
           const choices=matches.slice(0,10).map(c=>({id:c.id,name:c.name}));
           const draftId=await storeDraft(env,m,'jobCustomer',{job:{...params,dueDate},choices});
           return {reply:'Našel jsem více zákazníků. Vyberte číslo nebo přesné jméno: '+choices.map((c,i)=>(i+1)+'. '+c.name).join(', '),draftId};
         }
-        return {reply:'Zákazníka jsem nenašel. Zakázku jsem nevytvořil.'};
+        return {reply:matches.length?'Našel jsem více zákazníků. Upřesněte jméno v samostatném příkazu: '+matches.map(c=>c.name).join(', '):'Zákazníka jsem nenašel. Zakázku jsem nevytvořil.'};
       }
       customer=matches[0];
     }

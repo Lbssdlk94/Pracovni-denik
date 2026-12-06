@@ -1,4 +1,4 @@
-import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand} from './assistant-commands.js?v=assistant-063-v1';
+import {ASSISTANT_MODES, assistantSuggestions, parseAssistantCommand, splitAssistantRequests} from './assistant-commands.js?v=assistant-064-v1';
 import {answerOffline} from './assistant-offline.js?v=integration-20261206-v1';
 import {peekCachedJobs} from './cloud.js?v=assistant-v2';
 
@@ -67,8 +67,8 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     root.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{const next=ASSISTANT_MODES.find(item=>item.id===button.dataset.mode);if(!next?.available){push('assistant', next?.detail||'Tento režim je nedostupný.');return;}state.mode=next.id;paint();});
     root.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>ask(button.dataset.quick));
     root.querySelector('[data-more]')?.addEventListener('click', ()=>{const last=[...state.items].reverse().find(item=>item.more);if(last)ask(last.more.text,null,null,null,true);});
-    root.querySelector('[data-cancel]')?.addEventListener('click', event=>ask('', '', event.currentTarget.dataset.cancel));
-    root.querySelector('[data-confirm]')?.addEventListener('click', event=>ask('', event.currentTarget.dataset.confirm));
+    root.querySelectorAll('[data-cancel]').forEach(button=>button.addEventListener('click',event=>ask('', '', event.currentTarget.dataset.cancel)));
+    root.querySelectorAll('[data-confirm]').forEach(button=>button.addEventListener('click',event=>ask('',event.currentTarget.dataset.confirm)));
     const form = root.querySelector('form'), field = form.querySelector('textarea');
     form.onsubmit = event=>{event.preventDefault();ask(field.value);};
     root.querySelector('[data-file]').onchange = event=>{
@@ -123,12 +123,20 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
         if(file){push('assistant','Soubor bez připojení neukládám. Až budete online, vložte ho znovu. Nic se teď nezměnilo.');return;}
         const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
         const command = parseAssistantCommand(clean, today);
+        const multiple=splitAssistantRequests(clean,today);
         state.context=emptyContext();saveContext(requestScope,state.context);
         if(command.intent==='context.reset'){push('assistant','Kontext rozhovoru jsem vymazal.');return;}
         let jobs = null;
         try{const cached = await peekCachedJobs(`/api/jobs?state=all&order=schedule&month=${today.slice(0,7)}`);jobs = cached?.jobs ?? null;}catch{jobs = null;}
         const tomorrowDate = new Date(today+'T12:00:00Z');tomorrowDate.setUTCDate(tomorrowDate.getUTCDate()+1);
-        const local = answerOffline(command, {jobs, today, tomorrow:tomorrowDate.toISOString().slice(0,10)});
+        const snapshot={jobs,today,tomorrow:tomorrowDate.toISOString().slice(0,10)};
+        if(multiple){
+          const supported=new Set(['jobs.today','jobs.tomorrow','jobs.incomplete','customers.waitingService','jobs.plannedServices','jobs.search','customers.search']);
+          if(multiple.error||multiple.commands.some(c=>!supported.has(c.intent)||c.params.current)){push('assistant','Tuto kombinaci bez připojení nezpracuji. Připojte se a příkaz zopakujte. Nic se neuložilo.');return;}
+          for(const c of multiple.commands)push('assistant',answerOffline(c,snapshot).reply);
+          return;
+        }
+        const local = answerOffline(command, snapshot);
         push('assistant', local.reply);
         return;
       }
@@ -146,7 +154,11 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
       else if(confirmId||cancelId||parseAssistantCommand(clean,'2026-01-01').intent!=='context.correctDate') state.context.pendingId=null;
       saveContext(requestScope,state.context);
       if(!confirmId&&!cancelId) state.context.page = cont?state.context.page+1:0;
-      push('assistant', data.reply||'Hotovo.', {confirm:data.confirm, suggestions:data.suggestions, ...(data.hasMore?{more:{text:state.context.lastText||clean}}:{})});
+      if(confirmId||cancelId)state.items=state.items.map(item=>item.confirm?.id===(confirmId||cancelId)?{...item,confirm:null}:item);
+      if(Array.isArray(data.parts)){
+        state.context.pendingId=null;
+        for(const part of data.parts)push('assistant',part.reply+(part.hasMore?'\nDalší výsledky zobrazíte samostatným dotazem.':''),{confirm:part.confirm});
+      }else push('assistant', data.reply||'Hotovo.', {confirm:data.confirm, suggestions:data.suggestions, ...(data.hasMore?{more:{text:state.context.lastText||clean}}:{})});
       if(data.mutated) onChanged?.(data.mutated);
     }catch(error){
       if(historyKey(getSession())!==requestScope) return;

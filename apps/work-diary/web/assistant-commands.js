@@ -522,3 +522,16 @@ export function parseAssistantCommand(input, today){
   if(/zakaz/.test(text)) return {intent:'jobs.search', params:{query:softenName(capture(commandText, [/zakáz(?:ku|ky|ka|ce)?\s+(.+)/iu]))}, text:original};
   return unknown;
 }
+
+// Split only explicit clause boundaries followed by another command. A list of
+// materials, a customer name, a date or a semicolon field is not a new command.
+export function splitAssistantRequests(input,today){
+ const text=String(input||'').trim();
+ if(!text||text.length>500)return null;
+ const starter='(?:uka[zž]|zobraz|najdi|vyhledej|co|kam|kdo|kolik|jak[yáéý]?|vytvo[řr]|zalo[žz]|p[řr]idej|p[řr]esu[ňn]|p[řr]i[řr]a[ďd]|uprav|ozna[čc]|nastav|sma[žz]|odstra[ňn]|ukon[čc]i|zahaj|za[čc]ni|zkontroluj|spo[čc][ií]tej|napl[aá]nuj|zapi[šs]|dopl[ňn]|ne\\p{L}+)(?=\\s|$)';
+ const boundary=new RegExp('(?:[?!.;]\\s+(?:(?:pak|potom|n[aá]sledn[ěe]|d[aá]le)\\s+)?|\\s+(?:a\\s+(?:(?:pak|potom|tak[eé]|je[šs]t[ěe])\\s+)?|pak\\s+|potom\\s+|n[aá]sledn[ěe]\\s+))(?='+starter+')','giu');
+ const parts=text.split(boundary).map(part=>part.trim()).filter(Boolean);
+ if(parts.length<2)return null;
+ if(parts.length>3)return {error:'V jedné zprávě zadejte nejvýše tři samostatné požadavky.'};
+ return {commands:parts.map(part=>parseAssistantCommand(part,today))};
+}
