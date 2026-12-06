@@ -489,3 +489,31 @@ test('Assistant calculates a catalogue estimate without saving any job or materi
     assert.equal(env.sqlite.prepare('SELECT count(*) n FROM service_reports').get().n,0);
   }finally{env.sqlite.close();}
 });
+
+test('Assistant assigns multiple named employees and preserves assignment on reschedule',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+    await call(env,'/api/me',people.worker);
+    env.sqlite.prepare('UPDATE members SET name=? WHERE user_id=?').run('Marek',people.owner.id);
+    env.sqlite.prepare('UPDATE members SET name=? WHERE user_id=?').run('Petr',people.worker.id);
+    const saved=await call(env,'/api/jobs/team-job',people.owner,'PUT',{version:0,title:'Servis Beta',status:'planned',dueDate:'2026-12-06',assignedTo:people.owner.id});
+    assert.equal(saved.status,200,await saved.clone().text());
+    const ask=async(text)=>(await json(await call(env,'/api/assistant',people.owner,'POST',{text}))).body;
+    const proposal=await ask('Přiřaď pracovníky Marka a Petra k zakázce Beta');
+    assert.ok(proposal.confirm?.id,proposal.reply);
+    assert.match(proposal.reply,/Marek, Petr/);
+    const done=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposal.confirm.id}));
+    assert.equal(done.body.mutated,'jobs',done.body.reply);
+    const row=env.sqlite.prepare('SELECT assigned_to,assigned_users FROM jobs WHERE id=?').get('team-job');
+    assert.equal(row.assigned_to,people.owner.id);
+    assert.deepEqual(JSON.parse(row.assigned_users),[people.worker.id]);
+    const moved=await ask('Přesuň zakázku Beta na pátek');
+    assert.ok(moved.confirm?.id,moved.reply);
+    const confirmed=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:moved.confirm.id}));
+    assert.equal(confirmed.body.mutated,'jobs',confirmed.body.reply);
+    assert.equal(env.sqlite.prepare('SELECT assigned_users FROM jobs WHERE id=?').get('team-job').assigned_users,row.assigned_users);
+    assert.equal((await ask('Přiřaď pracovníky Marka a Neexistujícího k zakázce Beta')).confirm,null);
+  }finally{env.sqlite.close();}
+});
