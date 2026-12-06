@@ -236,13 +236,14 @@ async function confirm(env, ctx, m, h, id, mode, preview){
     return reply(mode, done.reply, {confirm:done.confirm});
   }
   await auditCommit(env, row, done.reply);
-  return reply(mode, done.reply, {mutated:done.mutated||null});
+  return reply(mode, done.reply, {mutated:done.mutated||null,...(done.customer?{customer:done.customer,context:{customerId:done.customer.id,jobId:null}}:done.job?{job:done.job,context:{jobId:done.job.id,customerId:null}}:{})});
 }
 
 async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
+  if(intent==='customers.create') return createCustomer(env,m,h,params,options);
   if(!options.propose&&intent==='jobs.create'&&params.dueDate) return createJob(env, m, h, params, today, tomorrow, options);
   if(!options.propose&&intent==='jobs.reschedule'&&params.jobId) return applyJobChange(env, m, h, params);
   if(!options.propose&&intent==='jobs.assign'&&params.jobId) return applyJobChange(env, m, h, params);
@@ -563,24 +564,70 @@ async function protocolDraft(env, ctx, m, h, job, options){
   return {reply:`Servisní protokol pro „${job.title}“ je ${state}. Zkontrolujte ho v zakázce před odesláním.`, mutated:'jobs'};
 }
 
+async function allAssistantCustomers(env,m,h){
+  let cursor=null,rows=[];
+  for(let page=0;page<20;page++){
+    const result=await customersGet(env,m,h,'/api/customers'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+    if(!result.ok) return {error:blocked(result)||'Zákazníky se nepodařilo načíst.'};
+    rows.push(...(result.data.customers||[]));
+    cursor=result.data.nextCursor;
+    if(!cursor) return {rows};
+  }
+  return {error:'Seznam zákazníků je příliš rozsáhlý. Použijte evidenci zákazníků.'};
+}
+async function createCustomer(env,m,h,params,options){
+  if(!manager(m)||options.preview||!on(h.features,'customers')) return {reply:'Zákazníka může vytvořit správce v povolené evidenci mimo náhled role.'};
+  const {name,phone='',email='',address='',city=''}=params;
+  if(!name||name.length>160||city&&!address||phone&&!/^\+?[0-9 ()-]{3,50}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return {reply:'Doplňte platné jméno a kontaktní údaje. Město uvádějte spolu s adresou. Nic jsem neuložil.'};
+  const existing=await allAssistantCustomers(env,m,h);
+  if(existing.error) return {reply:existing.error};
+  const duplicate=existing.rows.find(c=>foldHint(c.name)===foldHint(name)||email&&c.email?.toLowerCase()===email.toLowerCase()||phone&&(c.phones||[]).some(p=>p.number.replace(/\D/g,'')===phone.replace(/\D/g,'')));
+  if(duplicate) return {reply:`Podobný zákazník už existuje: ${customerCard(duplicate,false)}. Nic jsem neuložil.`};
+  if(options.propose){
+    const summary=`Vytvořit zákazníka „${name}“${phone?' · '+phone:''}${email?' · '+email:''}${address?' · '+[address,city].filter(Boolean).join(', '):''}? Chybějící údaje zůstanou prázdné.`;
+    return {reply:summary,confirm:await propose(env,m,{intent:'customers.create',params:{name,phone,email,address,city}},summary)};
+  }
+  const id=crypto.randomUUID();
+  const result=await callJson(()=>handleCustomers(write('/api/customers/'+id,'PUT',{version:0,name,email,irrigationOrigin:'unknown',phones:phone?[{id:crypto.randomUUID(),number:phone,label:''}]:[],addresses:address?[{id:crypto.randomUUID(),address,city,label:''}]:[]},h._headers),env,m,h));
+  if(!result.ok) return {reply:result.data.error||'Zákazníka se nepodařilo vytvořit.'};
+  return {reply:`Zákazník „${name}“ je založený.`,mutated:'customers',customer:{id,name}};
+}
+
 async function createJob(env, m, h, params, today, tomorrow, options){
   if(!manager(m)) return {reply:'Novou zakázku zakládá vlastník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role zakázku nezakládám.'};
   const dueDate = params.dueDate||(params.when==='tomorrow'?tomorrow:today);
   const title = String(params.title||'Nová zakázka').slice(0,120);
-  const summary = `Vytvořit zakázku „${title}“ na ${dueDate}? Bude plánovaná a bez přiřazení, dokud ji neupravíte.`;
+  let customer=null;
+  if(params.currentCustomer||params.customerQuery||params.customerId){
+    if(!on(h.features,'customers')) return {reply:'Evidence zákazníků je vypnutá.'};
+    const id=params.customerId||(params.currentCustomer?options.context?.customerId:null);
+    if(id){
+      const loaded=await customersGet(env,m,h,'/api/customers/'+encodeURIComponent(id));
+      if(!loaded.ok) return {reply:blocked(loaded)||'Zákazníka se nepodařilo načíst.'};
+      customer=loaded.data.customer;
+    }else if(params.currentCustomer) return {reply:'Nejdříve vyhledejte konkrétního zákazníka.'};
+    else {
+      const existing=await allAssistantCustomers(env,m,h);
+      if(existing.error) return {reply:existing.error};
+      const {matches}=matchAssistantNames(params.customerQuery,existing.rows);
+      if(matches.length!==1) return {reply:matches.length?'Našel jsem více zákazníků. Upřesněte jméno: '+matches.map(c=>c.name).join(', '):'Zákazníka jsem nenašel. Zakázku jsem nevytvořil.'};
+      customer=matches[0];
+    }
+  }
+  const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}? Bude plánovaná a bez přiřazení, dokud ji neupravíte.`;
   if(options.propose){
     const discipline = m._workspace?.selectedDiscipline&&m._workspace.selectedDiscipline!=='all'?m._workspace.selectedDiscipline:m._workspace?.disciplines?.[0];
-    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, discipline:discipline||null}}, summary);
+    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, discipline:discipline||null,...(customer?{customerId:customer.id}:{})}}, summary);
     return {reply:summary, confirm};
   }
   const id = crypto.randomUUID();
   const result = await callJson(()=>handleJobs(write('/api/jobs/'+id,'PUT',{
     version:0, title, jobType:'service', status:'planned', incompleteReason:'', description:'Vytvořeno z pracovního asistenta.',
-    dueDate, customerName:'', assignedTo:'', assignedTos:[], ...(params.discipline?{discipline:params.discipline}:{})
+    dueDate, customerName:customer?.name||'', ...(customer?{customerId:customer.id}:{}), assignedTo:'', assignedTos:[], ...(params.discipline?{discipline:params.discipline}:{})
   }, h._headers), env, m, h));
   if(!result.ok) return {reply:result.data.error||'Zakázku se nepodařilo vytvořit.'};
-  return {reply:`Zakázka „${result.data.job?.title||title}“ je založená na ${dueDate}.`, mutated:'jobs'};
+  return {reply:`Zakázka „${result.data.job?.title||title}“ je založená na ${dueDate}.`, mutated:'jobs',job:{id,title}};
 }
 
 async function attendanceIntent(env, m, h, intent, params, today){
