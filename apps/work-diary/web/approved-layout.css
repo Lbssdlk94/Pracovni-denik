@@ -532,3 +532,47 @@ dialog#modal.job-detail-dialog .modal-head{margin-bottom:22px}
  #modal [data-customer-dialog] .customer-profile-disciplines{color:var(--pd-forest)}
  #modal [data-customer-dialog] .customer-profile-action.is-unavailable{opacity:.55}
 }
+
+/* Finance and attendance: actual team-office component selectors, including dialogs. */
+@media(prefers-color-scheme:dark){
+ .office-workspace,.office-detail,.office-form,.finance-panel,.finance-details{color:var(--pd-text)}
+ .office-header p,.office-explanation,.office-empty,.office-metrics span,.office-metrics small,.office-table td small,.job-invoice-card dt{color:var(--pd-muted)}
+ .office-metrics article,.office-table-scroll,.attendance-leave-card,.office-breakdown,.finance-document-totals p{background:var(--pd-surface)!important;color:var(--pd-text);border-color:var(--pd-gray)}
+ .office-metrics strong,.office-amount,.office-table td,.finance-panel h2,.attendance-leave-card h2{color:var(--pd-text)}
+ .office-table th{background:var(--pd-sage-soft)!important;color:var(--pd-text)}
+ .office-table td{background:var(--pd-surface)}
+ .office-table :is(th,td),.office-tabs,.finance-subnav,.office-breakdown-grid p,.job-invoice-card,.job-invoice-form{border-color:var(--pd-gray)}
+ .office-record-link,.office-table .text-link{color:var(--pd-forest)}
+ .office-toolbar :is(input,select),.finance-topline input,.finance-filters select,.office-form :is(input,select,textarea){background:var(--soft);color:var(--pd-text);border-color:var(--pd-gray);color-scheme:dark}
+ .finance-subnav button{background:transparent;color:var(--pd-muted)}
+ .finance-subnav button[aria-current=page]{background:var(--pd-selected)!important;color:var(--pd-text)!important}
+ .office-status{background:var(--pd-sage-soft);color:var(--pd-forest)}
+ :is(.office-status-pending,.office-status-proposed,.office-status-expense_pending,.office-status-expected){background:var(--pd-warning-soft);color:var(--pd-warning)}
+ :is(.office-status-approved,.office-status-bought,.office-status-paid){background:#244a37;color:#c1efd3}
+ :is(.office-status-rejected,.office-status-void,.office-status-revoked){background:var(--pd-danger-soft);color:var(--pd-danger)}
+ .office-error{color:var(--pd-danger)}
+ .finance-row-menu summary{background:var(--pd-surface);border-color:var(--pd-gray);color:var(--pd-text)}
+ #attendance :is(.attendance-day,.attendance-day>summary,.attendance-day-body,.attendance-row,.attendance-disclosure,.attendance-details-body,.attendance-leave-card,.attendance-summary>div){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #attendance :is(.attendance-day-heading strong,.attendance-day-hours,.attendance-total>strong,.attendance-counter>strong,.attendance-times strong){color:var(--pd-text)}
+ #attendance :is(.attendance-day-range,.attendance-day-hint,.attendance-day-notes,.attendance-day-person,.attendance-times span,.attendance-times small,.attendance-total small){color:var(--pd-muted)}
+ #attendance .attendance-presence-list article{background:var(--pd-sage-soft);color:var(--pd-text);border-color:var(--pd-gray)}
+ #attendance .attendance-times a,#attendance-punch-status{color:var(--pd-forest)}
+ #attendance .attendance-delete{color:var(--pd-danger)}
+ #attendance :is(table,tbody,td){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+ #attendance th{background:var(--pd-sage-soft);color:var(--pd-text);border-color:var(--pd-gray)}
+}
+/* Full-page assistant: respect explicit theme, otherwise follow system. */
+#assistant-page[data-theme="dark"]{--as-bg:#101b18;--as-surface:#1a2c27;--as-ink:#eef5f1;--as-muted:#a8beb3;--as-line:#344b43;--as-mint:#29443a;--as-mint-strong:#31574a;--as-green:#9ed8b8;--as-green-deep:#c5ead6;color-scheme:dark;color:var(--as-ink)}
+#assistant-page[data-theme="dark"] :is(.assistant-workspace,.assistant-bar,.assistant-body,.assistant-chat,.assistant-stage,.assistant-composer,.assistant-add,.assistant-popover,.assistant-concept,.assistant-concept-sheet,.assistant-detail){background:var(--as-surface)!important;color:var(--as-ink);border-color:var(--as-line)}
+#assistant-page[data-theme="dark"] :is(.assistant-user,.assistant-avatar,.assistant-chip,.assistant-spark){background:var(--as-mint);color:var(--as-ink)}
+#assistant-page[data-theme="dark"] .assistant-said{background:var(--as-bg);color:var(--as-ink)}
+#assistant-page[data-theme="dark"] :is(.assistant-icon-button,.assistant-date svg,.assistant-trash,.assistant-brand small){color:var(--as-muted)}
+#assistant-page[data-theme="dark"] :is(.assistant-concept-grid>label,.assistant-material>label,.assistant-date>span,.assistant-time,.assistant-notes){color:var(--as-ink)}
+#assistant-page[data-theme="dark"] :is(.assistant-control,.assistant-time,.assistant-people,.assistant-date>span,.assistant-qty,.assistant-material>label>select,.assistant-notes textarea){background:var(--as-bg);border-color:var(--as-line);color:var(--as-ink)}
+#assistant-page[data-theme="dark"] :is(.assistant-composer button[type=submit],.assistant-concept-actions .yes,.assistant-confirm .yes,.assistant-local button,.assistant-card>button){background:#21654d!important;color:white!important;border-color:#347e60}
+#assistant-page[data-theme="dark"] .assistant-warning{background:#423824;color:#f0ca8b}
+#assistant-root.is-open:has(#assistant-page[data-theme="dark"]){background:#101b18}
+@media(prefers-color-scheme:dark){
+ #assistant-page:not([data-theme="light"]){--as-bg:#101b18;--as-surface:#1a2c27;--as-ink:#eef5f1;--as-muted:#a8beb3;--as-line:#344b43;--as-mint:#29443a;--as-mint-strong:#31574a;--as-green:#9ed8b8;--as-green-deep:#c5ead6;color-scheme:dark;color:var(--as-ink)}
+ #assistant-page:not([data-theme="light"]) :is(.assistant-workspace,.assistant-bar,.assistant-body,.assistant-chat,.assistant-stage,.assistant-composer,.assistant-add,.assistant-popover){background:var(--as-surface)!important;color:var(--as-ink);border-color:var(--as-line)}
+}
