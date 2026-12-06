@@ -42,7 +42,7 @@ import {ownCloseoutPending,travelMessage,travelSmsLink,travelArrivalLabel,jobPro
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {closeDialog} from './dialog.js?v=workspace-roles-v1';
 import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=workspace-roles-v1';
-import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=offline-directory-v1';
+import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=customer-profile-v38';
 import {createJobPhotosUI} from './job-photos-ui.js?v=app-photo-fallback-v1';
 import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));
