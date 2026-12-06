@@ -155,7 +155,7 @@ export async function handleAssistant(request, env, ctx, m, h){
   const today = pragueDate(new Date());
   const command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
   const context = contextOf(body.context);
-  const answer = await run(env, ctx, m, h, command, today, {propose:true, preview, context});
+  const answer = command.intent==='context.correctDate'?await correctDate(env,m,h,command,context,today,preview):await run(env, ctx, m, h, command, today, {propose:true, preview, context});
   // Only a successful, unique selection is remembered. Explicit failed searches
   // invalidate previous selections instead of silently targeting a stale record.
   let next = {jobId:context?.jobId||null,customerId:context?.customerId||null};
@@ -166,10 +166,29 @@ export async function handleAssistant(request, env, ctx, m, h){
   return h.json(reply(mode, answer.reply, {...answer,context:next}));
 }
 
+async function correctDate(env,m,h,command,context,today,preview){
+  if(preview||!manager(m)) return {reply:'Termín může upravit pouze správce mimo náhled role.'};
+  if(!command.params.dueDate) return {reply:'Upřesněte nový termín. Nic jsem nezměnil.'};
+  if(!context?.pendingId) return {reply:'Nemám nepotvrzený přesun zakázky. Zadejte celý příkaz.'};
+  await ensureAudit(env);
+  const row=await ownEvent(env,context.pendingId,m);
+  if(!row||row.kind!=='proposal'||row.expires_at<Date.now()||row.action!=='jobs.reschedule') return {reply:'Předchozí přesun už není platný. Zadejte celý příkaz.'};
+  const old=JSON.parse(row.payload);
+  const loaded=await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(old.params.jobId));
+  if(!loaded.ok) return {reply:blocked(loaded)||'Zakázku už nelze načíst.'};
+  const dueDate=command.params.dueDate==='tomorrow'?addDays(today,1):command.params.dueDate;
+  const cancelled=await env.DB.prepare("UPDATE assistant_events SET kind='cancelled',summary=? WHERE id=? AND actor_id=? AND company_id=? AND kind='proposal' AND expires_at>=?").bind('Nahrazeno opraveným termínem.',row.id,m.user_id,await companyOf(env,m),Date.now()).run();
+  if(!cancelled.meta.changes) return {reply:'Předchozí přesun již není rozpracovaný. Zadejte celý příkaz.'};
+  const job=loaded.data.job;
+  const summary=`Opravený termín: přesunout zakázku „${job.title}“ na ${dueDate}? Původní návrh byl zrušen. Čas návštěvy zůstane ${job.startTime||'bez času'}.`;
+  return {reply:summary,job:{id:job.id,title:job.title},confirm:await propose(env,m,{intent:'jobs.reschedule',params:{jobId:job.id,dueDate}},summary)};
+}
+
 function contextOf(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return null;
   const context = {};
   if(typeof value.jobId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.jobId)) context.jobId=value.jobId;
+  if(typeof value.pendingId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.pendingId)) context.pendingId=value.pendingId;
   if(typeof value.customerId==='string'&&/^[-a-zA-Z0-9_]{1,100}$/.test(value.customerId)) context.customerId=value.customerId;
   if(Number.isInteger(value.page)&&value.page>=0&&value.page<=50) context.page=value.page;
   if(typeof value.lastText==='string'&&value.lastText.trim()) context.lastText=value.lastText.trim().slice(0,500);
