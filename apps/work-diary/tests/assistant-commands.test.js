@@ -157,3 +157,14 @@ test('Name matching handles accents, ambiguous surnames and typo suggestions', a
   assert.equal(matchAssistantNames('Novka',rows).matches.length,0);
   assert.equal(matchAssistantNames('',rows).matches.length,0);
 });
+
+test('Compound or negative actions do not silently execute a single write', ()=>{
+  for(const command of ['Přesuň zakázku Beta na pátek a přiřaď Marka','Přiřaď Marka a Petra k zakázce Beta','Nepřiřaď Marka k zakázce Beta','Nemaž zakázku Beta a vytvoř servis','Přesuň zakázku Beta na pátek. Potom vytvoř zakázku Alfa']){
+    assert.equal(intent(command),'clarify',command);
+  }
+  assert.equal(intent('Přidej k aktuální zakázce 2 ks ventil a 3 ks spojka'),'materials.add');
+  assert.equal(intent('Jaké bude zítra počasí?'),'unknown');
+  assert.equal(parseAssistantCommand('Přiřaď Marka Nováka k zakázce Beta.',today).params.person,'Mark Novák');
+  assert.equal(parseAssistantCommand('Označ zakázku Nedokončený servis jako hotovou.',today).params.status,'done');
+  assert.equal(parseAssistantCommand('Označ zakázku Hotovo jako hotovou nebo nedokončenou.',today).params.status,'');
+});
