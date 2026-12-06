@@ -264,6 +264,18 @@ export function parseAssistantCommand(input, today){
     const status= /^(hotovou|hotova|dokoncena|dokoncenou)$/.test(state)?'done':/^(nedokoncenou|nedokoncena)$/.test(state)?'incomplete':state==='probiha'?'in_progress':/^(planovanou|planovana)$/.test(state)?'planned':'';
     return {intent:'jobs.status',params:{current:true,query:'',status},text:original};
   }
+  if(/^(?:zobraz|ukaz|najdi) (?:neuhrazene platby|platby po splatnosti)\b/.test(text)) return {intent:'finance.subscriptions',params:{overdue:/po splatnosti/.test(text)},text:original};
+  if(/^(?:ukaz|zobraz|spocitej) (?:uctovani|vyuctovani|naklady) zakazky\b/.test(text)){
+    const query=capture(original,[/^(?:ukaž|zobraz|spočítej)\s+(?:účtování|vyúčtování|náklady)\s+zakázky\s+(.+)/iu]);
+    const current=/^(?:teto|aktualni|vybrane)$/.test(foldCzech(query));
+    return {intent:'finance.job',params:{query:current?'':query,current},text:original};
+  }
+  if(/^navrhni opravu dochazky\b/.test(text)){
+    const m=original.match(/^navrhni opravu doch[aá]zky\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})\s*;\s*(?:d[uů]vod\s+)?(.+)$/iu);
+    if(!m) return clarify;
+    return {intent:'attendance.correction',params:{start:m[1]+'T'+m[2],end:m[1]+'T'+m[3],reason:m[4]},text:original};
+  }
+  if(/^(?:ukaz|zobraz) (?:cekajici opravy dochazky|zadosti o opravu dochazky)$/.test(text)) return {intent:'attendance.corrections',params:{},text:original};
   if(/^(?:spocitej cenu|odhadni cenu) materialu\b/.test(text)){
     const body=capture(original,[/^(?:spočítej cenu|odhadni cenu)\s+materiálu\s*:?\s*(.+)/iu]);
     const parsed=body.split(/\s+a\s+|\s*;\s*/).map(parseMaterialChunk);
@@ -410,9 +422,9 @@ export function parseAssistantCommand(input, today){
         current:CURRENT.test(text)
       }, text:original};
     }
-    const person = /\b(jsem|jsme)\b/.test(text) ? '' : softenName(capture(original, [/odpracoval\s+(.+?)(?:\s+v\s+|\s+za\s+|$)/iu, /hodiny?\s+(.+?)(?:\s+v\s+|\s+za\s+|$)/iu]));
+    const person = /\b(jsem|jsme)\b/.test(text) ? '' : softenName(capture(original, [/odpracoval\s+(.+?)(?:\s+v\s+|\s+za\s+|\s+včera|\s+dnes|$)/iu, /hodiny?\s+(.+?)(?:\s+v\s+|\s+za\s+|\s+včera|\s+dnes|$)/iu]));
     const self = !person && /\b(jsem|me|moje|muj)\b/.test(text);
-    const period = month?'month':/\btydn/.test(text)?'week':/\bdnes\b/.test(text)?'today':'month';
+    const period = month?'month':/minuly tyden|minuleho tydne|minulem tydnu/.test(text)?'lastWeek':/\btydn|\btyden/.test(text)?'week':/\bvcera\b/.test(text)?'yesterday':/\bdnes\b/.test(text)?'today':'month';
     return {intent:/vykaz/.test(text)?'attendance.report':'attendance.hours', params:{person, self, period, month}, text:original};
   }
   if(/nedokonc/.test(text)) return {intent:'jobs.incomplete', params:{}, text:original};
