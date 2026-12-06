@@ -613,3 +613,30 @@ test('Assistant reads saved job charges for owner only',async()=>{
   assert.doesNotMatch(worker.body.reply,/600/);
  }finally{env.sqlite.close();}
 });
+
+test('Financial period uses report date and pending subscription payments remain manager-only',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const saved=await call(env,'/api/jobs/period-job',people.owner,'PUT',{version:0,title:'Servis',status:'planned',dueDate:'2026-11-30',assignedTo:people.worker.id});
+  assert.equal(saved.status,200,await saved.clone().text());
+  const rates=await json(await call(env,'/api/work-rates',people.owner,'PUT',{version:0,hourlyMinor:90000,travelMinor:40000}));
+  const report=await call(env,'/api/jobs/period-job/service',people.owner,'PUT',{version:1,operationId:'period-charge',report:{date:'2026-12-01',work:'Test',workCharges:{rateId:rates.body.rate.id,hours:1,kilometers:0}}});
+  assert.equal(report.status,200,await report.clone().text());
+  const ask=async(text,person=people.owner)=>(await json(await call(env,'/api/assistant',person,'POST',{text}))).body;
+  assert.match((await ask('Ukaž finanční přehled 2026-12')).reply,/1 protokolů/);
+  assert.match((await ask('Ukaž finanční přehled 2026-11')).reply,/0 protokolů/);
+  assert.match((await ask('Ukaž finanční přehled 2026-12',people.worker)).reply,/pouze vlastníkovi/);
+  await call(env,'/api/customers/pay-customer',people.owner,'PUT',{version:0,name:'Předplatitel',phones:[],addresses:[]});
+  const {subToday,subAddDays}=await import('../web/subscription-model.js');
+  const today=subToday(),start=subAddDays(today,-30);
+  const sub=await call(env,'/api/subscriptions/pay-sub/activate',people.owner,'POST',{version:0,operationId:'pay-op',periodId:'pay-period',customerId:'pay-customer',tariffId:'tariff-low',assignedTo:people.worker.id,startDate:start,endDate:subAddDays(today,300)});
+  assert.equal(sub.status,200,await sub.clone().text());
+  const payments=await ask('Ukaž platby po splatnosti');
+  assert.match(payments.reply,/Předplatitel/);
+  assert.match(payments.reply,/2[\s\u00a0]?990/);
+  assert.match((await ask('Ukaž neuhrazené platby',people.worker)).reply,/pouze správci/);
+ }finally{env.sqlite.close();}
+});
