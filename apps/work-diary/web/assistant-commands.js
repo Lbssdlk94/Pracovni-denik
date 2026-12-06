@@ -91,7 +91,7 @@ export function matchAssistantNames(query, rows, fields=row=>[row.name]){
   const candidates = rows.map(row=>({row, values:fields(row).filter(Boolean).map(foldCzech)}));
   const exact = candidates.filter(({values})=>values.some(value=>value===needle));
   if(exact.length) return {matches:exact.map(x=>x.row), suggestions:[]};
-  const matches = candidates.filter(({values})=>words.every(word=>values.some(value=>value.split(' ').some(token=>token===word||word.length>=3&&token.startsWith(word)))));
+  const matches = candidates.filter(({values})=>words.every(word=>values.some(value=>value.split(' ').some(token=>token===word||word.length>=3&&token.startsWith(word)||word==='mark'&&token==='marek'))));
   if(matches.length) return {matches:matches.map(x=>x.row), suggestions:[]};
   const near = (a,b)=>{
     if(a.length<4||Math.abs(a.length-b.length)>1||! /^[a-z]+$/.test(a)||! /^[a-z]+$/.test(b)) return false;
@@ -345,6 +345,14 @@ export function parseAssistantCommand(input, today){
   if(/\b(presun|preloz)\b/.test(text)){
     const dayName = weekdayIn(text);
     return {intent:'jobs.reschedule', params:{query:softenName(capture(original, [/zakázku\s+(?:u\s+)?(.+?)\s+na\s+/iu, /u\s+(.+?)\s+na\s+/iu])), dueDate:rescheduleDate(original,today), weekday:dayName}, text:original};
+  }
+  if(/^prirad pracovniky\b/.test(text)){
+    const names=capture(original,[/^přiřaď\s+pracovníky\s+(.+?)\s+k\s+/iu]);
+    const persons=names.split(/\s+a\s+|\s*,\s*/).map(name=>softenName(name.trim())).filter(Boolean);
+    const current=/\bk (?:ni|nemu|teto zakazce)\b/.test(text);
+    const query=current?'':softenName(capture(original,[/zakáz(?:ce|ku)\s+(.+)/iu]));
+    if(persons.length<2||persons.length>10||/\bnebo\b/.test(foldCzech(names))) return clarify;
+    return {intent:'jobs.assign',params:{persons,current,query},text:original};
   }
   if(/\bprirad\b/.test(text)){
     const person = capture(original, [/přiřaď\s+(.+?)\s+k\s+/iu]);
