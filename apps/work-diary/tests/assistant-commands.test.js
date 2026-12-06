@@ -108,3 +108,25 @@ test('Offline answers stay inside the stored snapshot', ()=>{
   const empty = answerOffline(parseAssistantCommand('Co máme dnes za práci?', today), {});
   assert.equal(empty.missing, true);
 });
+
+test('Material quantities retain decimal separators and incomplete lists are rejected', ()=>{
+  for(const amount of ['2,5','2.5']){
+    const cmd = parseMaterialAddition('Přidej k aktuální zakázce '+amount+' metrů potrubí 32 mm.');
+    assert.deepEqual(cmd.lines, [{quantity:2.5, unit:'m', name:'potrubi 32 mm'}]);
+  }
+  assert.deepEqual(parseMaterialAddition('Přidej k aktuální zakázce 2 ks ventil a potrubí.').lines, []);
+  assert.deepEqual(parseMaterialAddition('Přidej k aktuální zakázce 0 ks ventil.').lines, []);
+});
+
+test('Catalog matching does not substitute different numeric specifications', ()=>{
+  const catalog = [{id:'14',name:'Postřikovač R-VAN 14',unit:'ks'},{id:'18',name:'Postřikovač R-VAN 18',unit:'ks'}];
+  assert.match(planMaterialLines([{name:'R-VAN 24', quantity:2, unit:'ks'}],catalog).error,/nevidím/);
+  assert.equal(planMaterialLines([{name:'R-VAN 18',quantity:2,unit:'ks'}],catalog).lines[0].itemId,'18');
+  assert.match(planMaterialLines([{name:'R-VAN 18',quantity:-2}],catalog).error,/kladné/);
+});
+
+test('Czech month inflections distinguish June and July', ()=>{
+  assert.equal(parseAssistantCommand('Kolik hodin odpracoval Marek v červenci?',today).params.month,'2026-07');
+  assert.equal(parseAssistantCommand('Kolik hodin odpracoval Marek v červnu?',today).params.month,'2026-06');
+  assert.equal(parseAssistantCommand('Kolik hodin odpracoval Marek v prosinci?',today).params.month,'2026-12');
+});
