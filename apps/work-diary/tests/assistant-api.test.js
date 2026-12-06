@@ -474,3 +474,18 @@ test('Job edits preserve linked garden and address and require confirmation',asy
     assert.match(inquiry.reply,/není.*zapojená/);
   }finally{env.sqlite.close();}
 });
+
+test('Assistant calculates a catalogue estimate without saving any job or material',async()=>{
+  const env=environment();
+  try{
+    await ready(env);
+    await call(env,'/api/materials/categories/quote-cat',people.owner,'PUT',{version:0,name:'Závlaha',sortOrder:1,active:true});
+    const item=await call(env,'/api/materials/items/quote-item',people.owner,'PUT',{version:0,categoryId:'quote-cat',name:'Postřikovač R-VAN 14',sku:'RV14',unit:'ks',priceMinor:12500,currency:'CZK',active:true});
+    assert.equal(item.status,200,await item.clone().text());
+    const quote=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Spočítej cenu materiálu 3 ks RV14'}));
+    assert.equal(quote.status,200);
+    assert.match(quote.body.reply,/375/);
+    assert.equal(quote.body.confirm,null);
+    assert.equal(env.sqlite.prepare('SELECT count(*) n FROM service_reports').get().n,0);
+  }finally{env.sqlite.close();}
+});
