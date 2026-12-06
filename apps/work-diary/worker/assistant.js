@@ -1,4 +1,4 @@
-import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines} from '../web/assistant-commands.js';
+import {parseAssistantCommand, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, matchAssistantNames} from '../web/assistant-commands.js';
 import {featureEnabled} from '../web/features.js';
 import {attendanceHours, attendanceInstant} from '../web/attendance-model.js';
 import {readImportSheet} from '../web/assistant-import.js';
@@ -341,7 +341,8 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
   if(intent==='jobs.assign'){
     const people = await attendanceGet(env, m, h, `/api/attendance?month=${today.slice(0,7)}`+(manager(m)?'&userId=all':''));
     if(!people.ok) return {reply:blocked(people)||'Kolegy se nepodařilo načíst.'};
-    const hits = (people.data.employees||[]).filter(person=>person.name.toLocaleLowerCase('cs').includes(String(params.person||'').toLocaleLowerCase('cs')));
+    const {matches:hits,suggestions} = matchAssistantNames(params.person, people.data.employees||[]);
+    if(!hits.length&&suggestions.length) return {reply:'Myslíte '+suggestions.map(person=>person.name).slice(0,8).join(', ')+'? Zadejte přesné jméno. Nic jsem nezměnil.'};
     if(!params.person||!hits.length) return {reply:params.person?`Pracovníka „${params.person}“ v týmu nevidím.`:'Řekněte, koho mám přiřadit.'};
     if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.'};
     const summary = `Přiřadit ${hits[0].name} k zakázce „${job.title}“? Dosavadní přiřazení se nahradí tímto člověkem.`;
@@ -555,7 +556,8 @@ async function attendanceIntent(env, m, h, intent, params, today){
   let userId = m.user_id, userName = m.name;
   if(params.person){
     const employees = people.data.employees||[{id:m.user_id, name:m.name}];
-    const hits = employees.filter(person=>person.name.toLocaleLowerCase('cs').includes(params.person.toLocaleLowerCase('cs')));
+    const {matches:hits,suggestions} = matchAssistantNames(params.person, employees);
+    if(!hits.length&&suggestions.length) return {reply:'Myslíte '+suggestions.map(person=>person.name).slice(0,8).join(', ')+'? Upřesněte jméno.'};
     if(!hits.length) return {reply:manager(m)?`Pracovníka „${params.person}“ v docházce nevidím.`:'Můžete zobrazit jen vlastní docházku.'};
     if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.'};
     userId = hits[0].id; userName = hits[0].name;
@@ -609,7 +611,8 @@ async function attendanceIntent(env, m, h, intent, params, today){
 function customerCard(customer, contact){
   const phones = (customer.phones||[]).map(phone=>phone.number).filter(Boolean).join(', ')||'telefon není vyplněný';
   const addresses = (customer.addresses||[]).map(address=>[address.address, address.city].filter(Boolean).join(', ')).filter(Boolean).join('; ');
-  const base = `${customer.name}${customer.email?' · '+customer.email:''}`;
+  const cities = [...new Set((customer.addresses||[]).map(a=>a.city).filter(Boolean))].join(', ');
+  const base = `${customer.name}${cities?' · '+cities:''}${customer.email?' · '+customer.email:''}`;
   return contact?`${base}\n${phones}${addresses?'\n'+addresses:''}`:base;
 }
 async function customerIntent(env, m, h, intent, params, options={}){
@@ -619,10 +622,25 @@ async function customerIntent(env, m, h, intent, params, options={}){
   const result = await customersGet(env,m,h,'/api/customers'+(query?`?q=${encodeURIComponent(query.slice(0,100))}`:''));
   const error = blocked(result);
   if(error) return {reply:error};
-  const list = result.data.customers||[];
+  let list = result.data.customers||[];
+  if(query&&intent!=='customers.tariffs'&&(!/[@0-9]/.test(query)||result.data.nextCursor||!list.length)){
+    // Search only records returned by the normal permission-scoped API.
+    let cursor = null, pageCount = 0, candidates = [];
+    do {
+      const page = await customersGet(env,m,h,'/api/customers'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+      if(!page.ok) return {reply:blocked(page)||'Zákazníky se nepodařilo načíst.'};
+      candidates.push(...(page.data.customers||[]));
+      cursor = page.data.nextCursor;
+      pageCount++;
+    } while(cursor&&pageCount<20);
+    if(cursor) return {reply:'Seznam zákazníků je příliš rozsáhlý. Zadejte přesnější jméno nebo kontakt.'};
+    const matched = matchAssistantNames(query,candidates,customer=>[customer.name,customer.email,...(customer.phones||[]).map(x=>x.number),...(customer.addresses||[]).map(x=>[x.address,x.city].filter(Boolean).join(' '))]);
+    list = matched.matches;
+    if(!list.length&&matched.suggestions.length) return {reply:'Myslíte některého z těchto zákazníků?\n'+lines(matched.suggestions,c=>`• ${c.name}`,'')+'\nZadejte přesné jméno.'};
+  }
   if(!list.length) return {reply:`Zákazníka „${query}“ nevidím, nebo k němu nemáte přístup.`};
   if(intent==='customers.search'){const page = pageOf(options);return listAnswer('Zákazníci:\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '', page*8), list, page*8);}
-  if(list.length>1&&intent!=='customers.tariffs') return {reply:'Vyhovuje víc zákazníků:\n'+lines(list, customer=>`• ${customer.name}`, '')};
+  if(list.length>1&&intent!=='customers.tariffs') return {reply:'Vyhovuje víc zákazníků:\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '')};
   const customer = list[0];
   if(intent==='customers.contact') return {reply:customerCard(customer, true)};
   if(intent==='customers.history'){
