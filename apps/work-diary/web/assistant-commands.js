@@ -23,7 +23,6 @@ export const KNOWLEDGE_KINDS = [
   {id:'correction', label:'Schválené opravy odpovědí', available:false}
 ];
 
-const MONTHS = ['leden','unor','brezen','duben','kveten','cerven','cervenec','srpen','zari','rijen','listopad','prosinec'];
 const CURRENT = /\b(aktualni|teto|tuhle|tohle|tahle|tu)\b/;
 const WEEKDAYS = ['nedele','pondeli','utery','streda','ctvrtek','patek','sobota'];
 
@@ -65,7 +64,9 @@ export function assistantModeInfo(id){
 }
 
 function namedMonth(text, today){
-  const index = MONTHS.findIndex(name=>text.includes(name));
+  const forms = ['leden lednu ledna','unor unoru','brezen breznu brezna','duben dubnu dubna','kveten kvetnu kvetna','cerven cervnu cervna','cervenec cervenci cervence','srpen srpnu srpna','zari','rijen rijnu rijna','listopad listopadu','prosinec prosinci prosince'];
+  const words = text.split(' ');
+  const index = forms.findIndex(names=>names.split(' ').some(name=>words.includes(name)));
   if(index<0) return null;
   const current = Number(today.slice(5,7));
   let year = Number(today.slice(0,4));
@@ -102,11 +103,11 @@ function materialStem(word){
   return word.replace(/(ovacu|ovace|ovac|ove|ovy|ova|ych|emu|ami|ovi|em|ou|ku|ky|ka|u|y|a|e)$/,'');
 }
 export function parseMaterialChunk(chunk){
-  const words = materialWords(chunk);
-  if(!words.length) return null;
-  const quantity = NUMBER_WORDS[words[0]] ?? (/^\d+(?:[.,]\d+)?$/.test(words[0])?Number(words[0].replace(',','.')):null);
-  if(quantity==null) return null;
-  words.shift();
+  const match = String(chunk).trim().match(/^(\d+(?:[.,]\d+)?|\p{L}+)(?=\s|$)\s*(.*)$/u);
+  if(!match) return null;
+  const quantity = NUMBER_WORDS[foldCzech(match[1])] ?? (/^\d+(?:[.,]\d+)?$/.test(match[1])?Number(match[1].replace(',','.')):null);
+  if(!Number.isFinite(quantity)||quantity<=0) return null;
+  const words = materialWords(match[2]);
   const unitAt = words.findIndex(word=>UNIT_WORDS[word]);
   const unit = unitAt>=0?UNIT_WORDS[words.splice(unitAt,1)[0]]:'';
   const name = words.join(' ');
@@ -117,14 +118,21 @@ export function parseMaterialAddition(original){
   const text = foldCzech(original);
   const current = CURRENT.test(text);
   const named = current?'':softenName(capture(original, [/zakáz(?:ce|ku)\s+(.+?)(?=\s+(?:\d|pět|dva|dvě|tři|čtyři|šest|sedm|osm|devět|deset|dvacet)\b|$)/iu]));
-  const body = text.replace(/^.*?\bpridej\b/,'').replace(/\bk aktualni zakazce\b/,'').replace(/\bk teto zakazce\b/,'').replace(/\bk zakazce\s+\S+/,'').replace(/\bmaterial(?:u|y)?\b/,'').trim();
-  const lines = body.split(/\s+a\s+/).map(parseMaterialChunk).filter(Boolean);
+  // Preserve decimal separators until quantities have been parsed.
+  const body = String(original).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+    .replace(/^.*?\bpridej\b/,'').replace(/\bk (?:aktualni|teto) zakazce\b/,'')
+    .replace(/\bk zakazce\s+\S+/,'').replace(/\bmaterial(?:u|y)?\b/,'').trim();
+  const parsed = body.split(/\s+a\s+/).map(parseMaterialChunk);
+  const lines = parsed.every(Boolean)?parsed:[];
   return {current, query:named, lines};
 }
 export function matchCatalogItem(name, items){
-  const wanted = materialWords(name).map(materialStem).filter(word=>word.length>1);
+  const raw = materialWords(name);
+  const numbers = raw.filter(word=>/^\d+$/.test(word));
+  const wanted = raw.map(materialStem).filter(word=>word.length>1||/^\d$/.test(word));
   const scored = (items||[]).filter(item=>item.active!==false).map(item=>{
     const have = materialWords(`${item.name} ${item.sku||''}`).map(materialStem).filter(word=>word.length>1);
+    if(numbers.some(number=>!have.includes(number))) return {item, hits:0, coverage:0};
     const hits = have.filter(token=>wanted.includes(token)).length;
     return {item, hits, coverage:have.length?hits/have.length:0};
   }).filter(row=>row.hits>=Math.min(2, wanted.length)&&row.coverage>=0.5).sort((a,b)=>b.hits-a.hits||b.coverage-a.coverage);
@@ -137,6 +145,7 @@ export function matchCatalogItem(name, items){
 export function planMaterialLines(lines, items){
   const resolved = [];
   for(const line of lines||[]){
+    if(!Number.isFinite(line.quantity)||line.quantity<=0) return {error:'Množství musí být kladné číslo. Nic jsem nepřidal.'};
     const found = matchCatalogItem(line.name, items);
     if(found.missing) return {error:`Položku „${line.name}“ v katalogu nevidím. Nic jsem nepřidal.`};
     if(found.choices) return {error:`„${line.name}“ sedí na víc položek: ${found.choices.map(item=>`${item.name} (${item.unit})`).join(', ')}. Upřesněte název. Nic jsem nepřidal.`};
@@ -176,7 +185,7 @@ export function parseAssistantCommand(input, today){
     const note = capture(original, [/závadu\s+(.+)/iu, /poznámku\s+(.+)/iu]);
     return {intent:'protocol.note', params:{field:/zavad/.test(text)?'defects':'notes', note, current:CURRENT.test(text), query:capture(original, [/zakáz(?:ce|ku|ky)\s+(.+?)(?:\s+závadu|\s+poznámku|$)/iu]).replace(/[?.!,]+$/g,'').trim()}, text:original};
   }
-  if(/\bpridej\b/.test(text)&&/\b(zakaz|aktualni)\b/.test(text)&&!/protokol/.test(text)){
+  if(/\bpridej\b/.test(text)&&/\b(?:zakaz(?:ce|ku|ky|ka)?|aktualni)\b/.test(text)&&!/protokol/.test(text)){
     const addition = parseMaterialAddition(original);
     return {intent:'materials.add', params:addition, text:original};
   }
