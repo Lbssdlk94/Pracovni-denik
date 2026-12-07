@@ -95,7 +95,7 @@ test('Confirmation is scoped to the person and can be cancelled once', async()=>
     assert.match(local.body.reply, /Nedostupné/);
     const catalog = await json(await call(env, '/api/assistant', people.owner, 'POST', {catalog:true}));
     assert.equal(catalog.body.providers.find(item=>item.id==='qwen').available, false);
-    assert.ok(catalog.body.knowledge.every(item=>item.available===false));
+    assert.deepEqual(catalog.body.knowledge.filter(item=>item.available).map(item=>item.id),['correction']);
   }finally{env.sqlite.close();}
 });
 
@@ -811,5 +811,31 @@ test('Multiple independent requests return actual read results and individually 
   const worker=await send('Co máme dnes za práci a vytvoř zakázku Test',people.worker);
   assert.equal(worker.body.parts.length,2);
   assert.equal(worker.body.parts[1].confirm,null);
+ }finally{env.sqlite.close();}
+});
+
+test('Approved personal aliases resolve generic reads only and are isolated by account',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const send=async(text,person=people.owner,extra)=>json(await call(env,'/api/assistant',person,'POST',{text},extra));
+  const proposed=await send('Zapamatuj příkaz Ranní přehled; Co máme dnes za práci?');
+  assert.ok(proposed.body.confirm?.id);
+  assert.match((await send('Ranní přehled')).body.reply,/nerozumím/);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposed.body.confirm.id}));
+  const learned=await send('ranni prehled');
+  assert.match(learned.body.reply,/Dnes|dnes/);
+  assert.equal(learned.body.confirm,null);
+  assert.match((await send('Ukaž naučené příkazy')).body.reply,/Ranní přehled/);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.admin.email,role:'admin'});
+  await call(env,'/api/me',people.admin);
+  assert.match((await send('Ranní přehled',people.admin)).body.reply,/nerozumím/);
+  assert.match((await send('Ranní přehled',people.owner,{'x-work-diary-preview-role':'reader'})).body.reply,/nerozumím/);
+  for(const text of ['Zapamatuj příkaz Ranní agenda; Vytvoř zakázku Test','Zapamatuj příkaz Ranní agenda; Najdi zákazníka Nováka','Zapamatuj příkaz Vytvoř zakázku; Co máme dnes za práci?','Zapamatuj příkaz Ranní agenda; Co máme dnes za práci a co máme zítra za práci?'])assert.equal((await send(text)).body.confirm,null,text);
+  const forget=await send('Zapomeň příkaz Ranní přehled');
+  assert.ok(forget.body.confirm?.id);
+  assert.match((await send('Ranní přehled')).body.reply,/Dnes|dnes/);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:forget.body.confirm.id}));
+  assert.match((await send('Ranní přehled')).body.reply,/nerozumím/);
  }finally{env.sqlite.close();}
 });

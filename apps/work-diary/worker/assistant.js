@@ -165,9 +165,15 @@ export async function handleAssistant(request, env, ctx, m, h){
     return h.json(reply(mode, answer.reply, answer));
   }
   const today = pragueDate(new Date());
-  const command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
+  let command = parseAssistantCommand(typeof body.text==='string'?body.text:'', today);
+  const learning=parseLearningCommand(typeof body.text==='string'?body.text:'',today);
+  if(learning)command=learning;
+  else if(command.intent==='unknown'&&!preview&&!body.context?.draftId){
+    const learned=await lookupAlias(env,m,command.text);
+    if(learned)command={...parseAssistantCommand(learned,today),text:command.text};
+  }
   const context = contextOf(body.context);
-  const multiple=splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
+  const multiple=learning?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
   if(multiple){
     if(context?.draftId)await resumeDraft(env,ctx,m,h,{intent:'clarify',params:{},text:''},context,today,preview);
     const answer=await runMultiple(env,ctx,m,h,multiple,today,preview);
@@ -196,6 +202,63 @@ export async function handleAssistant(request, env, ctx, m, h){
   return h.json(reply(mode, answer.reply, {...answer,context:next}));
 }
 
+// Explicit, exact personal aliases, not free-form training. Only generic
+// read-only commands can be learned; names, IDs and mutation payloads cannot.
+const LEARNABLE=new Set(['jobs.today','jobs.tomorrow','jobs.week','jobs.upcoming','jobs.incomplete','jobs.plannedServices','customers.waitingService','attendance.active']);
+function parseLearningCommand(raw,today){
+ const text=String(raw||'').trim();
+ if(text.length>500)return null;
+ if(/^uk[aá][žz] nau[čc]en[eé] p[řr][ií]kazy$/iu.test(text))return {intent:'learning.list',params:{},text};
+ const forget=text.match(/^zapome[ňn] p[řr][ií]kaz\s+(.+)$/iu);
+ if(forget)return {intent:'learning.forget',params:{alias:forget[1].trim()},text};
+ const teach=text.match(/^zapamatuj (?:si )?p[řr][ií]kaz\s+([^;]+);\s*(.+)$/iu);
+ if(!teach)return /^zapamatuj (?:si )?p[řr][ií]kaz/iu.test(text)?{intent:'learning.invalid',params:{},text}:null;
+ return {intent:'learning.teach',params:{alias:teach[1].trim(),target:teach[2].trim()},text};
+}
+function safeAlias(value,today){
+ return typeof value==='string'&&value.length>=3&&value.length<=60&&/^[\p{L} ]+$/u.test(value)&&! /(?:ne|nechci|nevim|nevytvarej|zrus|smaz|odstran|vytvor|zaloz|pridej|uprav|prirad|presun|ukonci|zacni|zapis|naplanuj|zapamatuj|zapomen)/.test(foldCzech(value))&&parseAssistantCommand(value,today).intent==='unknown';
+}
+async function aliasPrefix(env,m){
+ const scope=await companyOf(env,m);
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([scope,m.user_id])));
+ return 'assistant-alias:'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')+':';
+}
+async function lookupAlias(env,m,phrase){
+ if(!safeAlias(phrase,pragueDate(new Date())))return null;
+ const key=await aliasPrefix(env,m)+foldCzech(phrase);
+ const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+ if(!row)return null;
+ try{const target=JSON.parse(row.value).target;return LEARNABLE.has(parseAssistantCommand(target,pragueDate(new Date())).intent)?target:null;}catch{return null;}
+}
+async function learningCommand(env,m,h,intent,params,today,options){
+ if(options.preview||!manager(m))return {reply:'Učení vlastních příkazů je dostupné pouze správci mimo náhled role.'};
+ if(intent==='learning.invalid')return {reply:'Použijte „Zapamatuj příkaz Ranní přehled; Co máme dnes za práci?“. Učím se jen obecné dotazy, nikoli změny záznamů.'};
+ const prefix=await aliasPrefix(env,m);
+ if(intent==='learning.list'){
+   const rows=(await env.DB.prepare('SELECT value FROM settings WHERE key LIKE ? ORDER BY key LIMIT 30').bind(prefix+'%').all()).results||[];
+   return {reply:rows.length?'Naučené osobní příkazy:\n'+rows.map(row=>{try{const a=JSON.parse(row.value);return '• '+a.alias+' → '+a.target;}catch{return '';}}).filter(Boolean).join('\n'):'Zatím nemáte naučený žádný příkaz.'};
+ }
+ const alias=String(params.alias||'').trim(),key=prefix+foldCzech(alias);
+ if(!safeAlias(alias,today))return {reply:'Zkratka musí být neznámá krátká fráze pouze z písmen a mezer. Existující příkazy ani změny záznamů nepřepisuji.'};
+ if(intent==='learning.forget'){
+   const existing=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+   if(!existing)return {reply:'Tuto vlastní zkratku nemáte uloženou.'};
+   if(options.propose){const summary='Zapomenout vlastní příkaz „'+alias+'“?';return {reply:summary,confirm:await propose(env,m,{intent,params:{alias}},summary)};}
+   await env.DB.prepare('DELETE FROM settings WHERE key=?').bind(key).run();
+   return {reply:'Vlastní příkaz jsem zapomněl.'};
+ }
+ const target=String(params.target||'').trim(), parsed=parseAssistantCommand(target,today);
+ if(target.length>100||!LEARNABLE.has(parsed.intent)||splitAssistantRequests(target,today)||Object.keys(parsed.params).length)return {reply:'Tuto formulaci se neučím. Povolené jsou jen obecné dotazy na přehled zakázek a aktivní docházku, bez osobních údajů a změn záznamů.'};
+ // Store a canonical generic phrase, never the user-entered target text.
+ const canonical={'jobs.today':'Co máme dnes za práci?','jobs.tomorrow':'Co máme zítra za práci?','jobs.week':'Co máme tento týden za práci?','jobs.upcoming':'Budoucí zakázky','jobs.incomplete':'Ukaž nedokončené zakázky','jobs.plannedServices':'Ukaž plánované servisy','customers.waitingService':'Kteří zákazníci čekají na servis?','attendance.active':'Kdo má aktivní docházku?'}[parsed.intent];
+ if(!canonical||parseAssistantCommand(canonical,today).intent!==parsed.intent)return {reply:'Tento dotaz zatím nelze naučit.'};
+ const existing=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
+ const count=await env.DB.prepare('SELECT count(*) n FROM settings WHERE key LIKE ?').bind(prefix+'%').first();
+ if(!existing&&Number(count?.n)>=30)return {reply:'Máte 30 vlastních příkazů. Nejprve některý zapomeňte.'};
+ if(options.propose){const summary=(existing?'Nahradit':'Zapamatovat')+' vlastní příkaz „'+alias+'“ → '+canonical;return {reply:summary,confirm:await propose(env,m,{intent,params:{alias,target:canonical}},summary)};}
+ await env.DB.prepare("INSERT INTO settings(key,value,version) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=settings.version+1").bind(key,JSON.stringify({alias,target:canonical})).run();
+ return {reply:'Zapamatováno: „'+alias+'“ → '+canonical+'. Platí jen pro váš účet.'};
+}
 // Explicit allowlists: no attendance punches, destructive requests, dependent
 // references or protocol writes are silently executed as part of a batch.
 const BATCH_READ=new Set(['jobs.today','jobs.tomorrow','jobs.upcoming','jobs.week','jobs.plannedServices','jobs.incomplete','jobs.search','jobs.history','jobs.hours','jobs.realizationHours','customers.waitingService','customers.search','customers.contact','customers.history','customers.tariffs','attendance.active','attendance.hours','attendance.report','attendance.check','attendance.corrections','materials.search','materials.quote','materials.shopping','materials.price','materials.readiness','jobs.materials','finance.job','finance.period','finance.fleet','finance.subscriptions']);
@@ -341,6 +404,7 @@ async function confirm(env, ctx, m, h, id, mode, preview){
 async function run(env, ctx, m, h, command, today, options){
   const {intent, params} = command;
   const tomorrow = addDays(today, 1);
+  if(intent.startsWith('learning.'))return learningCommand(env,m,h,intent,params,today,options);
   if(!options.propose&&intent==='protocol.draft'&&params.jobId) return protocolDraft(env, ctx, m, h, {id:params.jobId, title:params.title, description:params.description||'', dueDate:params.dueDate||''}, options);
   if(intent==='attendance.correction') return assistantCorrection(env,m,h,params,options);
   if(intent==='attendance.check') return assistantAttendanceCheck(env,m,h,today);
@@ -369,11 +433,12 @@ async function run(env, ctx, m, h, command, today, options){
   if(!options.propose&&intent==='import.materials') return applyMaterialImport(env, m, h, params);
   if(intent==='unknown') return {reply:'Tomuhle příkazu nerozumím. Můžete zkusit některou z dostupných akcí.', suggestions:assistantSuggestions()};
   if(intent==='more'){
-    const base = typeof options.context?.lastText==='string'?parseAssistantCommand(options.context.lastText, today):null;
+    let base = typeof options.context?.lastText==='string'?parseAssistantCommand(options.context.lastText, today):null;
+    if(base?.intent==='unknown'&&!options.preview){const learned=await lookupAlias(env,m,base.text);if(learned)base=parseAssistantCommand(learned,today);}
     if(!base||!LIST_INTENTS.has(base.intent)) return {reply:'Není nad čím pokračovat. Zadejte nejdřív příkaz, například „Co máme dnes za práci?".', suggestions:assistantSuggestions()};
     return run(env, ctx, m, h, base, today, {...options, context:{...(options.context||{}), page:pageOf(options)+1}});
   }
-  if(intent==='help') return {reply:'Umím zakázky, docházku, hodiny na zakázce z evidence, zákazníky, materiál a přípravu servisního protokolu. Zápis vždy nejdřív potvrdíte a stejné potvrzení se nespustí dvakrát. Mazání nechávám na stávajících obrazovkách.', suggestions:assistantSuggestions()};
+  if(intent==='help') return {reply:'Umím zakázky, docházku, hodiny na zakázce z evidence, zákazníky, materiál a přípravu servisního protokolu. Zápis vždy nejdřív potvrdíte a stejné potvrzení se nespustí dvakrát. Mazání nechávám na stávajících obrazovkách. Správce si může online uložit vlastní zkratku: „Zapamatuj příkaz Ranní přehled; Co máme dnes za práci?“', suggestions:assistantSuggestions()};
   if(intent==='context.reset') return {reply:'Kontext rozhovoru jsem vymazal. Nový příkaz nezačne s předchozím zákazníkem ani zakázkou.'};
   if(intent==='clarify') return {reply:({jobTitle:'Jak se má zakázka jmenovat? Doplňte název a případně zákazníka a datum. Nic jsem nezměnil.',jobDate:'Upřesněte jeden platný termín zakázky. Pokud potřebujete zadat čas nebo více návštěv, použijte plánování návštěv. Nic jsem nezměnil.',jobAmbiguous:'Rozumím, že jde o založení zakázky, ale zadání není jednoznačné. Zadejte jeden název, jeden termín a případně zákazníka. Nic jsem nezměnil.'}[params.reason]||'Příkaz není jednoznačný nebo obsahuje více akcí. Zadejte prosím jednu konkrétní akci. Nic jsem nezměnil.')};
   if(intent==='refused.destructive') return {reply:'Smazání nebo zrušení tady nespouštím, aby se nic omylem neztratilo. Použijte stávající obrazovku záznamu.'};

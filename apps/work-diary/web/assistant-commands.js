@@ -21,7 +21,7 @@ export const ASSISTANT_PROVIDERS = [
 export const KNOWLEDGE_KINDS = [
   {id:'company', label:'Firemní znalosti', available:false},
   {id:'manual', label:'Servisní manuály', available:false},
-  {id:'correction', label:'Schválené opravy odpovědí', available:false}
+  {id:'correction', label:'Schválené osobní zkratky pro dotazy (online)', available:true}
 ];
 
 const CURRENT = /\b(aktualni|teto|tuhle|tohle|tahle|tu)\b/;
@@ -118,7 +118,8 @@ export function assistantSuggestions(){
     'Vytvoř servisní protokol.',
     'Kolik hodin jsem dnes odpracoval?',
     'Kteří zákazníci čekají na servis?',
-    'Vytvoř pracovní výkaz za tento měsíc.'
+    'Vytvoř pracovní výkaz za tento měsíc.',
+    'Ukaž naučené příkazy'
   ];
 }
 
