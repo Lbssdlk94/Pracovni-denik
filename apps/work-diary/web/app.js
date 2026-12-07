@@ -529,7 +529,7 @@ async function start(){
   }catch(storageError){startupError(storageError);return;}
  }
  nearby.restore().catch(report);
- if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=romanian-v47').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=header-v48').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
  const linkedJob=new URLSearchParams(location.search).get('job');if(linkedJob){history.replaceState(null,'',location.pathname);openLinkedJob(linkedJob).catch(report);}
  connectionRecovery.start();
  if(!sessionListeners){sessionListeners=true;
