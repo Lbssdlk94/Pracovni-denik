@@ -295,3 +295,31 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
 [data-arrival-pending] article{margin:12px 0;padding:12px;border:1px solid #d5dfda;border-radius:12px;min-width:0}
 [data-arrival-pending] button{white-space:normal;max-width:100%;width:100%;min-width:0;margin:8px 0}
 @media(max-width:760px){dialog#modal.job-arrival-dialog{inset:auto 0 calc(8px + var(--keyboard-inset,0px));width:calc(100vw - 16px);max-width:calc(100vw - 16px);margin:0 auto;padding:16px;max-height:calc(var(--visual-height,100dvh) - 24px)}}
+
+/* Constrain the entire mobile dialog, including time controls' intrinsic size. */
+@media(max-width:760px){
+ html,body,#app{max-width:100%;overflow-x:clip}
+ dialog#modal[open],dialog#modal.job-detail-dialog[open],dialog#modal.job-arrival-dialog[open]{box-sizing:border-box;position:fixed;left:8px;right:auto;transform:none;width:calc(100dvw - 16px);min-width:0;max-width:calc(100dvw - 16px);margin-left:0;margin-right:0;padding-left:16px;padding-right:16px;overflow-x:hidden}
+ dialog#modal .modal-head,dialog#modal form,dialog#modal [data-jobs-dialog],dialog#modal #job-overview-panel,dialog#modal .job-detail-summary,dialog#modal .job-work-brief{box-sizing:border-box;min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}
+ dialog#modal .modal-head.dialog-toolbar{display:flex;gap:8px;align-items:center}
+ dialog#modal .modal-head h2{flex:1 1 0;min-width:0;order:0}
+ dialog#modal .modal-head>.notification-dialog-bell{flex:0 0 auto;order:1}
+ dialog#modal .modal-head>[data-close],dialog#modal .modal-head>.job-detail-menu{flex:0 0 44px;order:2}
+ dialog#modal.job-detail-dialog .modal-head>[data-close]{order:-1}
+ dialog#modal input,dialog#modal select,dialog#modal textarea{box-sizing:border-box;min-inline-size:0;max-inline-size:100%}
+ dialog#modal input[type=time],dialog#modal input[type=date]{inline-size:100%;display:block}
+ dialog#modal :is(input[type=checkbox],input[type=radio]){inline-size:22px;width:22px;max-width:22px;min-width:22px;flex:0 0 22px}
+ dialog#modal .departure-sms-choice,dialog#modal .departure-sms-choice>span{display:flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%}
+ dialog#modal .modal-actions{display:flex;flex-wrap:wrap;gap:8px;width:100%;min-width:0}
+ dialog#modal .modal-actions>.btn{min-width:0;max-width:100%;white-space:normal;flex:1 1 140px}
+ dialog#modal .job-detail-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0}
+ dialog#modal .job-detail-quick-actions>.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ dialog#modal .visit-time-detail{display:flex;flex-wrap:wrap;gap:10px;min-width:0;max-width:100%}
+ dialog#modal .job-completion-line,dialog#modal .job-completion-mini,dialog#modal .job-card-labels{max-width:100%;min-width:0;flex-wrap:wrap}
+ dialog#modal .job-completion-mini-track{min-width:0}
+ dialog#modal.job-detail-dialog .sticky-action-bar{box-sizing:border-box;max-width:100dvw;width:auto;left:0;right:0;min-width:0;flex-wrap:wrap}
+ dialog#modal .sticky-action-bar>.btn{min-width:0;max-width:100%;flex:1 1 120px;margin:0;font-size:13px;white-space:normal}
+ dialog#modal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+}
+[data-departure-conflict],[data-arrival-other-time]{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:12px 0}
+:is([data-departure-conflict],[data-arrival-other-time]) .btn{width:100%;max-width:100%;min-width:0;white-space:normal;margin:6px 0}
