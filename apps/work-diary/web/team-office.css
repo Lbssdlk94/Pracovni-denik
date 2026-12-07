@@ -73,3 +73,24 @@
 #attendance .attendance-disclosure>summary{gap:10px}
 #attendance .attendance-month-grid th:first-child{box-shadow:2px 0 3px #0000000a}
 @media(max-width:760px){#customers .customer-card{padding:12px}#customers .customers-search .field{min-width:0}#jobs .job-card-compact:not(.job-card-featured){padding:14px}}
+
+
+/* Finance and purchases: compact customer-style surfaces, no shared dialog overrides. */
+.office-workspace{color:var(--pd-text)}
+.office-workspace .office-header{gap:12px;margin-bottom:16px}
+.office-workspace .office-header p,.office-workspace .office-explanation,.office-workspace .office-metrics small,.office-workspace .office-table td small{color:var(--pd-muted)}
+.office-workspace .office-metrics{gap:10px;margin:12px 0 18px}
+.office-workspace .office-metrics article{padding:16px;border-radius:18px;border-color:var(--pd-gray);background:var(--pd-surface);box-shadow:none;gap:6px;min-width:0}
+.office-workspace .office-metrics span{color:var(--pd-muted);font-size:13px}
+.office-workspace .office-metrics strong{color:var(--pd-forest);font-size:clamp(18px,2vw,27px);overflow-wrap:anywhere}
+.office-workspace .finance-subnav,.office-workspace .office-tabs{border-color:var(--pd-gray);gap:6px;margin-bottom:16px}
+.office-workspace .finance-subnav button{color:var(--pd-muted);border-radius:12px;font-size:14px}
+.office-workspace .finance-subnav button[aria-current=page]{background:var(--pd-sage-soft);color:var(--pd-forest)}
+.office-workspace .office-table-scroll{border-color:var(--pd-gray);background:var(--pd-surface);border-radius:16px;margin-top:12px}
+.office-workspace .office-table th{background:var(--pd-sage-soft);color:var(--pd-forest)}
+.office-workspace .office-table th,.office-workspace .office-table td{border-color:var(--pd-gray);padding:12px;font-size:14px}
+.office-workspace .office-record-link{color:var(--pd-forest)}
+.office-workspace :is(.office-toolbar,.finance-topline,.finance-filters) :is(input,select){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px}
+.office-workspace .office-breakdown,.office-workspace .finance-document-totals p{background:var(--pd-sage-soft);border-color:var(--pd-gray);color:var(--pd-text)}
+.office-workspace .office-breakdown-grid p{border-color:var(--pd-gray)}
+@media(max-width:760px){.office-workspace .office-metrics article{padding:12px}.office-workspace .office-metrics strong{font-size:18px}.office-workspace .finance-subnav{margin-right:0}.office-workspace .office-table th,.office-workspace .office-table td{padding:10px}}
