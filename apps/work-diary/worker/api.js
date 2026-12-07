@@ -1,3 +1,5 @@
+import {handleIntercompany} from './intercompany.js';
+import {handleCompanies} from './companies.js';
 import {handleForms} from './forms.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {handleOffice} from './office.js';
@@ -105,7 +107,7 @@ async function memberFor(request,env){
     if(invited){await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO members(user_id,email,name,role,created_at) SELECT ?,?,?,role,? FROM invitations WHERE email=? AND access_token_hash IS NULL').bind(user.id,user.email,user.name,Date.now(),user.email),...await workspaceInvitationStatements(env,user.email,user.id,user.id),env.DB.prepare('DELETE FROM invitations WHERE email=? AND access_token_hash IS NULL AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND email=?)').bind(user.email,user.id,user.email)]);m=await one(env.DB,'SELECT * FROM members WHERE user_id=?',user.id);}
   }
   if(!m)fail(403,'Váš účet zatím není členem týmu. Požádejte správce o pozvánku.',{email:user.email});
-  return m;
+  return {...m,_sourceIdentity:user.id};
 }
 async function boundedBytes(request,max){const reader=request.body?.getReader();if(!reader)return new Uint8Array();const chunks=[];let total=0;while(true){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();fail(413,'Záznam nebo fotografie jsou příliš velké.');}chunks.push(value);}const result=new Uint8Array(total);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}return result;}
 async function body(request,max=100_000){const raw=new TextDecoder().decode(await boundedBytes(request,max));try{return JSON.parse(raw);}catch{fail(400,'Neplatná data.');}}
@@ -254,6 +256,8 @@ async function workspaceRawApi(request,env,ctx){
     await workspaceResourceAccess(request,env,m,fail);env._workspaceScope=m._workspace||null;
     if(['/api/auth/account','/api/auth/password','/api/auth/policy'].includes(path))return await handleLocalSelf(request,env,m,{body,json,fail});
     const platformPolicy=await tenantPlatformGate(request,env,{fail});
+    if(['/api/companies/rates','/api/companies/entries','/api/companies/settlement'].includes(path))return await handleIntercompany(request,env,m,{json,fail,body,validId,expectedVersion});
+    if(path.startsWith('/api/companies')){const {features}=await featureSettingsOnce();return await handleCompanies(request,env,m,{json,fail,body,features});}
     if(path==='/api/workspace'||path.startsWith('/api/workspace/')){const {features}=await featureSettingsOnce();const needed=path.includes('/members/')?'teamManagement':path.includes('/customers/')?'customers':path.includes('/gardens/')?'gardens':null;if(needed&&features[needed]===false)fail(403,'Tato funkce je v nastavení firmy vypnutá.');return await handleWorkspace(request,env,m,{fail,json,body,boundedBytes,features});}
     if(!['GET','HEAD'].includes(method)&&!path.startsWith('/api/system-backups')&&await one(env.DB,"SELECT id FROM system_backups WHERE state='restoring' LIMIT 1"))fail(503,'Probíhá obnova prázdné instalace. Zkuste to po jejím dokončení.',{code:'restore_in_progress'});
     if(path==='/api/device-permissions'){
@@ -282,7 +286,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/defects'||path.startsWith('/api/defects/')||/^\/api\/gardens\/[-\w]+\/history$/.test(path)){const {features}=await featureSettingsOnce();if(!features.gardens)fail(403,'Zahrady jsou v nastavení vypnuté.');return await handleGardenHistory(request,env,m,{all,one,body,json,fail,validId,cleanText,features});}
     if(path==='/api/email-settings')return await handleEmailConfiguration(request,env,m,{body,fail,json});
     if(path==='/api/invoice-company')return await handleInvoiceCompany(request,env,m,{body,fail,json,cleanText});
-    if(path==='/api/forms/templates'||/^\/api\/jobs\/[-\w]+\/forms(?:\/[-\w]+)?$/.test(path)){const {features}=await featureSettingsOnce();return await handleForms(request,env,m,{json,fail,body,validId,expectedVersion,features});}
+    if(path.startsWith('/api/forms/')||/^\/api\/jobs\/[-\w]+\/forms(?:\/[-\w]+)?$/.test(path)){const {features}=await featureSettingsOnce();return await handleForms(request,env,m,{json,fail,body,validId,expectedVersion,features});}
     if(path==='/api/protocol-templates')return await handleProtocolTemplates(request,env,m,{body,fail,json,validId,cleanText});
     if(path==='/api/work-rates')return await handleWorkRates(request,env,m,{body,fail,json});
     if(path==='/api/materials'||path.startsWith('/api/materials/'))return await handleMaterials(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});

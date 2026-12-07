@@ -1,4 +1,4 @@
-import {downloadFormPDF} from './forms-pdf.js?v=editable-forms-v28';
+import {downloadFormPDF} from './forms-pdf.js?v=company-reports-v41';
 import {bindDialogBack} from './view-back-stack.js';
 import {completionColor} from './job-completion-model.js?v=completion-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';

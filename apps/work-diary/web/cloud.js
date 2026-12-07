@@ -149,7 +149,7 @@ export async function syncPendingChanges(){
 export async function discardConflict(id){requireLiveRole();await remove(id);return refreshRecords();}
 export async function deleteRecord(id){requireLiveRole();const record=await get(id);if(!record?.version){await remove(id);return;}await request('/api/shafts/'+encodeURIComponent(id),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({version:record.version})});await remove(id);}
 export async function getGardens(){if(!featureEnabled('gardens',identity?.features))return [];if(identity?.license&&(!identity.license.active||!identity.license.modules.gardens))return [];const data=await request('/api/gardens');await setting('gardens',data.gardens);return data.gardens;}
-export const cachedGardens=async()=>await getSetting('gardens')||[];
+export const cachedGardens=async()=>{const rows=await getSetting('gardens')||[],selected=identity?.workspace?.selectedDiscipline;return selected&&selected!=='all'?rows.filter(g=>(g.disciplines||['irrigation']).includes(selected)):rows;};
 export const gardenSort=async()=>(await getSetting('garden-sort'))==='nearest'?'nearest':'name';
 export const saveGardenSort=mode=>setting('garden-sort',mode==='nearest'?'nearest':'name');
 export const gardenChoices=async()=>await getSetting('garden-address-choices')||{};
@@ -290,16 +290,16 @@ export async function resolveServiceWork(jobId,keepLocal){const key=workKey(jobI
 export async function discardServiceWork(jobId){requireLiveRole();return changeServiceWork(workKey(jobId),()=>null);}
 
 // Offline catalogues remain scoped to the authenticated account and enabled module.
-export async function materialCatalog(refresh=navigator.onLine){
+export async function materialCatalog(refresh=navigator.onLine,discipline=identity?.workspace?.selectedDiscipline||'irrigation'){
  if(!identity||!featureEnabled('materials',identity.features)||await getSetting('locked'))throw Error('Přihlaste se k účtu s povoleným katalogem materiálu.');
- const user=identity.user.id,key='owner-materials-catalog',cached=await getSetting(key);
+ const user=identity.user.id,key='owner-materials-catalog'+(discipline==='garden'?':garden':''),cached=await getSetting(key);
  const valid=()=>identity?.user.id===user&&featureEnabled('materials',identity.features)&&cached?.ownerId===user&&cached.expiresAt>Date.now();
- if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials'+(after?'?after='+encodeURIComponent(after):''));if(identity?.user.id!==user||!featureEnabled('materials',identity.features))throw Error('Přihlášení se změnilo.');categories=page.categories;items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{ownerId:user,expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
+ if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials'+(after?'?after='+encodeURIComponent(after):''),{headers:{'x-work-discipline':discipline}});if(identity?.user.id!==user||!featureEnabled('materials',identity.features))throw Error('Přihlášení se změnilo.');categories=page.categories;items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{ownerId:user,expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
  if(valid())return cached.data;throw Error('Nejdříve otevřete katalog materiálu s internetem, aby byl dostupný offline.');
 }
 
 export async function invalidateMaterialCatalog(){
- if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');await setting('owner-materials-catalog',null);
+ if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');await setting('owner-materials-catalog'+(identity?.workspace?.selectedDiscipline==='garden'?':garden':''),null);
 }
 
 // Personal, local-only working copies. They never enter the server outbox.
@@ -374,4 +374,4 @@ export async function uploadWorkspaceRecovery(bundle,{ownerImport=false}={}){
 }
 window.addEventListener('storage',event=>{if(event.key==='work-diary-workspace-reset'){workspaceBlocked=true;workspaceEpoch++;window.dispatchEvent(new CustomEvent('workspace-access-reset',{detail:{otherTab:true}}));}});
 
-export async function setWorkspaceDiscipline(value){if(!identity?.workspace||!(value==='all'&&identity.workspace.disciplines.length>1||identity.workspace.disciplines.includes(value)))throw Error('K tomuto oboru nemáte přístup.');await jobListCache.invalidate();await setting('workspace-selected-discipline',value);identity.workspace.selectedDiscipline=value;await setting('session',identity);}
+export async function setWorkspaceDiscipline(value){if(!identity?.workspace||!(value==='all'&&identity.workspace.disciplines.length>1||identity.workspace.disciplines.includes(value)))throw Error('K tomuto oboru nemáte přístup.');if((await pendingSummary()).total)throw Error('Nejdříve sdílejte nebo vyřešte rozepsané offline změny. Potom přepněte firmu.');await jobListCache.invalidate();readCache.invalidate();await directoryCache.invalidate();await setting('workspace-selected-discipline',value);identity.workspace.selectedDiscipline=value;await setting('session',identity);}

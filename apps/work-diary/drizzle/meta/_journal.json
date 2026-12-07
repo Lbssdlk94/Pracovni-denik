@@ -568,6 +568,13 @@
       "when": 1796425200008,
       "tag": "0080_job_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1796620000000,
+      "tag": "0081_local_companies_materials",
+      "breakpoints": true
     }
   ]
 }

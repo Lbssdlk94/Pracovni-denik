@@ -1,4 +1,5 @@
-export const FORM_FIELD_TYPES={text:'Krátký text',textarea:'Dlouhý text',yesno:'Ano / Ne / Netýká se',select:'Jedna možnost',multiselect:'Více možností',number:'Číslo',date:'Datum',time:'Čas',photos:'Fotografie',signature:'Podpis',materials:'Materiál z katalogu',items:'Seznam položek'};
+import {normalizeChargeLines} from './form-charge-model.js?v=company-reports-v41';
+export const FORM_FIELD_TYPES={text:'Krátký text',textarea:'Dlouhý text',yesno:'Ano / Ne / Netýká se',select:'Jedna možnost',multiselect:'Více možností',number:'Číslo',date:'Datum',time:'Čas',photos:'Fotografie',signature:'Podpis',materials:'Materiál z katalogu',labor:'Práce z ceníku',travel:'Cestovné',items:'Seznam položek'};
 export const FORM_KINDS={internal:'Interní výkaz',protocol:'Protokol',checklist:'Checklist',shopping:'Nákupní seznam'};
 export function normalizeFormTemplate(value){
  if(!value||typeof value!=='object')throw Error('Zkontrolujte šablonu.');
@@ -21,13 +22,14 @@ export function validateFormAnswers(template,source,{submit=false}={}){
  else if(q.type==='time'){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Zadejte čas: '+q.label);}
  else if(q.type==='signature'){if(typeof v!=='string'||v.length>250000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v))throw Error('Neplatný podpis.');}
  else if(q.type==='photos'){if(!Array.isArray(v)||v.length>40||v.some(x=>typeof x!=='string'||!/^[-\w]{1,100}$/.test(x))||new Set(v).size!==v.length)throw Error('Zkontrolujte fotografie.');}
+ else if(['labor','travel'].includes(q.type)){v=normalizeChargeLines(v);}
  else if(q.type==='materials'){if(!Array.isArray(v)||v.length>100)throw Error('Nejvýše 100 položek materiálu.');}
  else if(q.type==='items'){if(!Array.isArray(v)||v.length>100)throw Error('Nejvýše 100 položek seznamu.');v=v.map(x=>{if(!x||!String(x.name||'').trim()||String(x.name).length>300||!Number.isFinite(Number(x.quantity))||Number(x.quantity)<=0||Number(x.quantity)>1e6)throw Error('Zkontrolujte název a množství položky.');return {name:String(x.name).trim(),quantity:Number(x.quantity),unit:String(x.unit||'ks').slice(0,30),done:!!x.done};});}
  answers[q.id]=v;
  }return answers;
 }
 export const DEFAULT_FORM_TEMPLATES=[
- {id:'internal',name:'Interní výkaz',kind:'internal',stage:'during',automatic:true,questions:[{id:'work',label:'Provedená práce',type:'textarea'},{id:'materials',label:'Použitý materiál',type:'materials'},{id:'photos',label:'Fotografie',type:'photos'}]},
+ {id:'internal',name:'Interní výkaz',kind:'internal',stage:'during',automatic:true,questions:[{id:'labor',label:'Výkaz práce',type:'labor'},{id:'travel',label:'Cestovné',type:'travel'},{id:'work',label:'Poznámka k provedené práci',type:'textarea'},{id:'materials',label:'Použitý materiál',type:'materials'},{id:'photos',label:'Fotografie',type:'photos'}]},
  {id:'handover',name:'Servisní / předávací protokol',kind:'protocol',stage:'finish',questions:[{id:'result',label:'Co bylo provedeno',type:'textarea'},{id:'materials',label:'Použitý materiál',type:'materials'},{id:'recommendation',label:'Doporučení zákazníkovi',type:'textarea'},{id:'photos',label:'Fotografie',type:'photos'},{id:'signature',label:'Podpis zákazníka',type:'signature'}]},
  {id:'checklist',name:'Kontrola dokončené práce',kind:'checklist',stage:'finish',questions:[{id:'tested',label:'Byla práce vyzkoušena?',type:'yesno',required:true},{id:'problem',label:'Co je potřeba dořešit?',type:'textarea',condition:{field:'tested',value:'no'}},{id:'clean',label:'Je pracoviště uklizené?',type:'yesno',required:true}]},
  {id:'shopping',name:'Nákupní seznam',kind:'shopping',stage:'during',questions:[{id:'materials',label:'Položky z katalogu',type:'materials'},{id:'items',label:'Další položky k zajištění',type:'items'}]}
