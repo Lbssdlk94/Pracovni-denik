@@ -1,4 +1,4 @@
-import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
+import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=header-overview-v2';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
