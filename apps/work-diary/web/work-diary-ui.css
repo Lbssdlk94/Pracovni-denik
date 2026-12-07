@@ -278,3 +278,14 @@ dialog::backdrop { background:rgb(17 40 35 / 38%); backdrop-filter:blur(4px); }
 #notifications-center .notification-group-count {font-size:11px;font-weight:500;color:var(--pd-muted)}
 #notifications-center .notification-group .notification-item {margin:0 6px}
 #notifications-center .notification-row {touch-action:pan-y}
+
+
+/* Notification center only; no changes to top-bar bell or other details. */
+#notifications-center .notification-header{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray)}
+#notifications-center .notification-header h2{color:var(--pd-forest);letter-spacing:-.4px}
+#notifications-center .notification-item{background:var(--pd-surface);color:var(--pd-text);border:1px solid var(--pd-gray);border-radius:16px;padding:14px;margin-bottom:8px;box-shadow:none}
+#notifications-center .notification-item.unread{background:var(--pd-sage-soft);border-color:var(--pd-sage-line)}
+#notifications-center .notification-item strong{color:var(--pd-forest)}
+#notifications-center .notification-item :is(time,p,.notification-kind){color:var(--pd-muted)}
+#notifications-center .notification-actions{gap:8px;flex-wrap:wrap}
+#notifications-center .notification-actions button{min-height:44px}

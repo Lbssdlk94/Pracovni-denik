@@ -194,3 +194,14 @@
 #dispatch-center .dispatch-schedule-panel .dispatch-schedule-option{display:grid;grid-template-columns:1fr;gap:6px}
 #dispatch-center .dispatch-schedule-panel input{width:100%;box-sizing:border-box}
 #dispatch-center .dispatch-action-tile[aria-expanded=true]{outline:2px solid var(--dispatch-accent)}
+
+
+/* Communication workspace only: keep the dashboard trigger unchanged. */
+#dispatch-center .dispatch-header{background:var(--pd-surface);padding:14px 16px}
+#dispatch-center .dispatch-header h2{color:var(--pd-forest);font-size:20px;letter-spacing:-.4px}
+#dispatch-center .dispatch-list-head{gap:8px;flex-wrap:wrap}
+#dispatch-center .dispatch-conversation{padding:12px 14px;border:1px solid transparent;border-radius:14px;width:calc(100% - 16px);margin:4px 8px}
+#dispatch-center .dispatch-conversation[aria-pressed=true]{border-color:var(--pd-sage-line)}
+#dispatch-center .dispatch-message{border-radius:18px;padding:12px 14px}
+#dispatch-center .dispatch-compose textarea{border-radius:14px;background:var(--pd-background);color:var(--pd-text)}
+#dispatch-center .dispatch-icon-button{border-radius:50%;min-width:44px;min-height:44px}
