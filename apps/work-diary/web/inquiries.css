@@ -35,3 +35,14 @@
 .inquiry-alert-footer .btn{min-height:44px;padding:10px 16px;background:#193f39;color:#fff;border-color:#193f39;font-size:1rem;font-weight:700;border-radius:12px}
 .inquiry-alert-footer .btn:focus-visible{outline:3px solid #4a8445;outline-offset:3px}
 @media(max-width:400px){.inquiry-alert{padding:16px}.inquiry-alert-heading{gap:10px}.inquiry-alert-heading h2{font-size:1.125rem}.inquiry-alert-person,.inquiry-alert-work,.inquiry-alert-more{margin-left:0}.inquiry-alert-footer .btn{flex:1}}
+
+
+/* Inquiry list only; dashboard inquiry alert is deliberately untouched. */
+.inquiry-cards .inquiry-card{background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:18px;padding:14px;box-shadow:none}
+.inquiry-cards .inquiry-card strong{color:var(--pd-forest);font-size:16px;line-height:1.35}
+.inquiry-cards .inquiry-card .inquiry-meta{color:var(--pd-muted);line-height:1.5}
+.inquiry-table th,.inquiry-table td{border-color:var(--pd-gray);padding:12px}
+.inquiry-table th{color:var(--pd-forest);background:var(--pd-sage-soft)}
+.inquiry-table button.linkish{color:var(--pd-forest)}
+.inquiry-filters :is(input,select){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px}
+@media(prefers-color-scheme:dark){.inquiry-cards .inquiry-badge.is-new{background:var(--pd-warning-soft);color:var(--pd-warning)}}
