@@ -35,11 +35,11 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
   const root = document.createElement('div');
   root.id = 'assistant-root';
   document.body.appendChild(root);
-  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:'', context:emptyContext()};
+  const state = {open:false, mode:'basic', busy:false, listening:false, items:[], recognition:null, scope:'', draft:'', toolsOpen:false, context:emptyContext()};
   const remember = ()=>{
     const session = getSession();
     const scope = historyKey(session);
-    if(scope!==state.scope){state.scope=scope;state.items=loadHistory(session);state.mode='basic';state.context=loadContext(scope);}
+    if(scope!==state.scope){state.scope=scope;state.items=loadHistory(session);state.mode='basic';state.draft='';state.toolsOpen=false;state.context=loadContext(scope);}
   };
   const Speech = window.SpeechRecognition||window.webkitSpeechRecognition;
   const paint = ()=>{
@@ -57,9 +57,9 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     root.innerHTML = `<section class="assistant-panel" role="dialog" aria-label="Pracovní asistent">
       <header class="assistant-head"><span class="assistant-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.6 4.8L18 9.5l-4.4 1.6L12 16l-1.6-4.9L6 9.5l4.4-1.7L12 3zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14z"/></svg></span><div><strong>Pracovní asistent</strong><p class="assistant-mode">${esc(mode.label)}. ${esc(mode.detail)}</p></div><button type="button" class="assistant-close" data-close aria-label="Zavřít">×</button></header>
       <div class="assistant-log" aria-live="polite">${messages||'<div class="assistant-bubble assistant">Napište běžný příkaz, nebo klepněte na rychlou akci. Změny se neuloží, dokud je nepotvrdíte.</div>'}</div>
-      <details class="assistant-tools"><summary>Režim a rychlé příkazy</summary><div class="assistant-modes" aria-label="Režim">${ASSISTANT_MODES.map(item=>`<button type="button" data-mode="${item.id}" aria-pressed="${item.id===mode.id}" ${item.available?'':'disabled'}>${esc(item.label)}${item.available?'':' · nedostupné'}</button>`).join('')}</div>
+      <details class="assistant-tools" ${state.toolsOpen?'open':''}><summary>Režim a rychlé příkazy</summary><div class="assistant-modes" aria-label="Režim">${ASSISTANT_MODES.map(item=>`<button type="button" data-mode="${item.id}" aria-pressed="${item.id===mode.id}" ${item.available?'':'disabled'}>${esc(item.label)}${item.available?'':' · nedostupné'}</button>`).join('')}</div>
       <div class="assistant-quick">${quick}</div></details>
-      <form class="assistant-form"><textarea rows="1" maxlength="500" aria-label="Příkaz" placeholder="Příkaz, nebo přiložte CSV se zákazníky či materiálem."></textarea><label class="file">Soubor<input data-file type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" aria-label="Vložit tabulku CSV"></label>${Speech?`<button type="button" class="voice" data-voice aria-pressed="${state.listening}" aria-label="Hlasové zadání">Mluvit</button>`:''}<button type="submit" ${state.busy?'disabled':''}>Odeslat</button></form>
+      <form class="assistant-form"><textarea rows="1" maxlength="500" aria-label="Příkaz" placeholder="Příkaz, nebo přiložte CSV se zákazníky či materiálem."></textarea><label class="file" title="Přiložit soubor" aria-label="Přiložit soubor">+<input data-file type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" aria-label="Vložit tabulku CSV"></label>${Speech?`<button type="button" class="voice" data-voice aria-pressed="${state.listening}" aria-label="Hlasové zadání">🎙</button>`:''}<button type="submit" ${state.busy?'disabled':''} aria-label="Odeslat příkaz">↑</button></form>
     </section>`;
     const log = root.querySelector('.assistant-log');
     log.scrollTop = log.scrollHeight;
@@ -70,14 +70,14 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
     root.querySelectorAll('[data-cancel]').forEach(button=>button.addEventListener('click',event=>ask('', '', event.currentTarget.dataset.cancel)));
     root.querySelectorAll('[data-confirm]').forEach(button=>button.addEventListener('click',event=>ask('',event.currentTarget.dataset.confirm)));
     const form = root.querySelector('form'), field = form.querySelector('textarea');
-    form.onsubmit = event=>{event.preventDefault();ask(field.value);};
+    field.value=state.draft;field.oninput=()=>{state.draft=field.value;};root.querySelector('.assistant-tools').ontoggle=e=>{if(e.currentTarget.isConnected)state.toolsOpen=e.currentTarget.open;};form.onsubmit = event=>{event.preventDefault();ask(field.value);};
     root.querySelector('[data-file]').onchange = event=>{
       const file = event.target.files?.[0];
       event.target.value = '';
       if(file) readImportFile(file, field.value);
     };
     root.querySelector('[data-voice]')?.addEventListener('click', ()=>toggleVoice(field));
-    field.focus();
+    if(!state.busy&&document.activeElement?.closest?.('#assistant-root .assistant-form'))field.focus({preventScroll:true});
   };
   function push(role, text, extra={}){
     state.items.push({role, text, ...extra});
@@ -111,6 +111,7 @@ export function mountWorkAssistant({db, getSession, onChanged}={}){
   async function ask(text, confirmId, cancelId, file, more){
     const clean = String(text||'').trim();
     if(!confirmId&&!cancelId&&!clean&&!file||state.busy) return;
+    if(!confirmId&&!cancelId) state.draft='';
     if(!confirmId&&!cancelId) push('user', file?`Soubor ${file.name}${clean?': '+clean:''}`:clean);
     const selected = ASSISTANT_MODES.find(item=>item.id===state.mode)||ASSISTANT_MODES[0];
     if(!selected.available){push('assistant', selected.detail);return;}
