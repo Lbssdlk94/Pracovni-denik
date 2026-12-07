@@ -1,4 +1,4 @@
-import {ROMANIAN_CATALOG} from './i18n-ro.js?v=romanian-v47';
+import {ROMANIAN_CATALOG} from './i18n-ro.js?v=google-contacts-v48';
 // Only UI vocabulary is translated here. Job descriptions, names, entered
 // values, inventory names and exported document data keep their original text.
 export const ROMANIAN_UI={...ROMANIAN_CATALOG,

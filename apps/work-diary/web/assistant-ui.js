@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=romanian-v47';
+import {getLocale} from './i18n.js?v=google-contacts-v48';
 import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=team-upgrades-v46';

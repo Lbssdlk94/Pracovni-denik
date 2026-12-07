@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=romanian-v47';
+import {getLocale} from './i18n.js?v=google-contacts-v48';
 import {attendanceLocal,attendanceInstant} from './attendance-model.js?v=workspace-roles-v1';
 export function nextPermissionReminder(now){const day=attendanceLocal(now).slice(0,10),next=new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);return attendanceInstant(next+'T00:00');}
 const DEVICE_REASONS={battery:'Slabá baterie – poloha je dočasně vypnutá',signal:'Bez signálu / poloha se nedaří zjistit',technical:'Technický problém s telefonem',unsupported:'Zařízení tuto funkci nepodporuje'};
