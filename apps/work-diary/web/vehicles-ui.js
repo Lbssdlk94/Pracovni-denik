@@ -20,26 +20,27 @@ export function createVehiclesUI({db,esc,getSession,toast,showModal,modal}){
   if(!feature('vehicles'))return '<p>Vozidla nejsou zapnutá.</p>';
   const v=detail?.vehicle;
   return `<section id="vehicles" class="fleet-workspace">
-   <div class="page-title"><h1>Vozidla</h1></div>
+   <div class="fleet-directory-title"><div><h1>Vozidla</h1><p>Firemní vozový park</p></div><div class="actions"><button type="button" class="btn" data-fleet-refresh aria-label="Obnovit vozidla" title="Obnovit">↻</button>${manage()?'<button type="button" class="btn primary" data-fleet-new aria-label="Přidat auto" title="Přidat auto">+</button>':''}</div></div>
    ${!navigator.onLine?'<p class="note-box">Jste bez připojení. Pro načtení a uložení vozidel se připojte k internetu.</p>':''}
    ${!data?'<p role="status">Načítám vozidla…</p>':`<section class="storage-card fleet-selection" aria-label="Výběr auta a tankování">
     ${selection()}
+    ${v?`<div class="fleet-overview-identity"><h2>${esc(v.name)}</h2><p>${esc([v.plate,v.model].filter(Boolean).join(' · '))}</p></div><div class="fleet-overview-metrics"><article><small>Tachometr</small><strong>${Number(v.odometer).toLocaleString('cs-CZ')} km</strong></article>${feature('fleetConsumption')?`<article><small>Spotřeba</small><strong>${detail.consumption==null?'—':Number(detail.consumption).toLocaleString('cs-CZ',{maximumFractionDigits:2})+' l / 100 km'}</strong></article>`:''}</div><div class="fleet-overview-deadlines">${deadline(v,'fleetStk','STK')}${deadline(v,'fleetVignette','Dálniční známka')}</div>`:''}
     ${v?.hasPhoto?`<figure class="fleet-vehicle-photo"><button type="button" data-fleet-photo-open aria-label="Zvětšit fotografii auta ${esc(v.name)}"><img src="/api/vehicles/${esc(v.id)}/photo?v=${v.photoVersion}" alt="Fotografie auta ${esc(v.name)}" decoding="async"></button><p class="mini-empty" data-fleet-photo-error hidden>Fotografie nyní není dostupná.</p></figure>`:''}
-    ${detail?.canWrite&&feature('fleetFuel')?'<button class="btn primary fleet-fuel-action" data-fleet-entry="fuel">+ Přidat tankování</button>':''}
-    ${!data.vehicles.length?'<p class="mini-empty">Zatím nejsou přidaná žádná auta.'+(manage()?' Přidejte první v podrobnostech níže.':'')+'</p>':''}
+    ${detail?.canWrite?`<div class="fleet-quick-actions">${feature('fleetFuel')?'<button class="btn primary fleet-fuel-action" data-fleet-entry="fuel">+ Tankování</button>':''}${feature('fleetOdometer')?'<button class="btn" data-fleet-odometer>Stav km</button>':''}${feature('fleetService')?'<button class="btn" data-fleet-entry="service">+ Servis</button>':''}${feature('fleetExpenses')?'<button class="btn" data-fleet-entry="expense">+ Náklad</button>':''}</div>`:''}
+    ${!data.vehicles.length?'<p class="mini-empty">Zatím nejsou přidaná žádná auta.'+(manage()?' Přidejte první tlačítkem + nahoře.':'')+'</p>':''}
    </section>`}
    <details class="storage-card fleet-more" data-fleet-details ${detailsOpen?'open':''}>
     <summary>Podrobnosti a historie</summary>
     <div class="fleet-more-content">
-     <div class="actions fleet-management">${manage()?'<button class="btn" data-fleet-new>+ Přidat auto</button><button class="btn" data-fleet-drivers>Řidiči</button><button class="btn" data-fleet-archived aria-pressed="'+includeArchived+'">Včetně odebraných</button>':''}<button class="btn" data-fleet-refresh>Obnovit</button></div>
+     <div class="actions fleet-management">${manage()?'<button class="btn" data-fleet-drivers>Řidiči</button><button class="btn" data-fleet-archived aria-pressed="'+includeArchived+'">Včetně odebraných</button>':''}</div>
      ${manage()&&data?.driver.enabled&&feature('fleetDriverSelection')&&write()?`<form data-fleet-selection><label class="field">Moje auto jako řidiče<select name="vehicleId">${vehicleOptions(data.driver.vehicleId,true)}</select></label><button class="btn" type="submit">Uložit moje auto</button><p class="form-message" role="alert"></p></form>`:''}
      ${v?`<section class="fleet-detail" aria-label="Podrobnosti vybraného auta">
       <div class="section-head"><div><h2>${esc(v.name)}</h2><p>${v.plate?esc(v.plate)+' · ':''}${v.odometer.toLocaleString('cs-CZ')} km${v.model?' · '+esc(v.model):''}</p></div><div class="actions">
        ${manage()&&!v.archivedAt?'<button class="btn" data-fleet-edit>Upravit auto</button>'+((feature('fleetPhotos')&&feature('photoUploads'))?'<button class="btn" data-fleet-photo-edit>'+ (v.hasPhoto?'Změnit fotku auta':'Přidat fotku auta')+'</button>':'')+(v.hasPhoto?'<button class="btn" data-fleet-photo-remove>Odstranit fotku</button>':''):''}
-       ${detail.canWrite?`${feature('fleetOdometer')?'<button class="btn" data-fleet-odometer>Zadat stav km</button>':''}${feature('fleetService')?'<button class="btn" data-fleet-entry="service">+ Servis</button>':''}${feature('fleetExpenses')?'<button class="btn" data-fleet-entry="expense">+ Jiný náklad</button>':''}`:''}
+
       </div></div>
       ${v.archivedAt?'<p class="note-box">Odebrané auto · historie zůstává dostupná správci.</p>':''}
-      ${deadline(v,'fleetStk','STK')}${deadline(v,'fleetVignette','Dálniční známka')}
+
       ${v.vin?'<p>VIN: '+esc(v.vin)+'</p>':''}${v.notes?'<p>'+esc(v.notes)+'</p>':''}
       ${feature('fleetConsumption')?'<p class="fleet-consumption"><strong>Spotřeba: '+(detail.consumption===null?'zatím nelze spočítat':detail.consumption.toLocaleString('cs-CZ',{maximumFractionDigits:2})+' l / 100 km')+'</strong><small>Počítá se mezi plnými nádržemi tohoto auta. Zadejte stav kilometrů a označte tankování do plna.</small></p>':''}
       <h3>Historie záznamů</h3>
