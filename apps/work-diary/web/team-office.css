@@ -203,3 +203,34 @@ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.cust
 #customers .directory-chevron{width:24px;background:transparent;color:var(--pd-muted);font-size:24px}
 @media(max-width:500px){#customers .directory-actions{flex-direction:column;gap:2px}#customers .directory-row{padding:9px 10px}#customers .directory-action{width:44px;height:44px}#customers .directory-avatar{width:36px;height:36px}}
 @media(prefers-color-scheme:dark){#customers .directory-chip[aria-pressed=true],#customers .directory-add{background:#b5dec9;color:#102b22;border-color:#b5dec9}}
+
+
+/* Material directory: structurally compact, using the same visual language as customers. */
+#materials.material-directory .directory-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+#materials .directory-title h1{font-size:30px;letter-spacing:-.8px;color:var(--pd-forest);margin:0}
+#materials .directory-title p{margin:4px 0 0;font-size:13px;color:var(--pd-muted)}
+#materials .directory-add:not([hidden]){width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:25px}
+#materials .material-search-row{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+#materials .material-search-input{display:flex;align-items:center;gap:8px;min-width:0;flex:1;background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:14px;padding:0 12px;color:var(--pd-muted)}
+#materials .material-search-input svg,#materials .material-filter-toggle svg{width:21px;height:21px;flex:none}
+#materials .material-search-input input{width:100%;min-width:0;min-height:44px;font-size:16px;background:transparent;border:0;box-shadow:none;padding:0;color:var(--pd-text)}
+#materials .material-filter-toggle{width:44px;height:44px;padding:0;display:grid;place-items:center}
+#materials .material-filter-toggle[aria-expanded=true]{background:var(--pd-sage-soft)}
+#materials #material-tools:not([hidden]){display:grid;gap:12px;padding:14px;margin-bottom:12px}
+#materials #material-tools[hidden]{display:none}
+#materials #material-tools details{border-top:1px solid var(--pd-gray);padding-top:8px}
+#materials #material-tools details>summary{min-height:44px;cursor:pointer;display:flex;align-items:center;color:var(--pd-forest);font-weight:650}
+#materials .material-category-shortcuts{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:2px 0 8px;scrollbar-width:thin}
+#materials .material-category-chip{flex:none;min-height:36px;font-size:13px}
+#materials .material-results-head{margin:4px 0 8px}
+#materials .material-item-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 14px}
+#materials .material-item-row:has(.material-item-actions[hidden]){grid-template-columns:minmax(0,1fr) auto}
+#materials .material-item-row h3{overflow-wrap:anywhere;line-height:1.35}
+#materials .material-item-row small{overflow-wrap:anywhere}
+#materials .material-item-price{text-align:right;white-space:nowrap;min-width:0}
+#materials .material-item-price small{display:block;font-size:11px}
+#materials .material-item-actions:not([hidden]){display:flex;gap:4px}
+#materials .material-edit-icon{width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}
+#materials .material-edit-icon svg{width:18px;height:18px}
+@media(max-width:500px){#materials .material-item-row{grid-template-columns:minmax(0,1fr) auto auto;gap:7px;padding:10px}#materials .material-item-actions:not([hidden]){flex-direction:column}#materials .material-item-row h3{font-size:14px}#materials .material-item-price{font-size:13px}}
+@media(prefers-color-scheme:dark){#materials .directory-add{background:#b5dec9;color:#102b22;border-color:#b5dec9}}
