@@ -1,3 +1,4 @@
+import {normalizeMemberFunctions} from '../web/member-functions.js';
 import {hashLocalPassword,verifyLocalPassword,localUsername,localPassword,temporaryPassword} from './password-crypto.js';
 import {canAssignTeamRole,canEditTeamMember} from '../web/team-roles.js';
 import {normalizeDisciplines} from '../web/discipline-model.js';
@@ -96,7 +97,7 @@ export async function handleLocalAccounts(request,env,m,h){
  if(id&&m.role!=='administrator')fail(403,'Zapomenuté heslo kolegy může obnovit pouze administrátor firmy.',{code:'administrator_reset_required'});
  if(request.method==='GET'&&id){const target=await authOne(env,'SELECT * FROM members WHERE user_id=?',id);if(!target||!canEditTeamMember(m,target))fail(403,'Tento účet nemůžete měnit.');const c=await authOne(env,'SELECT username,version,must_change FROM local_credentials WHERE user_id=?',id);return json({id,username:c?.username||'',version:c?.version||0,mustChange:!!c?.must_change});}
  if(request.method!=='POST'&&!(request.method==='PUT'&&id))fail(405,'Nepodporovaná operace.');
- const b=await body(request,4000);if(Object.keys(b).some(k=>!(id?['username','password','version']:['username','password','name','email','role','disciplines']).includes(k)))fail(400,'Nepodporované údaje účtu.');let password;try{password=localPassword(b.password||temporaryPassword());}catch(e){fail(400,e.message);}
+ const b=await body(request,4000);if(Object.keys(b).some(k=>!(id?['username','password','version']:['username','password','name','email','role','disciplines','functions']).includes(k)))fail(400,'Nepodporované údaje účtu.');let password;try{password=localPassword(b.password||temporaryPassword());}catch(e){fail(400,e.message);}
  const target=id?await authOne(env,'SELECT * FROM members WHERE user_id=?',id):null,creds=id?await authOne(env,'SELECT * FROM local_credentials WHERE user_id=?',id):null;
  if(id&&(!target||!canEditTeamMember(m,target)))fail(403,'Tento účet nemůžete měnit.');
  if(id&&b.version!==(creds?.version||0))fail(409,'Účet se mezitím změnil. Obnovte údaje.');
@@ -104,6 +105,7 @@ export async function handleLocalAccounts(request,env,m,h){
  if(await authOne(env,'SELECT 1 FROM local_credentials WHERE username=? AND user_id<>?',username,id||''))fail(409,'Toto přihlašovací jméno už je obsazené.');
  const userId=id||'local_'+crypto.randomUUID(),now=Date.now(),statements=[],role=target?.role||b.role;
  if(!id){
+  let functions;try{functions=normalizeMemberFunctions(b.functions);}catch(e){fail(400,e.message);}
   if(!canAssignTeamRole(m.role,role))fail(403,'Toto oprávnění nemůžete přidělit.');
   if(typeof b.name!=='string'||!b.name.trim()||b.name.length>160)fail(400,'Vyplňte jméno kolegy.');
   const email=typeof b.email==='string'&&b.email.trim()?b.email.trim().toLowerCase():userId+'@users.invalid';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)fail(400,'Zkontrolujte e-mail.');
@@ -111,6 +113,7 @@ export async function handleLocalAccounts(request,env,m,h){
   let disciplines=[];if(m._workspace){try{disciplines=normalizeDisciplines(b.disciplines||[m._workspace.selectedDiscipline]);}catch(e){fail(400,e.message);}}
   statements.push(env.DB.prepare('INSERT INTO members(user_id,email,name,role,created_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM members WHERE user_id=? AND role=?) AND (SELECT (SELECT count(*) FROM members)+(SELECT count(*) FROM invitations))<?').bind(userId,email,b.name.trim(),role,now,m.user_id,m.role,m._workspace?10000:h.maxUsers||100));
   const gate='EXISTS(SELECT 1 FROM members WHERE user_id=? AND created_at=?)';
+  statements.push(env.DB.prepare('INSERT INTO settings(key,value,version) SELECT ?,?,1 WHERE '+gate).bind('member-functions:'+userId,JSON.stringify({functions,updatedBy:m.user_id,updatedAt:now}),userId,now));if(functions.includes('driver'))statements.push(env.DB.prepare('INSERT INTO vehicle_drivers(user_id,enabled,vehicle_id,version,updated_at,updated_by) SELECT ?,1,NULL,1,?,? WHERE '+gate).bind(userId,now,m.user_id,userId,now));
   if(m._workspace){for(const discipline of disciplines){statements.push(env.DB.prepare('INSERT INTO member_disciplines(user_id,discipline) SELECT ?,? WHERE '+gate).bind(userId,discipline,userId,now),env.DB.prepare('INSERT INTO workspace_member_grants(user_id,organization_id,original_role) SELECT ?,id,? FROM workspace_organizations WHERE workspace_id=? AND discipline=? AND '+gate).bind(userId,role,m._workspace.workspaceId,discipline,userId,now));}statements.push(env.DB.prepare("INSERT INTO workspace_entity_versions(entity,entity_id,version) SELECT 'member',?,1 WHERE "+gate).bind(userId,userId,now),env.DB.prepare('UPDATE workspaces SET authorization_revision=authorization_revision+1,updated_at=? WHERE id=? AND '+gate).bind(now,m._workspace.workspaceId,userId,now));}
  }
  const hash=await hashLocalPassword(password),version=(creds?.version||0)+1;

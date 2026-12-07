@@ -1,6 +1,6 @@
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {bindDialogBack} from './view-back-stack.js';
-import {openContinuousCamera} from './continuous-camera.js';
+import {openContinuousCamera} from './continuous-camera.js?v=team-upgrades-v46';
 import {packLocalPhotos,unpackLocalPhotos} from './photo-storage.js?v=workspace-roles-v1';
 import {readFromServer} from './io.js?v=workspace-roles-v1';
 const PHOTO_PHASES={before:'Před realizací',during:'Průběh montáže',after:'Hotová realizace'};

@@ -9,13 +9,13 @@ import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-plann
 import {bindDialogBack,pushViewBack} from './view-back-stack.js';
 import {completionMiniMarkup} from './job-completion-model.js?v=completion-v1';
 import {openQuickJobNote} from './job-quick-note-ui.js?v=technician-v26';
-import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=company-reports-v41';
+import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=team-upgrades-v46';
 import {assignmentFiles} from './job-attachments-ui.js?v=technician-v26';
 import {mountJobInvoices} from './job-invoices-ui.js?v=invoice-read-v1';
 import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=completion-v1';
 import {createJobTimeUI} from './job-time-ui.js?v=arrival-recovery-v44';
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
-import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=field-ui-v1';
+import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=team-upgrades-v46';
 import {createJobDiaryUI} from './job-diary-ui.js?v=diary-members-v1';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
@@ -46,8 +46,8 @@ import {ownCloseoutPending,travelMessage,travelSmsLink,travelArrivalLabel,jobPro
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {closeDialog} from './dialog.js?v=workspace-roles-v1';
 import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=workspace-roles-v1';
-import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=company-reports-v41';
-import {createJobPhotosUI} from './job-photos-ui.js?v=app-photo-fallback-v1';
+import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=team-upgrades-v46';
+import {createJobPhotosUI} from './job-photos-ui.js?v=team-upgrades-v46';
 import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));
 const JOB_STATES={planned:'Naplánováno',on_way:'Na cestě',in_progress:'Probíhá',done:'Hotovo',incomplete:'Nedokončeno'};

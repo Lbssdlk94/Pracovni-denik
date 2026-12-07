@@ -1,6 +1,6 @@
 import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
-import {peekCachedJobs} from './cloud.js?v=arrival-recovery-v44';
+import {peekCachedJobs} from './cloud.js?v=team-upgrades-v46';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 

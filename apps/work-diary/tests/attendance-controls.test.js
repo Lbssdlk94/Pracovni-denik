@@ -16,7 +16,7 @@ test('Midnight keeps departure missing, fences timers, allows next day and resto
  set('2026-12-05T08:00');r=await call('/api/attendance/punch',people.worker,'POST',punch('newday'));assert.equal(r.status,200,JSON.stringify(r));
  r=await call('/api/jobs/job/time/actions',people.worker,'POST',{operationId:'new-work',action:'work',at:now(),workers:[{userId:people.worker.id,version:2}]});assert.equal(r.status,200,JSON.stringify(r));
  r=await call('/api/attendance/corrections',people.worker,'POST',{id:'correction',shiftId:'shift',version:row.version,startAt:row.start_at,endAt:attendanceInstant('2026-12-04T16:00'),reasonCode:'dead_phone'});assert.equal(r.status,200,JSON.stringify(r));
- r=await call('/api/attendance/corrections/correction/review',people.owner,'POST',{decision:'approve'});assert.equal(r.status,200,JSON.stringify(r));
+ const repairPreview=await call('/api/attendance/corrections/correction/preview',people.owner);r=await call('/api/attendance/corrections/correction/review',people.owner,'POST',{decision:'approve',adjustActivities:true,repairToken:repairPreview.token});assert.equal(r.status,200,JSON.stringify(r));
  row=env.sqlite.prepare("SELECT * FROM attendance_shifts WHERE id='shift'").get();assert.equal(row.suspended_at,null);assert.equal(row.end_at,attendanceInstant('2026-12-04T16:00'));assert.equal(row.review_state,'approved');assert.equal(attendanceDuration({startAt:row.start_at,endAt:row.end_at,reviewState:row.review_state},'2026-12'),8*3600000);
  const oldInterval=env.sqlite.prepare("SELECT * FROM job_time_intervals WHERE shift_id='shift'").get();assert.equal(oldInterval.end_at,row.end_at);assert.equal(oldInterval.suspended_at,null);assert.equal((await timeState(env,people.worker.id)).active.shiftId,'newday');
 }));

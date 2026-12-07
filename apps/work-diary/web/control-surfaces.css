@@ -135,3 +135,7 @@
 @media (forced-colors: active) {
   :is(#app, dialog) :is(button, a.text-link, summary) { border-color: ButtonText; }
 }
+
+/* The attendance driver question uses its own dialog, preserving the arrival form underneath. */
+.attendance-driver-dialog{box-sizing:border-box;width:min(34rem,calc(100dvw - 24px));max-width:calc(100dvw - 24px);max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:20px;padding:24px;color:var(--ink,#183f36)}
+.attendance-driver-dialog form{min-width:0}.attendance-driver-dialog select{max-width:100%;width:100%;box-sizing:border-box}.attendance-driver-dialog .modal-actions{display:flex;flex-wrap:wrap;gap:12px}.attendance-driver-dialog button{white-space:normal}

@@ -1,3 +1,5 @@
+import {playFeedback} from './feedback-sound.js?v=team-upgrades-v46';
+import {chooseAttendanceDriver} from './attendance-driver-ui.js?v=team-upgrades-v46';
 import {createJobTimeClient} from './job-time-client.js?v=arrival-recovery-v44';
 import {createDirectoryCache,directoryPath,DIRECTORY_CACHE_KEY} from './directory-cache.js?v=offline-directory-v1';
 import {createScopedReadCache} from './scoped-read-cache.js?v=fast-read-v1';
@@ -44,12 +46,14 @@ export const warmJobMonths=()=>workspaceBlocked?Promise.resolve():jobListCache.w
 export async function request(path,options={}){
  if(workspaceBlocked)throw workspaceResetError();
  const route=path.split('?')[0],method=(options.method||'GET').toUpperCase();
+ let attendancePunch=null;if(route==='/api/attendance/punch'&&method==='POST'){attendancePunch=JSON.parse(options.body);if(attendancePunch.kind==='arrival'&&identity?.user)await chooseAttendanceDriver({db:{request},session:session()});}
+ if(route.startsWith('/api/attendance')&&method!=='GET'){readCache.invalidate();await jobListCache.invalidate();}
  const changesJobs=method!=='GET'&&method!=='HEAD'&&/^\/api\/(?:jobs|customers|gardens|inquiries|subscriptions|tariffs|members|features|local-accounts|workspace\/members)(?:\/|$)/.test(route);
  if(method!=='GET'&&method!=='HEAD'&&(/^\/api\/(?:customers|gardens|inquiries|members|features|local-accounts|workspace\/members)(?:\/|$)/.test(route)||/^\/api\/jobs(?:\/[-\w]{1,100})?$/.test(route)))await directoryCache.invalidate();
  if(changesJobs)readCache.invalidate();
  if(changesJobs)jobListCache.beginChange();
  if(route==='/api/jobs'&&method==='GET')return jobListCache.request(path,options);
- try{const result=await (directoryPath(path)&&method==='GET'?directoryCache.request(path,options):readCache.request(path,options));if(changesJobs)await jobListCache.changed(result,route,method);return result;}catch(error){if(error.status===401||[403,404].includes(error.status)&&/^\/api\/(?:jobs|customers|gardens)(?:\/|$)/.test(route))await directoryCache.invalidate();if((error.status===401||error.status===403&&(route==='/api/me'||route.startsWith('/api/jobs'))||error.status===404&&/^\/api\/jobs\//.test(route))&&!workspaceReconciling){await jobListCache.invalidate();if(route.startsWith('/api/jobs/'))window.dispatchEvent(new CustomEvent('job-cache-denied',{detail:{error}}));}throw error;}
+ try{const result=await (directoryPath(path)&&method==='GET'?directoryCache.request(path,options):readCache.request(path,options));if(changesJobs)await jobListCache.changed(result,route,method);if(attendancePunch&&!result.replayed)playFeedback(attendancePunch.kind);return result;}catch(error){if(error.status===401||[403,404].includes(error.status)&&/^\/api\/(?:jobs|customers|gardens)(?:\/|$)/.test(route))await directoryCache.invalidate();if((error.status===401||error.status===403&&(route==='/api/me'||route.startsWith('/api/jobs'))||error.status===404&&/^\/api\/jobs\//.test(route))&&!workspaceReconciling){await jobListCache.invalidate();if(route.startsWith('/api/jobs/'))window.dispatchEvent(new CustomEvent('job-cache-denied',{detail:{error}}));}throw error;}
 }
 async function serverRequest(path,options={}){
   if(workspaceBlocked)throw workspaceResetError();
