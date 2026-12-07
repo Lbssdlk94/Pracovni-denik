@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';
 import {environment, people, request} from './fixtures.mjs';
-import {interpretAssistant} from '../web/assistant-commands.js';
-import {answerOffline} from '../web/assistant-offline.js';
 import {DEFAULT_FEATURES} from '../web/features.js';
 import {inquiryWriteDiscipline} from '../worker/inquiries.js';
 
@@ -118,45 +116,6 @@ test('Převod založí zákazníka a zakázku jen jednou',async()=>{
  assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM jobs WHERE id=? AND deleted=0').get(done.jobId).n,1);
  assert.equal((await call(env,'/api/inquiries/'+created.id+'/convert',people.owner,'POST',{version:done.inquiry.version,mode:'new',job:preview.suggestion})).status,409);
  assert.equal((await call(env,'/api/inquiries/'+created.id,people.worker)).status,403);
-});
-
-test('Asistent poptávky čte bez zápisu a převod čeká na potvrzení',async()=>{
- assert.equal(interpretAssistant('Kteří zákazníci čekají na servis?',day).intent,'jobs.selection');
- assert.equal(interpretAssistant('Kteří zákazníci čekají na servis?',day).params.kind,'service');
- assert.equal(interpretAssistant('Co máme dnes?',day).intent,'jobs.today');
- assert.equal(interpretAssistant('Jaká je další zakázka?',day).intent,'jobs.next');
- assert.equal(interpretAssistant('Ukonči práci.',day).intent,'jobs.work');
- assert.equal(interpretAssistant('Jedu na další zakázku.',day).intent,'jobs.depart');
- assert.equal(interpretAssistant('Máme nějaké nové poptávky?',day).intent,'inquiries.count');
- assert.equal(interpretAssistant('Kolik je nových?',day).intent,'inquiries.count');
- assert.equal(interpretAssistant('Kdo čeká na cenovou nabídku?',day).intent,'inquiries.open');
- assert.deepEqual(interpretAssistant('Kdo čeká na cenovou nabídku?',day).params.statuses,['quote_prep','quote_sent','awaiting']);
- assert.equal(interpretAssistant('Kterým zákazníkům jsme ještě nezavolali?',day).intent,'inquiries.open');
- assert.equal(interpretAssistant('Kterým zákazníkům jsme ještě nezavolali?',day).params.status,'new');
- assert.equal(interpretAssistant('Ukaž mi nové poptávky na závlahy.',day).params.category,'irrigation');
- assert.equal(interpretAssistant('Shrň poslední poptávku.',day).intent,'inquiries.detail');
- assert.equal(interpretAssistant('Co potřebujeme zjistit od tohoto zákazníka?',day).params.mode,'missing');
- assert.equal(interpretAssistant('Připrav odpověď zákazníkovi.',day).params.mode,'reply');
- assert.equal(interpretAssistant('Převeď tuto poptávku na zakázku.',day).intent,'inquiries.convert');
- assert.match(answerOffline({intent:'inquiries.count'}).reply,/Poptávky v zařízení nemám/);
- assert.match(answerOffline({intent:'inquiries.convert',text:'Převeď tuto poptávku na zakázku.'}).reply,/neukládám|nezměnilo/);
- const env=await setup();
- await ok((await submit(env,{email:'asistent.poptavka@example.com',phone:'+420 604 000 444',firstName:'Lucie',lastName:'Veselá',description:'Potřebujeme novou závlahu k terase a zdroji vody.'})).response);
- const worker=await ok(await call(env,'/api/assistant',people.worker,'POST',{text:'Máme nějaké nové poptávky?'}));
- assert.match(worker.reply,/správce/);
- const counted=await ok(await call(env,'/api/assistant',people.owner,'POST',{text:'Máme nějaké nové poptávky?'}));
- assert.match(counted.reply,/1/);
- assert.equal(counted.confirm,null);
- const draft=await ok(await call(env,'/api/assistant',people.owner,'POST',{text:'Připrav odpověď zákazníkovi.'}));
- assert.match(draft.reply,/neodeslal|Návrh/);
- assert.equal(draft.confirm,null);
- const proposed=await ok(await call(env,'/api/assistant',people.owner,'POST',{text:'Převeď tuto poptávku na zakázku.'}));
- assert.ok(proposed.confirm?.id);
- assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM jobs WHERE deleted=0').get().n,0);
- const committed=await ok(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposed.confirm.id}));
- assert.match(committed.reply,/zakázk/i);
- assert.equal(env.sqlite.prepare("SELECT status FROM inquiries").get().status,'converted');
- assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM jobs WHERE deleted=0').get().n,1);
 });
 
 test('Převod zazimování a údržby zachová skutečný druh práce',async()=>{

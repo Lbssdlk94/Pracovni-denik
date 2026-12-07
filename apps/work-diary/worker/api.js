@@ -318,6 +318,35 @@ async function workspaceRawApi(request,env,ctx){
       if(!result.meta.changes)fail(409,'Nastavení mezitím změnil jiný správce. Načtěte aktuální nastavení a zkuste to znovu.');
       return json({features,featuresVersion:version+1});
     }
+    // Dashboard preferences: presentation only; never grant access to modules.
+    const dashboardMatch=path.match(/^\/api\/dashboard-tiles(?:\/([-a-zA-Z0-9_]{1,100}))?$/);
+    if(dashboardMatch){
+      const targetId=dashboardMatch[1]||m.user_id;
+      const isSelf=targetId===m.user_id;
+      const target=isSelf?m:await one(env.DB,'SELECT user_id,role FROM members WHERE user_id=?',targetId);
+      if(!target)fail(404,'Člen nebyl nalezen.');
+      const mayEdit=['owner','administrator'].includes(m.role)&&target.role==='worker'&&!isSelf&&!request.headers.get('x-work-diary-preview-role');
+      if(!isSelf&&!mayEdit)fail(403,'Nastavení dlaždic může měnit administrátor pracovníka.');
+      const key='dashboard-tiles:'+targetId;
+      const allowed=new Set(['today','jobs','attendance','calendar','materials','gardens','vehicles','defects','protocols','subscriptions']);
+      if(method==='GET'){
+        const row=await one(env.DB,'SELECT value,version FROM settings WHERE key=?',key);
+        let tiles=null;try{const value=JSON.parse(row?.value||'null');if(Array.isArray(value))tiles=value.filter(x=>allowed.has(x)).slice(0,4);}catch{}
+        return json({tiles:target.role==='worker'?tiles:null,version:row?.version||0});
+      }
+      if(method==='PUT'){
+        if(!mayEdit)fail(403,'Nastavení dlaždic může měnit pouze administrátor pracovníka.');
+        const {features}=await featureSettingsOnce();if(!features.teamManagement)fail(403,'Správa týmu je vypnutá.');
+        const b=await body(request,2000),version=expectedVersion(b.version);
+        if(b.tiles!==null&&(!Array.isArray(b.tiles)||b.tiles.length>4||new Set(b.tiles).size!==b.tiles.length||b.tiles.some(x=>!allowed.has(x))))fail(400,'Vyberte nejvýše čtyři různé dlaždice.');
+        const guard="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role='worker') AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role=?)";
+        const args=[targetId,m.user_id,m.role],value=JSON.stringify(b.tiles);
+        const result=version===0?await execute(env.DB,"INSERT OR IGNORE INTO settings(key,value,version) SELECT ?,?,1 WHERE "+guard,key,value,...args):await execute(env.DB,"UPDATE settings SET value=?,version=version+1 WHERE key=? AND version=? AND "+guard,value,key,version,...args);
+        if(!result.meta.changes)fail(409,'Nastavení se mezitím změnilo. Načtěte jej znovu.');
+        return json({tiles:b.tiles,version:version+1});
+      }
+      fail(405,'Nepodporovaná metoda.');
+    }
     if(path==='/api/team'&&method==='GET'){checkManage(m);return json({members:(await all(env.DB,'SELECT user_id,email,name,role,created_at,(SELECT json_group_array(md.discipline) FROM member_disciplines md WHERE md.user_id=members.user_id) AS disciplines,(SELECT version FROM workspace_entity_versions v WHERE v.entity=\'member\' AND v.entity_id=members.user_id) AS membership_version,EXISTS(SELECT 1 FROM guest_access a WHERE a.user_id=members.user_id) AS personal_link FROM members ORDER BY created_at')).map(v=>({id:v.user_id,email:v.email,name:v.name,role:v.role,createdAt:v.created_at,personalLink:!!v.personal_link,...(m._workspace?{disciplines:JSON.parse(v.disciplines||'[]'),membershipVersion:v.membership_version||0}:{})})),invitations:await all(env.DB,'SELECT email,role,created_at,access_token_hash IS NOT NULL AS personal_link FROM invitations ORDER BY created_at')});}
     if(path==='/api/invitations'&&method==='POST'){
       checkManage(m);if(await passwordOnly(env))fail(403,'Použijte vytvoření účtu jménem a heslem.');const b=await body(request,1000),email=validEmail(b.email),role=validRole(b.role),mode=b.mode??'chatgpt';if(!['chatgpt','link'].includes(mode))fail(400,'Vyberte způsob připojení kolegy.');if(mode==='link')fail(403,'Přihlášení osobním odkazem bylo zrušeno. Vytvořte účet jménem a heslem.',{code:'access_link_disabled'});

@@ -69,13 +69,81 @@ struct APITeamContent:View {
     let member:APIValue
     @Binding var action:APIDomainAction?
     @State private var reset=false
+    @State private var editTiles=false
     var roleChoices:String{store.owner ? "administrator:Administrátor|admin:Správce|worker:Pracovník|reader:Čtenář" : store.role=="administrator" ? "admin:Správce|worker:Pracovník|reader:Čtenář" : "worker:Pracovník|reader:Čtenář"}
     var body:some View{VStack(alignment:.leading,spacing:18){Text(member["name"].string).font(.title2.bold());Text(member["email"].string);Text(["owner":"Vlastník","administrator":"Administrátor","admin":"Správce","worker":"Pracovník","reader":"Čtenář"][member["role"].string] ?? member["role"].string)
         if store.manager && member["role"].string != "owner"{Button("Změnit roli"){action=APIDomainAction(title:"Oprávnění kolegy",path:"/api/members/"+member.id,method:"PATCH",fields:[.choice("role","Oprávnění",roleChoices)],value:.object(["role":member["role"]]))};if !store.me["workspace"].isNull{Button("Změnit příslušnost k oborům"){action = .membership(record:member,kind:"members")}}}
         if store.role=="administrator"{Button("Obnovit heslo"){reset=true}}
+        if ["owner","administrator"].contains(store.role) && !store.isRolePreview && store.enabled("teamManagement") && member["role"].string=="worker" && member.id != store.userID {Button("Upravit úvodní obrazovku"){editTiles=true}}
         if store.manager && store.enabled("vehicles"){Button("Řidič a přiřazené auto"){Task{await driver()}}}
-    }.diaryCard().sheet(isPresented:$reset){APILocalAccountEditor(store:store,member:member)}}
+    }.diaryCard().sheet(isPresented:$reset){APILocalAccountEditor(store:store,member:member)}.sheet(isPresented:$editTiles){APIDashboardTilesEditor(store:store,member:member)}}
     func driver()async{do{let response=try await store.get("/api/vehicles/drivers"),current=response["drivers"].array.first{$0["userId"].string==member.id} ?? .object(["version":.n(0),"enabled":.bool(false)]);action=APIDomainAction(title:"Řidič",path:"/api/vehicles/drivers/"+member.id,method:"PUT",fields:APIResource(entity:.drivers).fields,value:.object(["operationId":.s(UUID().uuidString),"version":current["version"],"enabled":current["enabled"],"vehicleId":current["vehicleId"]]))}catch{store.error=error.localizedDescription}}
+}
+
+struct APIDashboardTilesEditor:View {
+    @ObservedObject var store:APIStore
+    let member:APIValue
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection=["today","jobs","attendance","calendar"]
+    @State private var version=APIValue.n(0)
+    @State private var ready=false
+    @State private var busy=false
+    @State private var problem:String?
+    private let options=[("","Bez dlaždice"),("today","Dnešní návštěvy"),("jobs","Zakázky"),("attendance","Docházka"),("calendar","Kalendář"),("materials","Materiál"),("gardens","Zahrady"),("vehicles","Vozidla"),("defects","Závady"),("protocols","Servisní protokoly"),("subscriptions","Předplatné")]
+    private var permitted:Bool{["owner","administrator"].contains(store.role) && !store.isRolePreview && store.enabled("teamManagement") && member["role"].string=="worker" && member.id != store.userID}
+    private var path:String{"/api/dashboard-tiles/"+member.id}
+    private var chosen:[String]{selection.filter{ !$0.isEmpty }}
+    private var duplicate:Bool{Set(chosen).count != chosen.count}
+    var body:some View {
+        NavigationStack {
+            Form {
+                Section{Text(member["name"].string).font(.headline);Text("Vyberte až čtyři dlaždice v pořadí zleva doprava. Vypnuté moduly se pracovníkovi nezobrazí.").font(.footnote).foregroundStyle(.secondary)}
+                if ready {
+                    Section("Dlaždice"){
+                        ForEach(0..<4,id:\.self){index in
+                            Picker("Dlaždice "+String(index+1),selection:$selection[index]){
+                                ForEach(options.indices,id:\.self){i in Text(options[i].1).tag(options[i].0)}
+                            }.disabled(busy || !permitted)
+                        }
+                        if duplicate{Text("Každou dlaždici lze použít pouze jednou.").foregroundStyle(DiaryStyle.warning)}
+                    }
+                    Section("Náhled pořadí"){
+                        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:8){
+                            ForEach(Array(chosen.enumerated()),id:\.offset){_,key in
+                                Text(options.first(where:{$0.0==key})?.1 ?? key).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:52).background(DiaryStyle.soft,in:RoundedRectangle(cornerRadius:12))
+                            }
+                        }
+                    }
+                    Section{
+                        Button("Uložit"){Task{await save(reset:false)}}.disabled(busy || duplicate || !permitted || !store.online)
+                        Button("Obnovit výchozí rozložení"){Task{await save(reset:true)}}.disabled(busy || !permitted || !store.online)
+                    }
+                }else if busy{ProgressView("Načítám nastavení…")}
+                else{Button("Načíst znovu"){Task{await load()}}.disabled(!permitted)}
+                if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
+            }.navigationTitle("Úvodní obrazovka").navigationBarTitleDisplayMode(.inline).toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}.disabled(busy)}}
+        }.interactiveDismissDisabled(busy).task{await load()}
+    }
+    private func load()async{
+        guard permitted,!busy else{return};busy=true;ready=false;defer{busy=false}
+        let scope=store.scope
+        do{
+            let result=try await store.get(path,refresh:true)
+            guard scope==store.scope,permitted else{return}
+            let values=result["tiles"].isNull ? ["today","jobs","attendance","calendar"] : result["tiles"].array.map{$0.string}
+            selection=Array(values.prefix(4));while selection.count<4{selection.append("")}
+            version=result["version"];ready=true;problem=nil
+        }catch{problem=error.localizedDescription}
+    }
+    private func save(reset:Bool)async{
+        guard ready,permitted,!busy,store.online,reset || !duplicate else{return}
+        busy=true;defer{busy=false};let scope=store.scope
+        do{
+            let value:APIValue=reset ? .null : .array(chosen.map{.s($0)})
+            _=try await store.write(path,method:"PUT",body:.object(["tiles":value,"version":version]))
+            guard scope==store.scope else{return};dismiss()
+        }catch{problem=error.localizedDescription}
+    }
 }
 struct APILocalAccountEditor:View {
     @ObservedObject var store:APIStore

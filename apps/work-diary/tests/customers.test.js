@@ -58,3 +58,55 @@ test('Garden links recheck manager rights at mutation time and honor feature con
  const env=await setup();await call(env,'/api/gardens',people.owner,'POST',{id:'g',name:'Zahrada',address:'',notes:''});env.sqlite.prepare("UPDATE gardens SET customer_id=NULL WHERE id='g'").run();const prepare=env.DB.prepare;env.DB.prepare=sql=>{if(sql.startsWith('UPDATE gardens SET customer_id='))env.sqlite.exec("UPDATE members SET role='worker' WHERE user_id='admin-id'");return prepare(sql);};assert.equal((await call(env,'/api/gardens/g/customer',people.admin,'PATCH',{version:1,customerId:'c1'})).status,409);assert.equal(env.sqlite.prepare("SELECT customer_id FROM gardens WHERE id='g'").get().customer_id,null);env.DB.prepare=prepare;
  const f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{version:f.featuresVersion,features:{...f.features,gardens:false}});assert.equal((await call(env,'/api/gardens/g/customer',people.owner,'PATCH',{version:1,customerId:'c1'})).status,403);assert.deepEqual((await(await call(env,'/api/customers/c1')).json()).customer.gardens,[]);
 });
+
+test('Reliability is persisted for managers, validated, hidden from colleagues and preserved by legacy writes',async()=>{
+ const env=await setup();
+ try{
+  const get=async(p=people.owner,id='c1')=>(await(await call(env,'/api/customers/'+id,p)).json()).customer;
+  const fields=c=>[c.reliabilityStatus,c.reliabilityReason,c.reliabilityNote];
+  assert.deepEqual(fields(await get()),['unverified',null,null]);
+  const update=customer({version:1,reliabilityStatus:'problematic',reliabilityReason:'late_payment',reliabilityNote:'Platba dorazila pozdě.'});
+  assert.equal((await call(env,'/api/customers/c1',people.admin,'PUT',update)).status,200);
+  assert.deepEqual(fields(await get()),['problematic','late_payment','Platba dorazila pozdě.']);
+  assert.deepEqual(fields((await list(env,people.admin)).find(c=>c.id==='c1')),fields(await get()));
+  assert.equal((await call(env,'/api/customers/c1',people.owner,'PUT',customer({version:2,name:'Nové jméno'}))).status,200);
+  assert.deepEqual(fields(await get()),['problematic','late_payment','Platba dorazila pozdě.']);
+  for(const patch of [{reliabilityStatus:'bad'},{reliabilityStatus:null},{reliabilityReason:'bad'},{reliabilityNote:123},{reliabilityNote:'x'.repeat(2001)}]){
+   assert.equal((await call(env,'/api/customers/c1',people.owner,'PUT',customer({version:3,...patch}))).status,400);
+  }
+  assert.equal((await call(env,'/api/jobs/j1',people.owner,'PUT',job())).status,200);
+  const privateKeys=['reliabilityStatus','reliabilityReason','reliabilityNote'];
+  for(const p of [people.worker,people.reader]){
+   if(p===people.reader)assert.equal((await call(env,'/api/jobs/j1',people.owner,'PUT',job({version:1,assignedTo:p.id}))).status,200);
+   const visible=await get(p);
+   assert.ok(visible);
+   assert.ok(privateKeys.every(k=>!Object.hasOwn(visible,k)));
+   const listed=(await list(env,p)).find(c=>c.id==='c1');assert.ok(privateKeys.every(k=>!Object.hasOwn(listed,k)));
+   assert.equal((await call(env,'/api/customers/c1',p,'PUT',customer({version:3,reliabilityStatus:'reliable'}))).status,403);
+  }
+  const preview=await api(request('/api/customers/c1',people.owner,'GET',undefined,{'x-work-diary-preview-role':'worker'}),env,ctx);
+  assert.equal(preview.status,200);
+  const previewDTO=(await preview.json()).customer;assert.ok(privateKeys.every(k=>!Object.hasOwn(previewDTO,k)));
+  const denied=await api(request('/api/customers/c1',people.owner,'PUT',customer({version:3,reliabilityStatus:'reliable'}),{'x-work-diary-preview-role':'worker'}),env,ctx);
+  assert.equal(denied.status,403);
+  assert.equal((await call(env,'/api/customers/c1',people.admin,'PUT',customer({version:3,reliabilityStatus:'unverified',reliabilityReason:'',reliabilityNote:''}))).status,200);
+  assert.deepEqual(fields(await get()),['unverified',null,null]);
+ }finally{env.sqlite.close();}
+});
+
+test('Reliability creation and replay are atomic; mismatched explicit ratings conflict',async()=>{
+ const env=await setup();
+ try{
+  const value=customer({name:'Nový zákazník',reliabilityStatus:'reliable',reliabilityReason:'smooth',reliabilityNote:'Bez potíží'});
+  const first=await call(env,'/api/customers/rating-new',people.owner,'PUT',value);
+  assert.equal(first.status,200,await first.clone().text());
+  assert.equal((await first.json()).customer.reliabilityStatus,'reliable');
+  const retry=await call(env,'/api/customers/rating-new',people.owner,'PUT',value);
+  assert.equal(retry.status,200);
+  assert.equal((await retry.json()).replayed,true);
+  assert.equal((await call(env,'/api/customers/rating-new',people.owner,'PUT',{...value,reliabilityStatus:'unreliable'})).status,409);
+  const legacy={...value};for(const key of ['reliabilityStatus','reliabilityReason','reliabilityNote'])delete legacy[key];
+  assert.equal((await call(env,'/api/customers/rating-new',people.owner,'PUT',legacy)).status,200);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM gardens WHERE customer_id='rating-new'").get().n,1);
+ }finally{env.sqlite.close();}
+});

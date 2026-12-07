@@ -95,6 +95,8 @@ targets:
         NSPhotoLibraryAddUsageDescription: Vyfocené účtenky ukládáme také do Fotek ve vašem iPhonu.
         NSPhotoLibraryUsageDescription: Vyberte fotografie, které chcete připojit k pracovnímu záznamu.
         NSLocationWhenInUseUsageDescription: Poloha se používá při evidenci docházky, navigaci a označení místa práce.
+        NSSpeechRecognitionUsageDescription: Hlas slouží jen k nadiktování příkazu pracovnímu asistentovi v této aplikaci.
+        NSMicrophoneUsageDescription: Mikrofon slouží k hlasovému zadání příkazu pracovnímu asistentovi.
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:

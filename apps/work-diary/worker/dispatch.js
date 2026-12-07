@@ -29,6 +29,9 @@ export async function handleDispatch(request,env,m,h){
  const attachmentPrefix='[dispatch-file:v1:';
  const parseAttachment=dispatchParseAttachment;
  const unpackAttachment=value=>{const raw=value.startsWith(urgentPrefix+'\n')?value.slice(urgentPrefix.length+1):value;const link=decodeJob(raw);return parseAttachment(link?link.text:raw);};
+ const visibleMessage=(cid,mid)=>read("SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND msg.id=? AND "+dispatchAccess,cid,mid,actor);
+ const emojis=['👍','❤️','✅','😂','😮','🙏'];
+ const preview=r=>{const raw=r.body.startsWith(urgentPrefix+'\n')?r.body.slice(urgentPrefix.length+1):r.body;const link=decodeJob(raw);const file=parseAttachment(link?link.text:raw);return (file?file.text||'Příloha':link?link.text||'Zakázka':raw).slice(0,160);};
  const message=async r=>{
   const urgent=r.body.startsWith(urgentPrefix+'\n'),raw=urgent?r.body.slice(urgentPrefix.length+1):r.body,link=decodeJob(raw),dto={id:r.id,conversationId:r.conversation_id,authorId:r.author_id,authorName:r.author_name||'',text:link?link.text:raw,createdAt:r.created_at,readCount:Number(r.read_count||0)};
   if(link){dto.jobUnavailable=true;if(h.features?.jobs!==false){const job=await read("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE j.id=? AND c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline)",link.id,r.conversation_id,actor,actor);if(job){dto.job={id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,status:job.status};dto.jobUnavailable=false;if(link.decision)dto.jobDecision=link.decision;}}}
@@ -42,6 +45,9 @@ export async function handleDispatch(request,env,m,h){
     dto.acknowledgements=await rows("SELECT recipient.user_id AS userId,recipient.name AS name,a.acknowledged_at AS acknowledgedAt"+(dto.job?ackAudience:urgentAudience)+" ORDER BY recipient.name,recipient.user_id",...(dto.job?[dto.job.id]:[]),r.id,r.conversation_id,r.author_id);
    }
   }
+  dto.reactions=await rows("SELECT dr.emoji,count(*) AS count,max(CASE WHEN dr.user_id=? THEN 1 ELSE 0 END) AS mine FROM dispatch_reactions dr JOIN members recipient ON recipient.user_id=dr.user_id JOIN dispatch_conversations c ON c.id=? WHERE dr.message_id=? AND "+dispatchScope('recipient')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=recipient.user_id)) GROUP BY dr.emoji",actor,r.conversation_id,r.id);
+  dto.pinned=!!await read("SELECT 1 FROM dispatch_pins WHERE message_id=?",r.id);
+  if(r.reply_to){const original=await visibleMessage(r.conversation_id,r.reply_to);if(original)dto.replyTo={id:original.id,authorName:original.author_name,text:preview(original)};}
   return dto;
  };
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
@@ -79,6 +85,34 @@ export async function handleDispatch(request,env,m,h){
  if(path==='/api/dispatch/conversations/unread'&&method==='GET'){
   const result=await read("SELECT COALESCE(SUM("+unread+"),0) AS total FROM dispatch_conversations c WHERE "+dispatchAccess,actor,actor,actor);
   return respond({unreadCount:Number(result.total||0)});
+ }
+ const interaction=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages\/([-\w]{1,100})\/(reaction|pin)$/);
+ if(interaction&&method==='POST'){
+  const [cid,mid,action]=interaction.slice(1);
+  if(m._workspace?.state==='read_only')fail(403,'Režim pouze pro čtení.');
+  const row=await visibleMessage(cid,mid);if(!row)fail(404,'Zpráva není dostupná.');
+  const b=await body(request,1000);
+  if(action==='reaction'){
+   if(b?.emoji!==null&&!emojis.includes(b?.emoji))fail(400,'Neplatná reakce.');
+   if(b.emoji===null)await db.prepare("DELETE FROM dispatch_reactions WHERE message_id=? AND user_id=? AND EXISTS(SELECT 1 FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess+")").bind(mid,actor,cid,actor).run();
+   else await db.prepare("INSERT INTO dispatch_reactions(message_id,user_id,emoji) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=? AND c.id=? AND "+dispatchAccess+" ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji").bind(actor,b.emoji,mid,cid,actor).run();
+  }else{
+   if(!['owner','administrator','admin'].includes(m.role))fail(403,'Zprávy připíná správce.');
+   if(typeof b?.pinned!=='boolean')fail(400,'Neplatný stav připnutí.');
+   const gate=dispatchAccess+" AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN "+dispatchManagers+")";
+   if(b.pinned)await db.prepare("INSERT OR IGNORE INTO dispatch_pins(message_id,pinned_by,pinned_at) SELECT msg.id,?,? FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=? AND c.id=? AND "+gate).bind(actor,Date.now(),mid,cid,actor,actor).run();
+   else await db.prepare("DELETE FROM dispatch_pins WHERE message_id=? AND EXISTS(SELECT 1 FROM dispatch_conversations c WHERE c.id=? AND "+gate+")").bind(mid,cid,actor,actor).run();
+  }
+  const updated=await visibleMessage(cid,mid);if(!updated)fail(404,'Zpráva není dostupná.');return respond({message:await message(updated)});
+ }
+ const browse=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/(search|pinned)$/);
+ if(browse&&method==='GET'){
+  const [cid,kind]=browse.slice(1);
+  if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Konverzace není dostupná.');
+  const q=(url.searchParams.get('q')||'').trim().slice(0,100);
+  if(kind==='search'&&!q)return respond({messages:[]});
+  const found=await rows("SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND "+dispatchAccess+(kind==='pinned'?" AND EXISTS(SELECT 1 FROM dispatch_pins p WHERE p.message_id=msg.id)":" AND instr(lower(msg.body),lower(?))>0")+" ORDER BY msg.created_at DESC,msg.id DESC LIMIT 50",cid,actor,...(kind==='search'?[q]:[]));
+  const results=await Promise.all(found.map(message));return respond({messages:kind==='search'?results.filter(r=>r.text.toLocaleLowerCase('cs').includes(q.toLocaleLowerCase('cs'))):results});
  }
  const acknowledge=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages\/([-\w]{1,100})\/acknowledge$/);
  if(acknowledge&&method==='POST'){
@@ -167,8 +201,10 @@ export async function handleDispatch(request,env,m,h){
   const page=result.slice(0,50),last=page.at(-1);return respond({messages:await Promise.all(page.map(message)),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
  }
  if(method!=='POST')fail(405,'Nepodporovaná metoda.');
- const b=await body(request,7100000);if(!b||!idOk(b.id)||typeof b.text!=='string'||(!b.text.trim()&&!b.attachment)||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
+ const b=await body(request,7100000);if(!b||!idOk(b.id)||typeof b.text!=='string'||(!b.text.trim()&&!b.attachment&&b.jobId==null)||b.text.trim().length>4000)fail(400,'Neplatná zpráva.');
  const text=b.text.trim(),now=Date.now();
+ if(b.replyTo!=null&&(!idOk(b.replyTo)||b.replyTo===b.id||b.sendAt!=null))fail(400,'Neplatná odpověď.');
+ if(b.replyTo!=null&&!await visibleMessage(cid,b.replyTo))fail(404,'Původní zpráva není dostupná.');
  if(text.startsWith(jobPrefix)||text.startsWith(decisionPrefix)||text.startsWith(urgentPrefix)||text.startsWith(attachmentPrefix))fail(400,'Neplatný formát zprávy.');
  let value=text,upload=null;
  if(b.attachment!=null){
@@ -210,9 +246,9 @@ export async function handleDispatch(request,env,m,h){
   if(!env.BUCKET)fail(503,'Úložiště není dostupné.');
   await env.BUCKET.put(upload.key,upload.bytes,{httpMetadata:{contentType:'application/octet-stream'},onlyIf:{etagDoesNotMatch:'*'}});
  }
- await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at) SELECT ?,c.id,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND NOT EXISTS(SELECT 1 FROM dispatch_scheduled WHERE id=?) AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,cid,actor,b.id,b.jobDecision||b.urgent?1:0,actor,actor).run();
+ await db.prepare(`INSERT OR IGNORE INTO dispatch_messages(id,conversation_id,author_id,body,created_at,reply_to) SELECT ?,c.id,?,?,?,? FROM dispatch_conversations c WHERE c.id=? AND ${dispatchAccess} AND NOT EXISTS(SELECT 1 FROM dispatch_scheduled WHERE id=?) AND ( ?=0 OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers})) AND (c.kind<>'announcement' OR EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ${dispatchManagers}))`).bind(b.id,actor,value,now,b.replyTo??null,cid,actor,b.id,b.jobDecision||b.urgent?1:0,actor,actor).run();
  const row=await read('SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE msg.id=? AND c.id=? AND '+dispatchAccess,b.id,cid,actor);
- if(!row||row.author_id!==actor||row.body!==value)fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
+ if(!row||row.author_id!==actor||row.body!==value||(row.reply_to??null)!==(b.replyTo??null))fail(409,'Zprávu nelze uložit nebo se změnil přístup.');
  // Enqueue only generic notices for current authorized recipients, never message text.
  await db.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
  SELECT lower(hex(randomblob(16))),'dispatch:'||msg.id,recipient.user_id,'dispatch_message',msg.id,CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN 'Urgentní Dispečink' ELSE 'Dispečink' END,CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN 'Máte urgentní oznámení. Otevřete Dispečink.' ELSE 'Máte novou zprávu v Dispečinku.' END,msg.created_at

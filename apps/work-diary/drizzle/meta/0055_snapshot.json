@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "61fe0426-1a0f-4f3a-aa97-b09a66ff7ea0",
+  "id": "9a1f96d3-74d1-4fd0-bd82-5e7ccdd1d055",
   "prevId": "e98438b6-2292-44e4-bd72-33140d58ebd4",
   "tables": {
     "access_sessions": {
@@ -4368,44 +4368,6 @@
     "service_photos": {
       "name": "service_photos",
       "columns": {
-        "gallery_upload": {
-          "name": "gallery_upload",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "gallery_thumbnail_key": {
-          "name": "gallery_thumbnail_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "gallery_category": {
-          "name": "gallery_category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "gallery_note": {
-          "name": "gallery_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "gallery_version": {
-          "name": "gallery_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
         "id": {
           "name": "id",
           "type": "text",
@@ -7166,6 +7128,204 @@
         "workspace_revision": {
           "name": "workspace_revision",
           "value": "\"workspaces\".\"authorization_revision\">0"
+        }
+      }
+    },
+    "dispatch_conversations": {
+      "name": "dispatch_conversations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "discipline": {
+          "name": "discipline",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dispatch_kind": {
+          "name": "dispatch_kind",
+          "value": "\"dispatch_conversations\".\"kind\" IN ('direct','group','announcement','job')"
+        },
+        "dispatch_discipline": {
+          "name": "dispatch_discipline",
+          "value": "\"dispatch_conversations\".\"discipline\" IN ('local','irrigation','garden')"
+        }
+      }
+    },
+    "dispatch_members": {
+      "name": "dispatch_members",
+      "columns": {
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dispatch_members_user_idx": {
+          "name": "dispatch_members_user_idx",
+          "columns": [
+            "user_id",
+            "conversation_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dispatch_members_conversation_id_dispatch_conversations_id_fk": {
+          "name": "dispatch_members_conversation_id_dispatch_conversations_id_fk",
+          "tableFrom": "dispatch_members",
+          "tableTo": "dispatch_conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "dispatch_members_conversation_id_user_id_pk": {
+          "name": "dispatch_members_conversation_id_user_id_pk",
+          "columns": [
+            "conversation_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "dispatch_messages": {
+      "name": "dispatch_messages",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dispatch_messages_history_idx": {
+          "name": "dispatch_messages_history_idx",
+          "columns": [
+            "conversation_id",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dispatch_messages_conversation_id_dispatch_conversations_id_fk": {
+          "name": "dispatch_messages_conversation_id_dispatch_conversations_id_fk",
+          "tableFrom": "dispatch_messages",
+          "tableTo": "dispatch_conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dispatch_body": {
+          "name": "dispatch_body",
+          "value": "length(trim(\"dispatch_messages\".\"body\")) BETWEEN 1 AND 4000"
         }
       }
     }

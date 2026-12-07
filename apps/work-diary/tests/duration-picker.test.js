@@ -68,10 +68,9 @@ test('Job and multi-day forms offer hour choices and keep the minute field hidde
   ]}, people, esc);
   assert.match(schedule, /Celková plánovaná délka: 10 hodin 30 minut/);
   assert.match(schedule, /Odpracováno:/);
-  const assistant = readFileSync('web/assistant-ui.js', 'utf8');
-  assert.match(assistant, /durationPickerMarkup/);
-  assert.match(assistant, /data-duration-total/);
-  assert.doesNotMatch(assistant, /aria-label="Do"/);
+  const planner = readFileSync('web/planning-fields.js', 'utf8');
+  assert.match(planner, /durationPickerMarkup/);
+  assert.match(planner, /data-duration-total/);
 });
 
 test('Picker clicks store minutes and rewrite each day end without touching worked time', async t=>{

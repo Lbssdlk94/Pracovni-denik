@@ -104,9 +104,9 @@ test('Offline projection drops foreign intervals and migration 0062 preserves re
  assert.deepEqual(hidden.intervals.map(i=>i.id),['own']);assert.equal(hidden.states.find(s=>s.userId===people.admin.id).active,null);assert.equal(hidden.reviews.length,0);assert.equal('rates' in hidden,false);assert.equal(hidden.summary.total.workMs,1000);
  const kept=projectJobTime({canManage:true,canManageCosts:true,job:{id:'a',myTime:{userId:people.owner.id}},intervals:[{id:'own',userId:people.worker.id,kind:'work',startAt:1,endAt:1001},{id:'foreign',userId:people.admin.id,kind:'work',startAt:1,endAt:5001}],states:[],reviews:[]},[],'a');
  assert.equal(kept.intervals.length,2);
- const env=environment(':memory:',61),db=env.sqlite;
+ const env=environment(':memory:',66),db=env.sqlite;
  db.prepare("INSERT INTO job_time_reviews(id,job_id,interval_id,user_id,base_version,old_value,proposed,reason,status,created_by,created_at,review_note) VALUES('keep','job','interval','worker-id',1,'{\"startAt\":1}','{\"endAt\":3}','Důvod','pending','worker-id',10,'')").run();
- const before=db.prepare('SELECT * FROM job_time_reviews').all();db.exec(readFileSync('drizzle/0062_time_request_withdraw.sql','utf8'));
+ const before=db.prepare('SELECT * FROM job_time_reviews').all();db.exec(readFileSync('drizzle/0067_time_request_withdraw.sql','utf8'));
  assert.deepEqual(db.prepare('SELECT * FROM job_time_reviews').all(),before);
  db.prepare("UPDATE job_time_reviews SET status='withdrawn',review_note='Staženo autorem' WHERE id='keep'").run();
  db.prepare("INSERT INTO job_time_reviews(id,job_id,interval_id,user_id,base_version,proposed,reason,status,created_by,created_at) VALUES('next','job','interval','worker-id',2,'{\"endAt\":4}','Nová','pending','worker-id',11)").run();

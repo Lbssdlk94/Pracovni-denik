@@ -4,14 +4,14 @@ import {readFileSync} from 'node:fs';
 import {api} from '../worker/api.js';
 import {environment, people, request} from './fixtures.mjs';
 
-test('0059, 0060 and 0061 apply after 0058 without rewriting the job', async()=>{
-  const env = environment(':memory:', 58);
+test('0064, 0065 and 0066 apply after 0059 without rewriting the job', async()=>{
+  const env = environment(':memory:', 63);
   const ctx = {waitUntil:task=>task.catch(()=>{})};
   try{
     assert.equal((await api(request('/api/me', people.owner), env, ctx)).status, 200);
     assert.equal((await api(request('/api/jobs/kept', people.owner, 'PUT', {version:0, title:'Původní', assignedTo:people.owner.id, status:'planned', dueDate:'2026-11-02', address:'Stará adresa'}), env, ctx)).status, 200);
     const before = env.sqlite.prepare('SELECT * FROM jobs WHERE id=?').get('kept');
-    for(const tag of ['0059_attendance_activities','0060_protocol_design','0061_job_terms']){
+    for(const tag of ['0064_attendance_activities','0065_protocol_design','0066_job_terms']){
       for(const sql of readFileSync('drizzle/'+tag+'.sql','utf8').split('--> statement-breakpoint')) if(sql.trim()) env.sqlite.exec(sql);
     }
     const after = env.sqlite.prepare('SELECT * FROM jobs WHERE id=?').get('kept');

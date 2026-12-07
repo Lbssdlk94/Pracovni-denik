@@ -4,6 +4,8 @@ import {jobProjection} from './job-projection.js';
 import {dashboardJobFilter} from './dashboard-filters.js';
 import {handleJobCompletion} from './job-completion.js';
 import {timeLegacyStatements,timeBatch,timeState,timeAssertApplied} from './job-time.js';
+import {handleJobActualWork} from './job-actual-work.js';
+import {handleJobVisits,visitRows} from './job-visits.js';
 import {workspaceWriteDiscipline} from './workspace-resources.js';
 import {workspaceJobScope,workspaceGardenNotesSql} from './workspace-policy.js';
 import {jobRankSql,protocolStateSql,jobAttempts} from './job-workflow.js';
@@ -52,7 +54,8 @@ export async function handleJobs(request,env,m,h){
  const manager=['owner','administrator','admin'].includes(m.role),managerGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin'))";
  const scope=workspaceJobScope();
  let myTime=h.timeTracking&&h.features?.attendance!==false?await timeState(env,m.user_id,m):null;
- const {select,record}=jobProjection(m,h,myTime);
+ const {select,record:projectRecord}=jobProjection(m,h,myTime);
+ const record=r=>({...projectRecord(r),visits:visitRows(r)});
  const calendarDate=v=>typeof v==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  const clock=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
  const checkManager=()=>{if(!manager)fail(403,'Zakázky vytváří a přiřazuje vlastník nebo správce.');};
@@ -94,17 +97,19 @@ export async function handleJobs(request,env,m,h){
   else if(state==='active')clauses.push("j.status<>'done'");else if(state!=='all'){clauses.push('j.status=?');args.push(state);}
   if(assignee){clauses.push('(j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=?))');args.push(assignee,assignee);}
   if(q){clauses.push("(j.title LIKE ? ESCAPE '\\' OR j.description LIKE ? ESCAPE '\\' OR j.address LIKE ? ESCAPE '\\' OR j.customer_name LIKE ? ESCAPE '\\')");const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';args.push(pattern,pattern,pattern,pattern);}
-  if(after){clauses.push('j.due_date>=?');args.push(after);}
+  const includeVisits=url.searchParams.get('includeVisits')==='1';
+  const visitBetween=includeVisits?" OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date') BETWEEN ? AND ?)":'';
+  if(after){clauses.push(includeVisits?"(j.due_date>=? OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date')>=?))":'j.due_date>=?');args.push(after);if(includeVisits)args.push(after);}
   const termBetween=termsReady?' OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date BETWEEN ? AND ?)':'';
-  let calendar;if(from){const finished=mapMode?" OR (j.status='done' AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)>=? AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)<?)":'';clauses.push('(j.due_date BETWEEN ? AND ?'+termBetween+finished+')');args.push(from,to);if(termsReady)args.push(from,to);if(mapMode){const next=new Date(Date.parse(to+'T00:00:00Z')+86400000).toISOString().slice(0,10);args.push(attendanceInstant(from+'T00:00'),attendanceInstant(next+'T00:00'));}}
+  let calendar;if(from){const finished=mapMode?" OR (j.status='done' AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)>=? AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)<?)":'';clauses.push('(j.due_date BETWEEN ? AND ?'+termBetween+visitBetween+finished+')');args.push(from,to);if(termsReady)args.push(from,to);if(includeVisits)args.push(from,to);if(mapMode){const next=new Date(Date.parse(to+'T00:00:00Z')+86400000).toISOString().slice(0,10);args.push(attendanceInstant(from+'T00:00'),attendanceInstant(next+'T00:00'));}}
   if(month){
    const start=month+'-01',end=month+'-31';
-   clauses.push("(j.due_date BETWEEN ? AND ? OR j.due_date=''"+termBetween+')');args.push(start,end);if(termsReady)args.push(start,end);
+   clauses.push("(j.due_date BETWEEN ? AND ? OR j.due_date=''"+termBetween+visitBetween+')');args.push(start,end);if(termsReady)args.push(start,end);if(includeVisits)args.push(start,end);
    const counts=await all(env.DB,'SELECT j.due_date AS date,COUNT(*) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' GROUP BY j.due_date',...args);
    const days=new Map(counts.filter(c=>c.date).map(c=>[c.date,c.count]));
-   if(termsReady){const extra=await all(env.DB,'SELECT term.term_date AS date,COUNT(DISTINCT term.job_id) AS count FROM job_terms term JOIN jobs j ON j.id=term.job_id LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' AND term.term_date<>j.due_date AND term.term_date BETWEEN ? AND ? GROUP BY term.term_date',...args,start,end);for(const row of extra)days.set(row.date,(days.get(row.date)||0)+row.count);}
+   if(termsReady){const extra=await all(env.DB,'SELECT term.term_date AS date,COUNT(DISTINCT term.job_id) AS count FROM job_terms term JOIN jobs j ON j.id=term.job_id LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' AND term.term_date<>j.due_date AND term.term_date BETWEEN ? AND ? GROUP BY term.term_date',...args,start,end);for(const row of extra)days.set(row.date,(days.get(row.date)||0)+row.count);}if(includeVisits){const vextra=await all(env.DB,"SELECT json_extract(visit.value,'$.date') AS date,COUNT(DISTINCT j.id) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id CROSS JOIN json_each(j.visits) visit WHERE "+clauses.join(' AND ')+" AND json_extract(visit.value,'$.date')<>j.due_date AND json_extract(visit.value,'$.date') BETWEEN ? AND ? GROUP BY json_extract(visit.value,'$.date')",...args,start,end);for(const row of vextra)if(row.date)days.set(row.date,(days.get(row.date)||0)+row.count);}
    calendar={days:[...days].map(([date,count])=>({date,count})),undatedCount:counts.find(c=>!c.date)?.count||0};
-   if(day){if(day==='undated'||!termsReady){clauses.push('j.due_date=?');args.push(day==='undated'?'':day);}else{clauses.push('(j.due_date=? OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date=?))');args.push(day,day);}}
+   if(day){if(day==='undated'||!termsReady){clauses.push(includeVisits?"(j.due_date=? OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date')=?))":'j.due_date=?');args.push(day==='undated'?'':day);if(includeVisits)args.push(day==='undated'?'':day);}else{clauses.push('(j.due_date=?'+(includeVisits?' OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,\'$.date\')=?)':'')+(termsReady?' OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date=?)':'')+')');args.push(day);if(includeVisits)args.push(day);if(termsReady)args.push(day);}}
   }
   let selection=null;
   if(phase){
@@ -113,7 +118,7 @@ export async function handleJobs(request,env,m,h){
     const count=await one(env.DB,`SELECT COUNT(*) total,COUNT(DISTINCT CASE WHEN IFNULL(j.customer_id,'')<>'' THEN j.customer_id ELSE 'job:'||j.id END) customers,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='planned' AND NOT ${dated} THEN 1 ELSE 0 END),0) waiting,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='planned' AND ${dated} THEN 1 ELSE 0 END),0) scheduled,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status IN ('on_way','in_progress') THEN 1 ELSE 0 END),0) active,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='done' THEN 1 ELSE 0 END),0) done FROM ${countFrom} WHERE `+clauses.join(' AND '),...args);
     selection={total:count.total,customers:count.customers,counts:{waiting:count.waiting,scheduled:count.scheduled,active:count.active,done:count.done},phase,jobType:jobType||''};
   }
-  const statusKey=jobRankSql,dateKey="CASE WHEN j.due_date='' THEN '9999-99-99' ELSE j.due_date END",timeKey="CASE WHEN j.planned_start<>'' THEN j.planned_start WHEN j.start_time='' THEN '24:00' ELSE j.start_time END",filter=encodeURIComponent(JSON.stringify([state,phase,assignee,q,month,day,...(mapMode?[mapMode,url.searchParams.get('mapUndated')||'',new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})]:[]),...(attention?[attention]:[]),...(jobType?[jobType]:[]),...(from?[from,to]:[]),...(after?[after]:[]),protocol,url.searchParams.get('discipline')||'',m._workspace?.authorizationVersion||0,'work-order-v4']));
+  const statusKey=jobRankSql,dateKey="CASE WHEN j.due_date='' THEN '9999-99-99' ELSE j.due_date END",timeKey="CASE WHEN j.planned_start<>'' THEN j.planned_start WHEN j.start_time='' THEN '24:00' ELSE j.start_time END",filter=encodeURIComponent(JSON.stringify([state,phase,assignee,q,month,day,...(includeVisits?['visits']:[]),...(mapMode?[mapMode,url.searchParams.get('mapUndated')||'',new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})]:[]),...(attention?[attention]:[]),...(jobType?[jobType]:[]),...(from?[from,to]:[]),...(after?[after]:[]),protocol,url.searchParams.get('discipline')||'',m._workspace?.authorizationVersion||0,'work-order-v4']));
   const cursor=url.searchParams.get('cursor');if(cursor){let c;try{if(cursor.length>3000)throw Error();c=JSON.parse(atob(cursor));}catch{fail(400,'Neplatná stránka zakázek.');}if(!c)fail(400,'Neplatná stránka zakázek.');validId(c.id);
    if(order==='schedule'){
     if(c.order!=='schedule'||c.filter!==filter||![0,1,2,3].includes(c.completed)||!calendarDate(c.date)&&c.date!=='9999-99-99'||!clock(c.time)&&c.time!=='24:00')fail(400,'Řazení se změnilo nebo stránka není platná. Obnovte seznam zakázek.');
@@ -126,9 +131,11 @@ export async function handleJobs(request,env,m,h){
   const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}),{map:!!mapMode});
   return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs,...(selection?{selection}:{}),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
  }
- const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|completion|completion-target))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
+ const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|completion|completion-target|visits|actual-work))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
  const id=match[1],statusOnly=match[2]==='/status',departure=match[2]==='/departure';
  const find=()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+scope,id,m.user_id);
+ if(match[2]==='/actual-work')return handleJobActualWork(request,env,m,h,await find());
+ if(match[2]==='/visits')return handleJobVisits(request,env,m,h,await find());
  if(match[2]==='/geocode')return await handleJobGeocode(request,env,m,h,()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+managerGate,id,m.user_id));
  if(method==='GET'&&!statusOnly&&!departure&&!['/completion','/completion-target'].includes(match[2])){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');const terms=await jobTermRows(env,id),job={...record(row),attempts:await jobAttempts(env,id),terms};return json({job:{...job,workPhase:workPhase(job),workPhaseLabel:statusLabel(job)}});}
  if(['/completion','/completion-target'].includes(match[2])){const result=await handleJobCompletion(request,env,m,id,h);const row=await find();if(!row)fail(404,'Zakázka již není dostupná.');return json({job:record(row),...result});}
@@ -179,6 +186,7 @@ export async function handleJobs(request,env,m,h){
   const selectedAddress=contact&&customerAddressId?JSON.parse(contact.addresses).find(address=>address.id===customerAddressId):null;
   const customerName=Object.hasOwn(b,'customerName')?cleanText(b.customerName,160):(old?.customer_name??contact?.name??''),city=Object.hasOwn(b,'city')?cleanText(b.city,120):(old?.city??selectedAddress?.city??'');
   const title=cleanText(b.title,120,true),description=cleanText(b.description??'',4000),address=cleanText(b.address??'',500),assignment=await jobAssignment(env,{...b,discipline},old,fail,{allowUnassigned:true}),assignedTo=assignment.assignedTo,dueDate=cleanText(b.dueDate??'',10),gardenId=b.gardenId==null?null:validId(b.gardenId),initialStatus=statusData(b),now=Date.now();let {status,reason}=initialStatus;
+  if(old&&visitRows(old).some(v=>![assignment.assignedTo,...assignment.additional].includes(v.userId)))fail(409,'Nejdříve upravte návštěvy pracovníka, kterého odebíráte.');
   if(dueDate){const date=new Date(dueDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==dueDate||Number(dueDate.slice(0,4))<1000)fail(400,'Vyberte platný termín zakázky.');}
   const startTime=cleanText(Object.hasOwn(b,'startTime')?b.startTime:old?.start_time||'',5),endTime=cleanText(Object.hasOwn(b,'endTime')?b.endTime:old?.end_time||'',5);
   if(startTime&&!clock(startTime)||endTime&&!clock(endTime))fail(400,'Čas zadejte ve formátu HH:MM.');

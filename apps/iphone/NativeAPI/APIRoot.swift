@@ -10,13 +10,11 @@ struct APIRoot:View {
     @State private var inbox=false
     @State private var followUp:APIPhoneFollowUp?
     @State private var assistant=false
-    @State private var previousTab=0
     @State private var widgetRoute: String?
     @State private var widgetSheet=false
-    @StateObject private var assistantMemory=APIAssistantMemory()
     private var workerAttendance:Bool {store.role == "worker" && store.enabled("attendance")}
     private var landingTab:Int {workerAttendance ? 2 : 0}
-    private var visibleTabs:Set<Int> {var tabs:Set<Int>=[0,4];if workerAttendance{tabs.insert(2)};if (store.manager || store.role=="worker") && !store.isRolePreview{tabs.insert(6)};return tabs}
+    private var visibleTabs:Set<Int> {var tabs:Set<Int>=[0,4,5];if workerAttendance{tabs.insert(2)};if (store.manager || store.role=="worker") && !store.isRolePreview{tabs.insert(6)};return tabs}
     var body:some View {
         ZStack{
             if store.needsPasswordChange{APIPasswordView(store:store,mandatory:true)}
@@ -24,14 +22,13 @@ struct APIRoot:View {
                 TabView(selection:$store.tab){
                     if workerAttendance{NavigationStack{APIAttendanceView(store:store)}.tabItem{Label("Docházka",systemImage:"clock")}.tag(2)}
                     NavigationStack{APIOverview(store:store)}.tabItem{Label("Dnes",systemImage:"square.grid.2x2")}.tag(0)
-                    Color.clear.tabItem{Label("Asistent",systemImage:"sparkles")}.tag(5)
+                    NavigationStack{APIAssistantNavigation(store:store)}.tabItem{Label("Asistent",systemImage:"sparkles")}.tag(5)
                     if (store.manager || store.role=="worker") && !store.isRolePreview {
                         NavigationStack{APIOffice(store:store)}.tabItem{Label(store.manager ? "Finance":"Nákupy a zálohy",systemImage:store.manager ? "creditcard":"basket")}.tag(6)
                     }
                     NavigationStack{APIMore(store:store)}.tabItem{Label("Více",systemImage:"ellipsis")}.tag(4)
-                }.id(store.presentationID).onChange(of:store.tab){old,next in
-                    if next==5 { previousTab = visibleTabs.contains(old) ? old : landingTab; store.tab=previousTab; assistant=true }
-                    else if !visibleTabs.contains(next){store.tab=landingTab}
+                }.id(store.presentationID).onChange(of:store.tab){_,next in
+                    if !visibleTabs.contains(next){store.tab=landingTab}
                 }
             }else{APILogin(store:store)}
             if scenePhase != .active{DiaryStyle.background.ignoresSafeArea().overlay{Text("Pracovní deník").font(.title2.bold())}}
@@ -68,7 +65,8 @@ struct APIRoot:View {
             .sheet(isPresented:$inbox){NavigationStack{APIResourceList(store:store,resource:APIResource(entity:.notifications))}}
             .sheet(item:$followUp,onDismiss:{watch.clearFollowUp()}){request in Group{if request.action=="protocol"{APIProtocolEditor(store:store,jobID:request.job.id,completing:true)}else if request.action=="travelSms"{APIDepartureEditor(store:store,job:request.job,composeOnly:true)}else{NavigationStack{APIEntityDetail(store:store,resource:APIResource(entity:.jobs),initial:request.job)}}}}
             .sheet(isPresented:$outbox){NavigationStack{APIOutboxView(store:store)}}
-            .fullScreenCover(isPresented:$assistant){APIAssistantWorkspace(store:store, memory:assistantMemory)}
+            .sheet(isPresented:$assistant){AssistantSheet(store:store)}
+            .overlay(alignment:.bottomTrailing){if store.authenticated && !store.needsPasswordChange {Button{assistant=true}label:{Image(systemName:"sparkles").font(.title3.weight(.semibold)).frame(width:56,height:56).background(DiaryStyle.actionFill,in:Circle()).foregroundStyle(.white).shadow(color:.black.opacity(0.12),radius:10,y:4)}.buttonStyle(.plain).accessibilityLabel("Pracovní asistent").padding(.trailing,16).padding(.bottom,72)}}
             .sheet(isPresented:$push.showSettings){NativePushSettings(push:push)}
             .sheet(isPresented:$watch.showSettings){WatchPhoneSettings()}
             .onChange(of:push.inboxRequest){_,_ in openInbox()}
@@ -77,7 +75,7 @@ struct APIRoot:View {
             .onChange(of:workerAttendance){_,_ in if !visibleTabs.contains(store.tab){store.tab=landingTab}}
             .onChange(of:store.editing){_,editing in if !editing{openInbox();Task{await openWatchRequest()}}}
             .onChange(of:scenePhase){_,phase in if phase == .active{Task{await store.resume();await push.refresh();await DiaryWidgetService.refresh(store,force:true)}}else{try? store.vault?.persist()}}
-            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;assistant=false;widgetSheet=false;widgetRoute=nil;previousTab=landingTab;store.tab=landingTab;push.invalidatePresentation();watch.invalidate();DiaryWidgetState.publish(nil);Task{await DiaryWidgetService.refresh(store,force:true)}}
+            .onChange(of:store.scope){_,_ in outbox=false;inbox=false;followUp=nil;assistant=false;widgetSheet=false;widgetRoute=nil;store.tab=landingTab;push.invalidatePresentation();watch.invalidate();DiaryWidgetState.publish(nil);Task{await DiaryWidgetService.refresh(store,force:true)}}
             .task{
                 DiaryWidgetService.store=store;await store.start();if store.authenticated{store.tab=landingTab};push.attach(store);watch.attach(store);await push.refresh();await DiaryWidgetService.refresh(store,force:true)
                 // Keep work data current; resume does not rediscover permissions.
