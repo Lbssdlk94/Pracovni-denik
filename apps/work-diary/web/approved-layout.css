@@ -395,3 +395,6 @@ button.tap-feedback,.btn.tap-feedback{filter:brightness(.9);box-shadow:inset 0 0
  #app #overview .overview-brand .overview-sprinkler{position:absolute;right:0;bottom:0;opacity:.25;pointer-events:none}
  #app #overview .overview-title-row .workspace-scope select{max-width:150px}
 }
+
+#app .header-language-setting{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;font-weight:600}
+#app .header-language-setting input{flex:none;width:22px;height:22px;accent-color:var(--pd-forest,#193f3b)}
