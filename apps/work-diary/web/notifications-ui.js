@@ -1,3 +1,4 @@
+import {getLocale} from './i18n.js?v=romanian-v47';
 import {playFeedback} from './feedback-sound.js?v=team-upgrades-v46';
 const bellSVG='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
 export function createNotificationsUI({db,esc,getSession,isOnline,onOpenTarget,toast}){
@@ -43,7 +44,7 @@ export function createNotificationsUI({db,esc,getSession,isOnline,onOpenTarget,t
   const rendered=new Set();
   for(const n of visible){
    const day=dayKey(n.createdAt),date=new Date(n.createdAt);
-   if(day!==previous){html+='<h3 class="notification-day">'+esc(day===today?'Dnes':day===yesterday?'Včera':date.toLocaleDateString('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'long',year:'numeric'}))+'</h3>';previous=day;}
+   if(day!==previous){html+='<h3 class="notification-day">'+esc(day===today?'Dnes':day===yesterday?'Včera':date.toLocaleDateString(getLocale(),{timeZone:'Europe/Prague',day:'numeric',month:'long',year:'numeric'}))+'</h3>';previous=day;}
    const key=n.kind.startsWith('job_')&&n.resourceId?JSON.stringify([day,n.resourceId]):null;
    const group=key?groups.get(key):null;
    if(group?.length>1){
@@ -53,7 +54,7 @@ export function createNotificationsUI({db,esc,getSession,isOnline,onOpenTarget,t
    }else html+=renderRow(n);
   }
   function renderRow(n){const [kind,label,path]=category(n),date=new Date(n.createdAt);
-   return '<article class="notification-item '+(n.readAt?'':'unread')+'"><button type="button" class="notification-row" data-notification-target="'+esc(n.id)+'"><span class="notification-icon notification-icon-'+kind+'"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg></span><span class="notification-copy"><span class="notification-row-head"><strong>'+esc(n.title)+'</strong><time datetime="'+date.toISOString()+'">'+esc(date.toLocaleTimeString('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'}))+'</time></span><span class="notification-body">'+esc(n.body)+'</span><span class="notification-kind">'+label+'</span></span>'+(n.readAt?'<span class="notification-chevron" aria-hidden="true">›</span>':'<span class="notification-dot" aria-label="Nepřečtené"></span>')+'</button>'+(n.readAt?'':'<button type="button" class="notification-read" data-notification-read="'+esc(n.id)+'" aria-label="Označit jako přečtené" title="Označit jako přečtené">✓</button>')+'</article>';
+   return '<article class="notification-item '+(n.readAt?'':'unread')+'"><button type="button" class="notification-row" data-notification-target="'+esc(n.id)+'"><span class="notification-icon notification-icon-'+kind+'"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg></span><span class="notification-copy"><span class="notification-row-head"><strong>'+esc(n.title)+'</strong><time datetime="'+date.toISOString()+'">'+esc(date.toLocaleTimeString(getLocale(),{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'}))+'</time></span><span class="notification-body">'+esc(n.body)+'</span><span class="notification-kind">'+label+'</span></span>'+(n.readAt?'<span class="notification-chevron" aria-hidden="true">›</span>':'<span class="notification-dot" aria-label="Nepřečtené"></span>')+'</button>'+(n.readAt?'':'<button type="button" class="notification-read" data-notification-read="'+esc(n.id)+'" aria-label="Označit jako přečtené" title="Označit jako přečtené">✓</button>')+'</article>';
   }
   list.innerHTML=error?'<p class="note-box" role="alert">'+esc(error)+'</p>':html||'<div class="notification-empty">'+bellSVG+'<h3>'+(flight?'Načítám upozornění…':filter==='all'?'Máte přehled':'Žádná odpovídající upozornění')+'</h3></div>';
   panel.querySelectorAll('[data-notification-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.notificationFilter===filter)));

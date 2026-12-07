@@ -1,11 +1,12 @@
-import {createPasswordUI} from './local-auth-ui.js?v=team-upgrades-v46';
+import {mountLanguageControls} from './i18n.js?v=romanian-v47';
+import {createPasswordUI} from './local-auth-ui.js?v=romanian-v47';
 import {DEFAULT_APP_NAME} from './app-brand.js?v=app-brand-v2';
 export function createAccessUI({app,esc,db,onReady,onBeforeSwitch=async()=>{}}){
  const brand=()=>`<img src="./logo-dr-zavlaha.jpg" alt="${esc(DEFAULT_APP_NAME)}"><h1>${esc(DEFAULT_APP_NAME)}</h1>`;
  async function chatGPT(e){e.preventDefault();const link=e.currentTarget;try{await db.checkChatGPTSwitch();await onBeforeSwitch(null);await db.request('/api/access-logout',{method:'POST'});window.open(link.href,'_top');}catch(error){app.querySelector('.access-error').textContent=error.message;}}
  function legacyLogin(error){
   app.innerHTML=`<main class="login-page">${brand()}<h2>Přihlášení přes ChatGPT</h2><p>Použijte účet, který má přístup do firmy.</p><p class="access-error form-message" role="alert">${esc(error?.code==='pending_account'?error.message:'')}</p><a class="btn primary" href="/signin-with-chatgpt?return_to=%2F" target="_top" id="access-chatgpt">Přihlásit se přes ChatGPT</a><button type="button" class="btn" id="access-password">Zpět na jméno a heslo</button></main>`;
-  app.querySelector('#access-chatgpt').onclick=chatGPT;
+  mountLanguageControls({db,getSession:()=>null});app.querySelector('#access-chatgpt').onclick=chatGPT;
   app.querySelector('#access-password').onclick=()=>login();
  }
  const passwordUI=createPasswordUI({app,esc,db,brand,onReady,onBeforeSwitch,legacyLogin});

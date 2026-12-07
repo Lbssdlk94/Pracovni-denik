@@ -1,4 +1,5 @@
-import {showTimeConflict} from './time-conflict-ui.js?v=mobile-timer-v45';
+import {getLocale} from './i18n.js?v=romanian-v47';
+import {showTimeConflict} from './time-conflict-ui.js?v=romanian-v47';
 export function arrivalWorkers(snapshot,actor,jobId){
  const rows=(snapshot.states||[]).filter(s=>s.assigned&&(snapshot.canManage||s.userId===actor));
  const travelling=rows.filter(s=>s.active?.jobId===jobId&&s.active.kind==='travel');
@@ -16,7 +17,7 @@ export async function openJobArrival({job,db,getSession,showModal,modal,esc,guar
  bindBack(guard);
  const live=()=>form.isConnected&&!guard.closed()&&actor===getSession()?.user?.id;
  let snapshot=null,saving=false,pendingGeneration=0;
- const pendingHost=form.querySelector('[data-arrival-pending]'),chosen=()=>[...form.querySelectorAll('[name=worker]:checked')].map(e=>e.value),when=at=>new Date(at).toLocaleString('cs-CZ',{timeZone:'Europe/Prague'}),kind=value=>({travel:'Výjezd',work:'Zahájení práce',break:'Přestávka',stop:'Ukončení práce',other:'Ostatní činnost',move:'Přesun'}[value]||value);
+ const pendingHost=form.querySelector('[data-arrival-pending]'),chosen=()=>[...form.querySelectorAll('[name=worker]:checked')].map(e=>e.value),when=at=>new Date(at).toLocaleString(getLocale(),{timeZone:'Europe/Prague'}),kind=value=>({travel:'Výjezd',work:'Zahájení práce',break:'Přestávka',stop:'Ukončení práce',other:'Ostatní činnost',move:'Přesun'}[value]||value);
  async function renderPending(){
   if(!db.pendingJobTime)return;const ticket=++pendingGeneration,ids=chosen(),rows=await db.pendingJobTime(ids);if(!live()||ticket!==pendingGeneration)return;
   pendingHost.hidden=!rows.length;pendingHost.replaceChildren();if(!rows.length){submit.disabled=!snapshot;return;}

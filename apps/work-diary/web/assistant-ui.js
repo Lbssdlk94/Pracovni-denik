@@ -1,3 +1,4 @@
+import {getLocale} from './i18n.js?v=romanian-v47';
 import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=team-upgrades-v46';
@@ -33,7 +34,7 @@ function greeting(name){
   return first?`${hello}, ${first}`:hello;
 }
 function clock(value){
-  try{return new Intl.DateTimeFormat('cs-CZ',{hour:'2-digit',minute:'2-digit'}).format(value?new Date(value):new Date());}
+  try{return new Intl.DateTimeFormat(getLocale(),{hour:'2-digit',minute:'2-digit'}).format(value?new Date(value):new Date());}
   catch{return '';}
 }
 function dayLabel(value){
@@ -41,7 +42,7 @@ function dayLabel(value){
   if(date.toDateString()===now.toDateString()) return clock(value);
   const yesterday = new Date(now);yesterday.setDate(now.getDate()-1);
   if(date.toDateString()===yesterday.toDateString()) return 'Včera';
-  return new Intl.DateTimeFormat('cs-CZ',{day:'numeric',month:'numeric'}).format(date);
+  return new Intl.DateTimeFormat(getLocale(),{day:'numeric',month:'numeric'}).format(date);
 }
 
 const runtime = {scope:'', threadId:'', threads:[], busy:false, listening:false, recognition:null, detail:null, historyOpen:false, query:'', theme:'system', open:false, mode:'basic', split:45, chatHidden:false, menuOpen:false, mobileTab:'chat', resultFresh:false, generation:0};
@@ -411,7 +412,7 @@ function dayHeading(value){
   if(date.toDateString()===now.toDateString()) return 'Dnes';
   const yesterday = new Date(now); yesterday.setDate(now.getDate()-1);
   if(date.toDateString()===yesterday.toDateString()) return 'Včera';
-  return new Intl.DateTimeFormat('cs-CZ',{day:'numeric', month:'numeric'}).format(date);
+  return new Intl.DateTimeFormat(getLocale(),{day:'numeric', month:'numeric'}).format(date);
 }
 function ensureDraft(thread){
   if(!thread||thread.draftConcept||thread.conceptDismissed) return thread;
@@ -583,7 +584,7 @@ function shortTime(value){
 }
 function termDateLabel(iso){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||'')) return 'Vyberte den';
-  const text = new Intl.DateTimeFormat('cs-CZ',{weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(iso+'T12:00:00Z'));
+  const text = new Intl.DateTimeFormat(getLocale(),{weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(iso+'T12:00:00Z'));
   return text.charAt(0).toLocaleUpperCase('cs')+text.slice(1);
 }
 function materialField(index, field, value, label){

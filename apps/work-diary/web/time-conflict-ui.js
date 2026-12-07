@@ -1,3 +1,4 @@
+import {getLocale} from './i18n.js?v=romanian-v47';
 // A timer is global per worker. Show its actual job rather than a dead-end error.
 export async function showTimeConflict({host,db,active,userId,esc,onOpen,onStopped}){
  if(!host||!active?.jobId)return;host.hidden=false;host.replaceChildren();
@@ -5,7 +6,7 @@ export async function showTimeConflict({host,db,active,userId,esc,onOpen,onStopp
  if(active.jobId==='unavailable'){message.textContent='Otevřená činnost patří k zakázce, ke které nemáte přístup. Ukončení musí provést vedoucí.';return;}
  const id=active.jobId,expectedId=active.id;let previous;
  try{previous=(await db.request('/api/jobs/'+encodeURIComponent(id))).job;}catch(error){message.textContent=error.message;return;}if(!host.isConnected)return;
- const title=document.createElement('strong');title.dataset.noI18n='';title.textContent=previous.customerName||previous.title;const at=document.createElement('p');at.textContent='Spuštěno '+new Date(active.startAt).toLocaleString('cs-CZ',{timeZone:'Europe/Prague'});
+ const title=document.createElement('strong');title.dataset.noI18n='';title.textContent=previous.customerName||previous.title;const at=document.createElement('p');at.textContent='Spuštěno '+new Date(active.startAt).toLocaleString(getLocale(),{timeZone:'Europe/Prague'});
  const open=document.createElement('button');open.type='button';open.className='btn';open.textContent='Otevřít zakázku s běžící činností';open.onclick=()=>onOpen(id);
  const stop=document.createElement('button');stop.type='button';stop.className='btn';stop.textContent='Ukončit otevřený interval';
  const errorBox=document.createElement('p');errorBox.setAttribute('role','alert');

@@ -1,3 +1,5 @@
+import {checkUITranslations} from './check-ui-translations.mjs';
+checkUITranslations();
 import {createHash} from 'node:crypto';
 import {transform,build} from 'esbuild';
 import {readFile,writeFile,mkdir,readdir,rm,cp} from 'node:fs/promises';

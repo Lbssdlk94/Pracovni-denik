@@ -1,9 +1,10 @@
+import {mountLanguageControls} from './i18n.js?v=romanian-v47';
 import {memberFunctionsField,memberCompaniesField} from './member-functions.js?v=team-upgrades-v46';
 // Passwords stay in form/memory only: never drafts, IndexedDB, URL or telemetry.
 export function createPasswordUI({app,esc,db,brand,onReady,onBeforeSwitch,legacyLogin}){
  const send=(path,method,value)=>db.request(path,{method,timeoutMs:60000,headers:{'content-type':'application/json'},body:JSON.stringify(value)});
  const field=(name,label,type='text',autocomplete='',value='')=>`<label class="field">${label}<input name="${name}" type="${type}" ${type==='password'?'minlength="12" maxlength="128"':'maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false"'} autocomplete="${autocomplete}" value="${esc(value)}" required></label>`;
- function frame(title,content){app.innerHTML=`<main class="login-page">${brand()}<h2>${title}</h2>${content}<p class="access-error form-message" role="alert"></p></main>`;}
+ function frame(title,content){app.innerHTML=`<main class="login-page">${brand()}<h2>${title}</h2>${content}<p class="access-error form-message" role="alert"></p></main>`;mountLanguageControls({db,getSession:()=>null});}
  function bind(run){const form=app.querySelector('form');form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;try{await run(new FormData(form));}catch(error){if(form.isConnected)app.querySelector('.access-error').textContent=error.message;}finally{button.disabled=false;}};}
  async function change(){
   const account=await db.request('/api/auth/account');
