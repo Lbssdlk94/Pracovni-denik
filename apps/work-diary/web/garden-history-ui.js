@@ -1,4 +1,4 @@
-import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
+import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=header-overview-v2';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 export const DEFECT_STATES={new:'Nová',awaiting_part:'Čeká na díl',repair_planned:'Oprava naplánována',resolved:'Vyřešeno'};

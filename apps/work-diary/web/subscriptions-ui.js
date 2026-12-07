@@ -1,4 +1,4 @@
-import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
+import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=header-overview-v2';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {closeDialog} from './dialog.js?v=workspace-roles-v1';

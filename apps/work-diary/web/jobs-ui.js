@@ -10,7 +10,7 @@ import {createJobTimeUI} from './job-time-ui.js?v=time-rights-v1';
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
 import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=field-ui-v1';
 import {createJobDiaryUI} from './job-diary-ui.js?v=diary-members-v1';
-import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=shared-directory-v1';
+import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=header-overview-v2';
 import {interfaceIcon} from './interface-icons.js?v=home-redesign-v1';
 import {featureEnabled} from './features.js?v=fleet-photo-v1';
 import {compareWorkJobs,INCOMPLETE_REASONS,protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
@@ -39,7 +39,7 @@ import {travelMessage,travelSmsLink,travelArrivalLabel,jobProgressAction} from '
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {closeDialog} from './dialog.js?v=workspace-roles-v1';
 import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=workspace-roles-v1';
-import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=offline-directory-v1';
+import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=header-overview-v2';
 import {createJobPhotosUI} from './job-photos-ui.js?v=app-photo-fallback-v1';
 import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));

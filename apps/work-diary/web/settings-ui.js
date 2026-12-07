@@ -17,3 +17,53 @@ export function bindSettings(session,{save,reload,success}){
  const version=session.featuresVersion||0;
  form.onsubmit=async e=>{e.preventDefault();const buttons=[...form.querySelectorAll('button')],inputs=[...form.querySelectorAll('input')],error=form.querySelector('#features-error'),flags=values();buttons.forEach(b=>b.disabled=true);inputs.forEach(i=>i.disabled=true);error.textContent='';try{await save(flags,version);success();}catch(e){error.textContent=e.message;if(e.status===409){const button=document.createElement('button');button.type='button';button.className='btn small';button.textContent='Načíst aktuální nastavení';button.onclick=reload;error.append(document.createElement('br'),button);}}finally{buttons.forEach(b=>b.disabled=false);update();}};
 }
+
+// Language UI can be supplied by the deployed shell. Target only an explicitly
+// labelled language control, or a native select containing known language choices.
+// Never hide the workspace/company selector or change the selected language.
+const languageKey=session=>'pd-header-language-v1:'+JSON.stringify([session?.installation?.id||'installation',session?.workspace?.workspaceId||'',session?.user?.id||'anonymous']);
+const foldedLanguage=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
+function languageStorage(){try{return globalThis.localStorage;}catch{return null;}}
+export function showHeaderLanguage(session,storage=languageStorage()){
+ try{return storage?.getItem(languageKey(session))==='true';}catch{return false;}
+}
+export function languageHeaderSettingsMarkup(session){
+ return '<section class="storage-card"><h2>Horní lišta</h2><label class="header-language-setting"><span>Zobrazovat výběr jazyka v horní liště</span><input type="checkbox" data-show-header-language '+(showHeaderLanguage(session)?'checked':'')+'></label><p class="note-box">Vypnutím se skryje rychlý přepínač jazyka (pokud je dostupný). Zvolený jazyk se nemění. Přepínač zde můžete kdykoli znovu zapnout. Nastavení platí pro váš účet na tomto zařízení.</p></section>';
+}
+export function isHeaderLanguageSelect(select){
+ if(!select||select.matches('[data-workspace-filter]'))return false;
+ const label=foldedLanguage(select.getAttribute('aria-label')||select.getAttribute('title')||'');
+ if(select.matches('[data-language-switcher],[data-language-select],[data-locale-select]')||['jazyk','jazyk aplikace','vyber jazyka','language','app language','select language'].includes(label))return true;
+ const labels=Array.from(select.options||[],o=>foldedLanguage(o.textContent));
+ const languages=['cestina','cesky','slovencina','slovensky','english','anglictina','romana','rumunstina','moldavstina','ukrajinstina','українська','polski','deutsch','nemcina'];
+ return labels.some(l=>l==='cestina'||l==='cesky')&&labels.filter(l=>languages.includes(l)).length>=2;
+}
+export function installLanguageHeaderPreference(root,getSession,storage=languageStorage()){
+ const hiddenByPreference=new Set();
+ function apply(){
+  const session=getSession();
+  if(!session?.user?.id)return;
+  const show=showHeaderLanguage(session,storage);
+  for(const element of hiddenByPreference){
+   if(!root.contains(element)||show){if(root.contains(element))element.hidden=false;hiddenByPreference.delete(element);}
+  }
+  if(show)return;
+  for(const select of root.querySelectorAll('.topbar select')){
+   if(!isHeaderLanguageSelect(select))continue;
+   const label=select.closest('label');
+   const element=label&&label.closest('.topbar')&&label.querySelectorAll('select,button,input').length===1?label:select;
+   if(!element.hidden){element.hidden=true;hiddenByPreference.add(element);}
+  }
+ }
+ root.addEventListener('change',event=>{
+  if(!event.target.matches('[data-show-header-language]'))return;
+  const session=getSession();
+  if(!session?.user?.id)return;
+  try{storage?.setItem(languageKey(session),String(event.target.checked));}catch{event.target.checked=showHeaderLanguage(session,storage);}
+  apply();
+ });
+ const observer=new MutationObserver(apply);
+ observer.observe(root,{childList:true,subtree:true});
+ apply();
+ return {apply,disconnect:()=>observer.disconnect()};
+}
