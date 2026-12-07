@@ -46,3 +46,25 @@
 .inquiry-table button.linkish{color:var(--pd-forest)}
 .inquiry-filters :is(input,select){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px}
 @media(prefers-color-scheme:dark){.inquiry-cards .inquiry-badge.is-new{background:var(--pd-warning-soft);color:var(--pd-warning)}}
+
+
+/* Compact inquiry directory; public inquiry form and dashboard alert unchanged. */
+#inquiries .inquiry-directory-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#inquiries .inquiry-directory-title h1{margin:0;color:var(--pd-forest);font-size:30px;letter-spacing:-.8px}
+#inquiries .inquiry-directory-title p{margin:4px 0 0;font-size:13px;color:var(--pd-muted)}
+#inquiries .inquiry-filters{display:flex;flex-direction:column;gap:10px}
+#inquiries .inquiry-search-row{display:flex;gap:6px;align-items:center}
+#inquiries .inquiry-search-row input{min-width:0;flex:1;min-height:44px;padding:8px 12px;border:1px solid var(--pd-gray);border-radius:14px;background:var(--pd-surface);color:var(--pd-text);font-size:16px}
+#inquiries .inquiry-quick-tabs{display:flex;gap:6px}
+#inquiries .inquiry-quick-tabs button[aria-pressed=true]{background:var(--pd-sage-soft);border-color:var(--pd-sage-line);color:var(--pd-forest)}
+#inquiries #inquiry-advanced:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:14px;background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:18px}
+#inquiries #inquiry-advanced[hidden]{display:none}
+#inquiries .inquiry-cards{gap:0;border:1px solid var(--pd-gray);border-radius:18px;background:var(--pd-surface);overflow:hidden}
+#inquiries .inquiry-cards .inquiry-card{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border:0;border-bottom:1px solid var(--pd-gray);border-radius:0;padding:13px}
+#inquiries .inquiry-card:last-child{border-bottom:0}
+#inquiries .inquiry-row-main{display:grid;gap:5px;flex:1;min-width:0;overflow-wrap:anywhere}
+#inquiries .inquiry-row-main .inquiry-meta{margin:0}
+#inquiries .inquiry-row-side{display:flex;align-items:center;gap:8px;max-width:40%;flex:none}
+#inquiries .inquiry-row-side .inquiry-badge{margin:0;white-space:normal}
+@media(min-width:900px){#inquiries .inquiry-cards{display:none}}
+@media(max-width:500px){#inquiries .inquiry-directory-title .btn,#inquiries .inquiry-search-row .btn{font-size:12px;padding:8px}}
