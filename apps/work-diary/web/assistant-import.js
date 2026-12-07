@@ -1,5 +1,5 @@
 import {readCustomerProfiles} from './customer-import-model.js';
-import {foldCzech} from './assistant-commands.js?v=assistant-integration-v39';
+import {foldCzech} from './assistant-commands.js?v=assistant-update-v40';
 
 const CUSTOMER = {name:['jmeno','zakaznik','name','firma'], phone:['telefon','phone','tel','mobil'], email:['email','e mail','mail'], address:['adresa','address','ulice'], city:['mesto','city','obec'], postalCode:['psc','zip','postal code']};
 export const CUSTOMER_IMPORT_LIMIT = 250;

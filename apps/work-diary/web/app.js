@@ -3,7 +3,7 @@ import {createDispatchUI} from './dispatch-ui.js?v=job-detail-v36';
 import {navigationPolicy} from './navigation-policy.js';
 import {createTeamOfficeUI} from './team-office-ui.js?v=invoice-read-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=assistant-integration-v39';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=assistant-update-v40';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';

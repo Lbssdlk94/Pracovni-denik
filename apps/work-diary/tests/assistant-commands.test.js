@@ -124,7 +124,7 @@ test('Synonyms, destructive refusals and mode registry stay local', ()=>{
   assert.ok(ASSISTANT_PROVIDERS.some(item=>item.id==='ministral-3b'&&item.available===true));
   assert.ok(ASSISTANT_PROVIDERS.some(item=>item.id==='qwen'&&item.available===false));
   assert.ok(ASSISTANT_PROVIDERS.some(item=>item.id==='apple-foundation'&&item.available===false));
-  assert.deepEqual(KNOWLEDGE_KINDS.map(item=>item.available), [false, false, false]);
+  assert.deepEqual(KNOWLEDGE_KINDS.map(item=>item.available), [false, false, true]);
 });
 
 test('Ministral 3B runs in a desktop browser and not on a phone', ()=>{

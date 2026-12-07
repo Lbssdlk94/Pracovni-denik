@@ -1,8 +1,9 @@
-import {interpretAssistant} from './assistant-commands.js?v=assistant-integration-v39';
+import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=inquiries-v1';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
+
 
 function esc(value){
   return String(value??'').replace(/[&<>"']/g, char=>'&#'+char.codePointAt(0)+';');
@@ -195,6 +196,7 @@ function bindKeyboard(host){
     const field = host.querySelector('textarea');
     const log = host.querySelector('.assistant-log');
     if(resized && field && document.activeElement===field && log) log.scrollTop = log.scrollHeight;
+
   };
   const settle = ()=>{cancelAnimationFrame(frame); frame = requestAnimationFrame(()=>{apply(); setTimeout(apply, 80); setTimeout(apply, 350);});};
   window.visualViewport.addEventListener('resize', apply);
@@ -418,7 +420,7 @@ function ensureDraft(thread){
   thread.conceptTouched = thread.conceptTouched||{};
   return thread;
 }
-function clearConcept(thread){
+function clearConcept(thread,confirmationId){
   if(!thread) return;
   thread.draftConcept = null;
   thread.conceptTouched = {};
@@ -426,14 +428,14 @@ function clearConcept(thread){
   thread.resultNotice = '';
   for(const item of thread.items||[]){
     if(item.concept) delete item.concept;
-    if(item.confirm) delete item.confirm;
+    if(item.confirm&&(!confirmationId||item.confirm.id===confirmationId)) delete item.confirm;
   }
   runtime.mobileTab = 'chat';
   runtime.resultFresh = false;
   runtime.detail = null;
 }
-function discardConcept(thread){
-  clearConcept(thread);
+function discardConcept(thread,confirmationId){
+  clearConcept(thread,confirmationId);
   if(thread?.context&&typeof thread.context==='object'){
     const next = {...thread.context};
     delete next.protocol;
@@ -955,13 +957,14 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     const follow= /^(další|dalsi|pokračuj|pokracuj)[.!?]?$/i.test(commandText.trim());thread.context={...(thread.context||{}),page:follow?(thread.context?.page||0)+1:0,lastText:follow?thread.context?.lastText||'':commandText};
     const data = await api.db.request('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:commandText, mode:runtime.mode==='local'?'local':'basic', ...(understanding?{understanding}:{}), ...(thread.context?{context:thread.context}:{}), ...(file?{file}:{}), ...(confirmId?{confirmId}:{}), ...(cancelId?{cancelId}:{}), ...(concept?{concept}:{})})});
     if(!alive()) return false;
-    let reply = data.reply||'Hotovo.';
+    let reply = data.parts?.length?'Výsledky jednotlivých požadavků:':data.reply||'Hotovo.';
     if(confirmId && !data.mutated && !data.concept && current()?.draftConcept && !/zůstává|nezapsal|neuložil|nepodařilo/i.test(reply)) reply += ' Návrh zůstává. Nic dalšího jsem nezapsal.';
-    push(session,'assistant', reply, {confirm:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||null}});
-    if(cancelId){discardConcept(current()); persist(session);}
+    push(session,'assistant', reply, {confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||null}});
+    for(const part of data.parts||[])push(session,'assistant',part.reply||'',{confirm:part.confirm||null,cards:part.cards||[],context:thread.context});
+    if(cancelId){discardConcept(current(),cancelId); persist(session);}
     else if(data.concept) adoptConcept(current(), data.concept);
     if(!cancelId&&data.cards?.length&&!data.concept){runtime.mobileTab='result';runtime.resultFresh=true;}
-    if(data.mutated){clearConcept(current());if(data.importProgress&&data.confirm&&current()?.items?.length)current().items.at(-1).confirm=data.confirm;persist(session);api.onChanged?.(data.mutated);}
+    if(data.mutated){clearConcept(current(),confirmId);if(data.importProgress&&data.confirm&&current()?.items?.length)current().items.at(-1).confirm=data.confirm;persist(session);api.onChanged?.(data.mutated);}
     if(confirmId&&data.continueImport===true&&data.importProgress&&!data.importProgress.done&&data.confirm?.id){
       // The first confirmation authorized this exact server-owned list. Stop
       // continuation if the actor, thread, or generation changes.
@@ -971,7 +974,7 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     return true;
   }catch(error){
     if(!alive()) return false;
-    if(cancelId){discardConcept(current()); push(session,'assistant','Koncept je zahozený. Nic se neuložilo.'); return false;}
+    if(cancelId){discardConcept(current(),cancelId); push(session,'assistant','Koncept je zahozený. Nic se neuložilo.'); return false;}
     const offline = !navigator.onLine||error?.status===0||/fetch|network|Failed/i.test(error?.message||'');
     const kept = confirmId && current()?.draftConcept ? ' Návrh zůstává. Nic dalšího jsem nezapsal.' : '';
     push(session,'assistant', (offline?'Odpověď se nepodařilo získat. Stav uložení není potvrzený. Zkuste stejné potvrzení znovu.':(error?.message||'Asistent teď neodpověděl.'))+kept);
@@ -1001,6 +1004,7 @@ async function flushPending(){
       const live = current();
       if(live){live.pending = queueOfflineWrite(live.pending||[], next, {front:true}).queue; persist(runtime.api.getSession());}
     }else if(navigator.onLine && current()?.pending?.length) flushPending();
+
   }
 }
 function stop(){runtime.recognition?.stop();runtime.listening=false;}

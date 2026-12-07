@@ -115,7 +115,7 @@ try{
   await bubble.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
   await bubble.waitForFunction(()=>!!navigator.serviceWorker.controller);
   await bubble.context().setOffline(true);
-  const cached=await bubble.evaluate(async()=>{const commands=await import('./assistant-commands.js?v=assistant-integration-v39');const visits=await import('./job-visits-ui.js?v=assistant-integration-v39');return [commands.parseAssistantCommand('Vymaž kontext','2026-12-06').intent,typeof visits.mountJobVisits,(await fetch('./app.js?v=assistant-integration-v39')).ok];});
+  const cached=await bubble.evaluate(async()=>{const commands=await import('./assistant-commands.js?v=assistant-update-v40');const visits=await import('./job-visits-ui.js?v=assistant-integration-v39');return [commands.parseAssistantCommand('Vymaž kontext','2026-12-06').intent,typeof visits.mountJobVisits,(await fetch('./app.js?v=assistant-update-v40')).ok];});
   assert.deepEqual(cached,['context.reset','function',true]);
   await bubble.context().setOffline(false);
   console.log('PASS service worker install and offline assistant/visit modules with exact versions');
