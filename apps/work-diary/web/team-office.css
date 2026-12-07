@@ -279,3 +279,33 @@ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.cust
  :is(#team-office,#attendance-leave) .office-responsive-records .btn{min-height:44px;white-space:normal}
 }
 @media(prefers-color-scheme:dark){#team-office .finance-quick-actions .primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}}
+
+
+/* Garden and subscription directories, scoped to their respective screens. */
+.main:not(:has(#overview)) .garden-directory .garden-directory-list{display:grid;grid-template-columns:1fr;gap:8px}
+.main:not(:has(#overview)) .garden-directory .garden-card-wrap{display:flex;align-items:center;gap:6px;border:1px solid var(--pd-gray,#d3dfd6);border-radius:16px;background:var(--pd-surface,#fff);padding:8px;min-width:0}
+.main:not(:has(#overview)) .garden-directory .garden-card-wrap .garden-card{display:flex;flex-direction:row;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;background:transparent;border:0;box-shadow:none;padding:6px}
+.main:not(:has(#overview)) .garden-directory .folder-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--pd-sage-soft,#e7efe9);color:var(--pd-forest,#193f3b)}
+.main:not(:has(#overview)) .garden-directory .garden-directory-info{display:grid;gap:4px;flex:1;min-width:0}
+.main:not(:has(#overview)) .garden-directory .garden-directory-info strong{font-size:16px;overflow-wrap:anywhere;color:var(--pd-forest,#193f3b)}
+.main:not(:has(#overview)) .garden-directory .garden-directory-info small{font-size:12px;overflow-wrap:anywhere;color:var(--pd-muted,#596963)}
+.main:not(:has(#overview)) .garden-directory .garden-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;margin:0}
+.main:not(:has(#overview)) .garden-directory .garden-directory-chevron{font-size:23px;color:var(--pd-muted,#596963)}
+#subscriptions .subscription-grid:has(.subscription-directory-row){display:grid;grid-template-columns:1fr;gap:9px}
+#subscriptions .subscription-directory-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px;border:1px solid var(--pd-gray,#d3dfd6);border-radius:16px;background:var(--pd-surface,#fff);box-shadow:none}
+#subscriptions .subscription-directory-main{display:grid;gap:5px;min-width:0;justify-items:start}
+#subscriptions .subscription-directory-main .subscription-card-head{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+#subscriptions .subscription-directory-main h2,#subscriptions .subscription-directory-main h3,#subscriptions .subscription-directory-main p{margin:0;overflow-wrap:anywhere}
+#subscriptions .subscription-directory-main h2{font-size:17px;color:var(--pd-forest,#193f3b)}
+#subscriptions .subscription-directory-main h3{font-size:14px}
+#subscriptions .subscription-directory-validity{font-size:12px;color:var(--pd-muted,#596963)}
+#subscriptions .subscription-directory-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;min-width:0}
+#subscriptions .subscription-directory-side .subscription-price{font-size:17px;margin:0;overflow-wrap:anywhere}
+#subscriptions .subscription-directory-side small{font-size:11px;color:var(--pd-muted,#596963)}
+#subscriptions .subscription-directory-balances{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--pd-gray,#d3dfd6);padding-top:8px}
+#subscriptions .subscription-directory-balances:empty{display:none}
+#subscriptions .subscription-directory-balances>div{flex:1 1 100px;padding:8px;border-radius:10px;background:var(--pd-sage-soft,#e7efe9)}
+#subscriptions .subscription-advanced{min-width:0}
+#subscriptions .subscription-advanced>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+#subscriptions .subscription-advanced[open]{display:grid;gap:8px;grid-column:1/-1}
+@media(min-width:1000px){.main:not(:has(#overview)) .garden-directory .garden-directory-list{grid-template-columns:repeat(2,minmax(0,1fr))}#subscriptions .subscription-grid:has(.subscription-directory-row){grid-template-columns:repeat(2,minmax(0,1fr))}}
