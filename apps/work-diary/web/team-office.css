@@ -309,3 +309,19 @@ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.cust
 #subscriptions .subscription-advanced>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 #subscriptions .subscription-advanced[open]{display:grid;gap:8px;grid-column:1/-1}
 @media(min-width:1000px){.main:not(:has(#overview)) .garden-directory .garden-directory-list{grid-template-columns:repeat(2,minmax(0,1fr))}#subscriptions .subscription-grid:has(.subscription-directory-row){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Categorized settings, team and communication controls. */
+.settings-directory .settings-category>summary,.team-role-guide>summary,.team-invites>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:650;color:var(--pd-forest,#193f3b);list-style:none}
+.settings-directory .settings-category>summary::after,.team-role-guide>summary::after,.team-invites>summary::after{content:'›';font-size:23px}
+.settings-directory .settings-category[open]>summary::after,.team-role-guide[open]>summary::after,.team-invites[open]>summary::after{transform:rotate(90deg)}
+.settings-directory .settings-category[open]>summary{margin-bottom:12px}
+.settings-directory .settings-category>.storage-card{margin:8px 0;border-radius:14px;box-shadow:none}
+.settings-directory .settings-category>.btn{margin:4px}
+.team-role-guide .role-guide{margin-top:10px}
+.team-invites .member-row{padding:10px 0}
+#assistant-root .assistant-tools{padding:4px 12px;border-top:1px solid var(--pd-gray,#d3dfd6);max-height:34vh;overflow:auto;flex-shrink:0}
+#assistant-root .assistant-tools>summary{cursor:pointer;min-height:36px;font-size:12px;font-weight:600;display:flex;align-items:center}
+#assistant-root .assistant-tools .assistant-quick,#assistant-root .assistant-tools .assistant-modes{padding:6px 0}
+#dispatch-center [data-dispatch-close],#dispatch-center [data-dispatch-refresh]{width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:22px;border-radius:50%}
+#notifications-center .notification-kind{align-self:flex-start;margin:2px 0;font-size:11px}
