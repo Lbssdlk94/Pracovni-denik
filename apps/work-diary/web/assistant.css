@@ -307,3 +307,13 @@
   }
   #assistant-page .assistant-composer textarea{font-size:16px}
 }
+
+
+/* Adapt the upstream surface redesign to the deployed assistant workspace. */
+#assistant-page .assistant-brand-mark{background:transparent;color:var(--as-green);border-radius:0}
+#assistant-page [data-close-assistant]{background:var(--as-surface);color:var(--as-green)}
+#assistant-page :is(.assistant-user,.assistant-said){border-radius:18px;padding:12px 14px}
+#assistant-page .assistant-said{background:var(--as-surface);border:1px solid var(--as-line)}
+#assistant-page .assistant-modes{background:var(--as-mint);border-color:var(--as-line)}
+#assistant-page .assistant-modes button[aria-pressed=true]{background:var(--as-surface);color:var(--as-green)}
+#assistant-page[data-theme="dark"] :is(.assistant-user,.assistant-confirm .yes,.assistant-composer button[type=submit]){color:#102b22;background:#b5dec9}
