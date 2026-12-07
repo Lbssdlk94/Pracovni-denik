@@ -35,3 +35,13 @@
   .assistant-panel{width:min(420px,calc(100vw - 16px));max-height:min(72dvh,620px);border-radius:26px}
 }
 @media (prefers-reduced-motion:reduce){.assistant-panel,.assistant-launch{transition:none}}
+
+
+/* Assistant workspace: align surfaces without changing launcher or command logic. */
+#assistant-root .assistant-panel .assistant-mark{background:transparent;color:var(--pd-forest);border-radius:0}
+#assistant-root .assistant-panel .assistant-close{background:var(--pd-surface);color:var(--pd-forest)}
+#assistant-root .assistant-panel .assistant-bubble{border-radius:18px;padding:12px 14px}
+#assistant-root .assistant-panel .assistant-bubble.assistant{background:var(--pd-surface);border:1px solid var(--pd-gray)}
+#assistant-root .assistant-panel .assistant-modes{background:var(--pd-sage-soft);border-color:var(--pd-gray)}
+#assistant-root .assistant-panel .assistant-modes button[aria-pressed=true]{background:var(--pd-surface);color:var(--pd-forest)}
+@media(prefers-color-scheme:dark){#assistant-root .assistant-panel .assistant-bubble.user,#assistant-root .assistant-panel .assistant-confirm .yes,#assistant-root .assistant-panel .assistant-form button[type=submit]{color:#102b22;background:#b5dec9}}
