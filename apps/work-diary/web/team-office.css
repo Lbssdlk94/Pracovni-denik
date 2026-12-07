@@ -122,3 +122,18 @@
 .settings-workspace .storage-card{border:1px solid var(--pd-gray);background:var(--pd-surface);border-radius:18px;box-shadow:none}
 .settings-workspace details>summary{min-height:44px;color:var(--pd-forest);font-weight:650;cursor:pointer}
 @media(max-width:760px){#materials .material-item-row{padding:12px}#subscriptions .subscription-card{padding:14px}.main:not(:has(#overview)) .member-row{flex-wrap:wrap}}
+
+
+/* Garden directory and calendar only, not the approved record detail dialogs. */
+.main:not(:has(#overview)) .garden-card{border:1px solid var(--pd-gray);border-radius:18px;background:var(--pd-surface);color:var(--pd-text);box-shadow:none}
+.main:not(:has(#overview)) .garden-card strong{color:var(--pd-forest);font-size:16px}
+.main:not(:has(#overview)) .garden-card small{color:var(--pd-muted)}
+#jobs :is(.jobs-timeline-scroll,.jobs-week-scroll,.jobs-calendar){border-color:var(--pd-gray);border-radius:16px;background:var(--pd-surface)}
+#jobs :is(.jobs-timeline-person,.jobs-timeline-axis,.jobs-timeline-corner){background:var(--pd-surface);color:var(--pd-muted);border-color:var(--pd-gray)}
+#jobs .jobs-view-switch{background:var(--pd-sage-soft)}
+#jobs .jobs-view-switch button{color:var(--pd-muted)}
+#jobs .jobs-view-switch button[aria-pressed=true]{background:var(--pd-surface);color:var(--pd-forest)}
+#defects-overview .defect-card{background:var(--pd-surface);color:var(--pd-text);border-radius:18px;box-shadow:none}
+#defects-overview .defect-card-heading strong{font-size:16px;color:var(--pd-forest)}
+#defects-overview .defect-audit{border-color:var(--pd-gray)}
+#defects-overview .defect-warning{background:var(--pd-warning-soft)!important;color:var(--pd-warning)!important;border-color:var(--pd-warning)!important}
