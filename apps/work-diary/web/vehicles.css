@@ -14,3 +14,29 @@
 .fleet-workspace .fleet-more>summary{color:var(--pd-forest);font-weight:650}
 .fleet-workspace .fleet-selected{outline-color:var(--pd-sage)}
 @media(max-width:760px){.fleet-workspace .fleet-card{padding:14px}}
+
+
+
+/* Fleet overview: identity, key metrics and quick actions. */
+#vehicles .fleet-directory-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#vehicles .fleet-directory-title h1{font-size:30px;letter-spacing:-.8px;color:var(--pd-forest);margin:0}
+#vehicles .fleet-directory-title p{margin:4px 0 0;color:var(--pd-muted);font-size:13px}
+#vehicles .fleet-directory-title .actions{display:flex;gap:6px;flex-wrap:nowrap}
+#vehicles .fleet-directory-title .btn{width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:23px}
+#vehicles .fleet-selection{max-width:none;gap:14px}
+#vehicles .fleet-overview-identity h2{color:var(--pd-forest);font-size:20px;margin:0}
+#vehicles .fleet-overview-identity p{font-size:13px;color:var(--pd-muted);margin:4px 0 0}
+#vehicles .fleet-overview-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#vehicles .fleet-overview-metrics article{border:1px solid var(--pd-gray);border-radius:14px;padding:12px;display:grid;gap:6px;background:var(--pd-sage-soft);min-width:0}
+#vehicles .fleet-overview-metrics small{font-size:12px;color:var(--pd-muted)}
+#vehicles .fleet-overview-metrics strong{color:var(--pd-forest);font-size:clamp(16px,2.2vw,22px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#vehicles .fleet-overview-deadlines{display:grid;gap:6px}
+#vehicles .fleet-overview-deadlines:empty{display:none}
+#vehicles .fleet-overview-deadlines p{margin:0;padding:9px 10px;border:1px solid var(--pd-gray);border-radius:12px;font-size:13px}
+#vehicles .fleet-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#vehicles .fleet-quick-actions:empty{display:none}
+#vehicles .fleet-quick-actions .btn{min-height:44px;font-size:13px}
+#vehicles .fleet-vehicle-photo img{height:clamp(140px,30vw,250px)}
+#vehicles .fleet-entries .fleet-entry{padding:10px 0}
+@media(min-width:900px){#vehicles .fleet-selection{max-width:760px}#vehicles .fleet-quick-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(prefers-color-scheme:dark){#vehicles .fleet-directory-title .primary,#vehicles .fleet-quick-actions .primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}}

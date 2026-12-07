@@ -1,4 +1,4 @@
-import {ROMANIAN_CATALOG} from './i18n-ro.js?v=release-notes-v54';
+import {ROMANIAN_CATALOG} from './i18n-ro.js?v=redesign-v55';
 // Only UI vocabulary is translated here. Job descriptions, names, entered
 // values, inventory names and exported document data keep their original text.
 export const ROMANIAN_UI={...ROMANIAN_CATALOG,
@@ -62,16 +62,16 @@ export function localize(root){
   const old=originals.get(node),source=old&&node.nodeValue===old.output?old.source:node.nodeValue,output=translate(source);
   originals.set(node,{source,output});if(output!==node.nodeValue)node.nodeValue=output;
  }
- const elements=[...(root.matches?.('[placeholder],[aria-label],[title]')?[root]:[]),...(root.querySelectorAll?.('[placeholder],[aria-label],[title]')||[])];
+ const elements=[...(root.matches?.('[placeholder],[aria-label],[title],[data-label]')?[root]:[]),...(root.querySelectorAll?.('[placeholder],[aria-label],[title],[data-label]')||[])];
  for(const el of elements){if(el.closest('[data-no-i18n]'))continue;const values=attributes.get(el)||{};
-  for(const attr of ['placeholder','aria-label','title']){if(!el.hasAttribute(attr))continue;const old=values[attr],value=el.getAttribute(attr),source=old&&value===old.output?old.source:value,output=translate(source);values[attr]={source,output};if(output!==value)el.setAttribute(attr,output);}attributes.set(el,values);
+  for(const attr of ['placeholder','aria-label','title','data-label']){if(!el.hasAttribute(attr))continue;const old=values[attr],value=el.getAttribute(attr),source=old&&value===old.output?old.source:value,output=translate(source);values[attr]={source,output};if(output!==value)el.setAttribute(attr,output);}attributes.set(el,values);
  }
 }
 export function mountLanguageControls({db,getSession}){
  controlsContext={db,getSession};
  if(!observer){
   observer=new MutationObserver(records=>{const roots=new Set();for(const r of records){const el=r.target.nodeType===Node.TEXT_NODE?r.target.parentElement:r.target;if(el?.isConnected)roots.add(el);}for(const root of roots)localize(root);});
-  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','title']});
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','title','data-label']});
   document.addEventListener('change',async e=>{if(!e.target.matches('[data-language-picker]'))return;const {db,getSession}=controlsContext;const value=e.target.value,userId=getSession()?.user?.id;++loadToken;setLanguage(value);try{localStorage.setItem('work-diary-ui-language',value);}catch{}
    try{saveFlight=saveFlight.catch(()=>{}).then(()=>{if(userId&&userId===getSession()?.user?.id)return db.saveLanguagePreference(value);});await saveFlight;}catch(error){window.dispatchEvent(new CustomEvent('language-save-error',{detail:{message:translate(error.message)}}));}
   });
