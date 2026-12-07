@@ -137,3 +137,31 @@
 #defects-overview .defect-card-heading strong{font-size:16px;color:var(--pd-forest)}
 #defects-overview .defect-audit{border-color:var(--pd-gray)}
 #defects-overview .defect-warning{background:var(--pd-warning-soft)!important;color:var(--pd-warning)!important;border-color:var(--pd-warning)!important}
+
+
+/* Secondary dialogs only. Existing approved customer/job profiles and home-origin
+   dialogs are excluded. Do not override layout, hidden states or sticky actions. */
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) {
+ background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);box-shadow:var(--pd-shadow-dialog)
+}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .modal-head{
+ background:var(--pd-surface);border-color:var(--pd-gray)
+}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(h2,h3,legend){color:var(--pd-forest);letter-spacing:-.3px}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.field input:not([type=checkbox],[type=radio],[type=range],[type=color]),.field select,.field textarea){
+ background:var(--pd-surface);color:var(--pd-text);border:1px solid var(--pd-gray);border-radius:12px;box-shadow:none
+}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(fieldset,.storage-card,.office-breakdown,.subscription-period,.tariff-service,.subscription-plan-row){
+ background:var(--pd-surface);border-color:var(--pd-gray);border-radius:16px
+}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.mini-empty,.field small,.office-explanation){color:var(--pd-muted)}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table-scroll{background:var(--pd-surface);border-color:var(--pd-gray)}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table th{background:var(--pd-sage-soft);color:var(--pd-forest)}
+body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table td{border-color:var(--pd-gray);color:var(--pd-text)}
+@media(prefers-color-scheme:dark){
+ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .btn.primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}
+ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .btn.danger{background:var(--pd-danger-soft);color:var(--pd-danger);border-color:var(--pd-danger)}
+}
+@media(max-width:760px){
+ body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.field input:not([type=checkbox],[type=radio]),.field select,.field textarea){font-size:16px}
+}
