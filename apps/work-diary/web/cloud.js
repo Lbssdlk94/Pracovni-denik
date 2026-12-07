@@ -375,3 +375,23 @@ export async function uploadWorkspaceRecovery(bundle,{ownerImport=false}={}){
 window.addEventListener('storage',event=>{if(event.key==='work-diary-workspace-reset'){workspaceBlocked=true;workspaceEpoch++;window.dispatchEvent(new CustomEvent('workspace-access-reset',{detail:{otherTab:true}}));}});
 
 export async function setWorkspaceDiscipline(value){if(!identity?.workspace||!(value==='all'&&identity.workspace.disciplines.length>1||identity.workspace.disciplines.includes(value)))throw Error('K tomuto oboru nemáte přístup.');if((await pendingSummary()).total)throw Error('Nejdříve sdílejte nebo vyřešte rozepsané offline změny. Potom přepněte firmu.');await jobListCache.invalidate();readCache.invalidate();await directoryCache.invalidate();await setting('workspace-selected-discipline',value);identity.workspace.selectedDiscipline=value;await setting('session',identity);}
+
+// Preferences and translated briefs share the account-scoped offline database.
+// Logout and workspace authorization reduction clear this settings store.
+export async function languagePreference(){
+ const user=identity?.user?.id;if(!user)return 'cs';const key='language:'+user,local=await getSetting(key);
+ if(!navigator.onLine||isRolePreview())return local?.language==='ro-MD'?'ro-MD':'cs';
+ try{const value=local?.pending?await request('/api/preferences/language',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({language:local.language})}):await request('/api/preferences/language');if(identity?.user?.id!==user)return 'cs';await setting(key,{language:value.language});return value.language;}catch{return local?.language==='ro-MD'?'ro-MD':'cs';}
+}
+export async function saveLanguagePreference(language){
+ const user=identity?.user?.id;if(!user)throw Error('Přihlaste se.');if(!['cs','ro-MD'].includes(language))throw Error('Vyberte platný jazyk.');
+ const key='language:'+user;await setting(key,{language,pending:true});if(!navigator.onLine||isRolePreview())return;
+ try{await request('/api/preferences/language',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({language})});if(identity?.user?.id===user)await setting(key,{language});}catch(error){if([401,403].includes(error.status))throw error;}
+}
+export async function jobTranslation(job){
+ const who=jobCacheScope(session());if(!who)throw Error('Přihlaste se.');const key='job-translation:'+who+':'+job.id,previous=await getSetting(key);
+ if(previous?.original===(job.description||''))return previous;
+ if(!navigator.onLine)throw Error('Pro překlad tohoto zadání se připojte k internetu.');
+ const value=await request('/api/jobs/'+encodeURIComponent(job.id)+'/translation',{timeoutMs:60000});if(who!==jobCacheScope(session()))throw Error('Přístup se změnil. Otevřete zadání znovu.');
+ if(value.original!==(job.description||''))throw Error('Zadání bylo změněno. Obnovte detail zakázky.');await setting(key,value);return value;
+}

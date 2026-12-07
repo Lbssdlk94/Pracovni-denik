@@ -24,3 +24,6 @@ bucket_name = "work-diary-test-files"
 
 [triggers]
 crons = ["* * * * *"]
+
+[ai]
+binding = "AI"
