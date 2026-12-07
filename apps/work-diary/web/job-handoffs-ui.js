@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=header-language-v51';
+import {getLocale} from './i18n.js?v=release-notes-v54';
 const HANDOFF_LABELS={pending:'Čeká na převzetí',accepted:'Převzato',clarification:'Potřebuje upřesnit'};
 export function handoffSummary(job,esc){const rows=job.handoffs||[];if(!rows.length||job.serviceApproval==='pending'||job.status==='done'&&!(job.handoffRevision>1||rows.some(r=>r.respondedAt)))return '';const count=rows.filter(r=>r.status==='accepted').length,clarification=rows.some(r=>r.status==='clarification');return `<button type="button" class="handoff-summary ${clarification?'needs-clarification':''}" data-job-handoff="${esc(job.id)}">${job.status==='done'?'Historie převzetí':clarification?'Potřebuje upřesnit':count===rows.length?'Převzato':'Převzetí'} · ${count}/${rows.length}</button>`;}
 export function createJobHandoffsUI({db,esc,getSession,showModal,modal,toast,onSaved}){

@@ -18,3 +18,9 @@ Při každé úpravě obsahu souboru v `web/`:
 - Uživatelská data (jména, adresy, poznámky, názvy materiálu) označujte při zobrazení `data-no-i18n`. Nepřekládejte uložená data, hodnoty formulářů ani exportované dokumenty. Překlad zadání používá samostatný existující mechanismus s českým originálem.
 - Text nesmí sloužit jako identifikátor akce. Pro nové dynamické texty upřednostněte šablonu s celou větou před skládáním neúplných částí. Počítadla porovnávejte s přeloženým výstupem, aby se jejich observer nehádal s lokalizací.
 - Kontrolujte přepnutí cs → ro → cs, obě role, mobilní šířky a offline načtení. Kontrola slovníku nenahrazuje kontrolu výsledné obrazovky a kvality rumunštiny.
+
+# Přehled novinek pro správce
+
+- Při další uživatelsky viditelné aktualizaci upravte `CURRENT_RELEASE` v `web/release-notes.js`: nové unikátní ID vydání, datum a nejvýše 3–5 krátkých srozumitelných bodů o skutečně dodaných změnách. Technické úpravy bez dopadu na uživatele nové okno nepotřebují.
+- Novinky přeložte ve společném rumunském slovníku. Zachovejte zobrazení pouze skutečným správcovským rolím, oddělení přečtení podle účtu a ochranu rozepsané práce před automatickým otevřením.
+- Ověřte `node --test tests/release-notes.test.js tests/service-worker-cache.test.js` a `node scripts/test-release-notes-browser.mjs`.

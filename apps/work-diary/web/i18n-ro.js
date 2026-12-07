@@ -1,6 +1,17 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+ "Co je nového": "Ce este nou",
+ "Novinky v aplikaci": "Noutăți în aplicație",
+ "Jednotný a přehlednější vzhled": "Aspect unitar și mai clar",
+ "Pohodlnější práce na telefonu": "Lucru mai comod pe telefon",
+ "Novinky vždy po ruce": "Noutățile sunt mereu la îndemână",
+ "Rozumím": "Am înțeles",
+ "Stručný přehled posledních změn a nových funkcí.": "O scurtă prezentare a ultimelor modificări și a funcțiilor noi.",
+ "Seznamy, finance, materiál a nastavení mají sjednocené karty, tlačítka a formuláře. Úvodní obrazovka a detaily zakázek i zákazníků zůstávají stejné.": "Listele, finanțele, materialele și setările au carduri, butoane și formulare cu un aspect unitar. Ecranul de pornire și detaliile lucrărilor și ale clienților rămân neschimbate.",
+ "Filtry zákazníků se lépe ovládají. Časovou osu zakázek můžete posouvat do stran, aby byly hodiny dobře čitelné.": "Filtrele pentru clienți sunt mai ușor de folosit. Puteți derula orizontal axa de timp a lucrărilor pentru a vedea clar orele.",
+ "Tento přehled najdete také v Nastavení. Po další aktualizaci s novinkami se vám zobrazí znovu.": "Găsiți această prezentare și în Setări. Va apărea din nou după următoarea actualizare care aduce noutăți.",
+
  "– návrh termínů": "– propunere de termen",
  "– otevřít šachtu": "– arbore deschis",
  "– plánuje správce": "– planificat de administrator",
