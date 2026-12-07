@@ -29,3 +29,34 @@
 .job-invoice-card{padding:18px 0;border-bottom:1px solid var(--line);min-width:0}.job-invoice-card>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.job-invoice-card p{overflow-wrap:anywhere}.job-invoice-card dl{display:grid;grid-template-columns:minmax(100px,1fr) minmax(100px,2fr);gap:8px 20px;margin:14px 0}.job-invoice-card dd{margin:0;font-weight:600}.job-invoice-card dt{color:var(--muted)}.job-invoice-form{border-top:1px solid var(--line);padding-top:20px;margin-top:20px}.job-invoice-form input:disabled{opacity:.8}.job-invoices-section .office-form{width:100%;max-width:760px}
 
 .job-invoice-form .invoice-detected{border-color:var(--pd-forest,#17413b);background:var(--pd-sage-soft,#edf3ee)}
+
+
+/* Unified secondary-page appearance. Dashboard and shared navigation untouched. */
+.main:not(:has(#overview)) :is(.storage-card,.garden-card,.record-card,.customer-card,.material-group,.defect-card,.garden-history-card,.finance-panel,.office-panel,.attendance-row,.inquiry-card,.vehicle-card,.settings-section){
+ border-radius:20px;border-color:var(--pd-gray);background-color:var(--pd-surface);color:var(--pd-text);box-shadow:var(--pd-shadow-card)
+}
+.main:not(:has(#overview)) .page-title{gap:12px;margin-bottom:16px}
+.main:not(:has(#overview)) .page-title h1{font-size:clamp(25px,4vw,32px);letter-spacing:-.7px;color:var(--pd-forest);line-height:1.2}
+.main:not(:has(#overview)) :is(.page-title p,.section-head p,.mini-empty,.office-explanation){color:var(--pd-muted);line-height:1.5}
+.main:not(:has(#overview)) :is(.storage-card,.finance-panel,.office-panel){padding:18px}
+.main:not(:has(#overview)) :is(.storage-card,.finance-panel,.office-panel)>h2{font-size:18px;letter-spacing:-.3px;line-height:1.3;color:var(--pd-forest)}
+.main:not(:has(#overview)) :is(.field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.field select,.field textarea){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px;box-shadow:none}
+.main:not(:has(#overview)) :is(.field input,.field select,.field textarea):focus-visible{outline:2px solid var(--pd-sage);outline-offset:1px}
+.main:not(:has(#overview)) :is(.section-head,.finance-section-heading,.office-section-heading){gap:10px;align-items:center}
+.main:not(:has(#overview)) :is(.section-head,.finance-section-heading,.office-section-heading) h2{color:var(--pd-forest);letter-spacing:-.3px}
+.main:not(:has(#overview)) :is(.attendance-disclosure,.settings-section) > summary{color:var(--pd-forest);font-weight:650;min-height:44px}
+.main:not(:has(#overview)) :is(.attendance-disclosure,.settings-section) > summary:focus-visible{outline:2px solid var(--pd-sage);outline-offset:3px}
+.main:not(:has(#overview)) :is(.customer-card,.material-group,.defect-card,.inquiry-card,.vehicle-card) :is(h2,h3){color:var(--pd-forest);letter-spacing:-.25px}
+.main:not(:has(#overview)) :is(.role-pill,.job-state,.job-kind,.subscription-status,.subscription-payment){line-height:1.35;white-space:normal}
+.main:not(:has(#overview)) :is(.attendance-summary-tiles,.attendance-month-card,.attendance-month-controls){min-width:0}
+.main:not(:has(#overview)) :is(.finance-panel,.office-panel,.storage-card) table{font-variant-numeric:tabular-nums}
+.main:not(:has(#overview)) :is(.finance-panel,.office-panel) :is(th,td){border-color:var(--pd-gray)}
+.main:not(:has(#overview)) :is(.finance-panel,.office-panel) th{color:var(--pd-forest)}
+@media(max-width:760px){
+ .main:not(:has(#overview)) :is(.storage-card,.finance-panel,.office-panel){padding:14px;border-radius:18px}
+ .main:not(:has(#overview)) .page-title{margin-bottom:14px}
+ .main:not(:has(#overview)) :is(.section-head,.finance-section-heading,.office-section-heading){flex-wrap:wrap}
+ .main:not(:has(#overview)) .attendance-month-card{padding:10px}
+ .main:not(:has(#overview)) .attendance-summary-tiles .storage-card{padding:12px}
+ .main:not(:has(#overview)) :is(.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea){font-size:16px}
+}
