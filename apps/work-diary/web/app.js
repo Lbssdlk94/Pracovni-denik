@@ -2,7 +2,7 @@ import {createDispatchUI} from './dispatch-ui.js?v=dispatch-081';
 import {navigationPolicy} from './navigation-policy.js';
 import {createTeamOfficeUI} from './team-office-ui.js?v=invoice-read-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant} from './assistant-ui.js?v=integration-20261206-v1';
+import {mountWorkAssistant} from './assistant-ui.js?v=assistant-065-v1';
 const openWorkAssistant=()=>{document.querySelector('.assistant-launch')?.click();};
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
