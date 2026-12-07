@@ -1,5 +1,5 @@
 import {mountJobTranslation} from './job-translation-ui.js?v=arrival-language-v43';
-import {openJobArrival} from './job-arrival-ui.js?v=arrival-language-v43';
+import {openJobArrival} from './job-arrival-ui.js?v=arrival-recovery-v44';
 import {mountJobVisits} from './job-visits-ui.js?v=assistant-integration-v39';
 import {createFormsUI} from './forms-ui.js?v=company-reports-v41';
 import {requestedWindowsFields,bindRequestedWindows,readRequestedWindows} from './job-request-ui.js?v=planning-v24';
@@ -12,7 +12,7 @@ import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=company-
 import {assignmentFiles} from './job-attachments-ui.js?v=technician-v26';
 import {mountJobInvoices} from './job-invoices-ui.js?v=invoice-read-v1';
 import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=completion-v1';
-import {createJobTimeUI} from './job-time-ui.js?v=arrival-language-v43';
+import {createJobTimeUI} from './job-time-ui.js?v=arrival-recovery-v44';
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
 import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=field-ui-v1';
 import {createJobDiaryUI} from './job-diary-ui.js?v=diary-members-v1';

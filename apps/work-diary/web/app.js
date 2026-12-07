@@ -5,7 +5,7 @@ import {createDispatchUI} from './dispatch-ui.js?v=job-detail-v36';
 import {navigationPolicy} from './navigation-policy.js';
 import {createTeamOfficeUI} from './team-office-ui.js?v=invoice-read-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=arrival-language-v43';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=arrival-recovery-v44';
 import {createAccountUI} from './local-auth-ui.js?v=session-startup-v1';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
@@ -36,7 +36,7 @@ import {createCustomersUI} from './customers-ui.js?v=company-reports-v41';
 import {createNotificationsUI} from './notifications-ui.js?v=job-detail-v36';
 import {createInquiriesUI} from './inquiries-ui.js?v=inquiry-conversion-v2';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=arrival-language-v43';
+import {createJobsUI} from './jobs-ui.js?v=arrival-recovery-v44';
 import {createBlowoutUI} from './blowout-ui.js?v=workspace-controls-v1';
 import {createAttendanceUI} from './attendance-ui.js?v=planning-v24';
 import {createAccessUI} from './access-ui.js?v=session-startup-v1';
@@ -49,7 +49,7 @@ import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1'
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsPage,bindSettings} from './settings-ui.js?v=workspace-controls-v1';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
-import * as db from './cloud.js?v=arrival-language-v43';
+import * as db from './cloud.js?v=arrival-recovery-v44';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
 import {preparePhoto,annotatedPhoto,download,blobToDataURL} from './export.js?v=workspace-roles-v1';
 

@@ -279,3 +279,19 @@ dialog#modal[open]:has(>form.technician-report){display:flex;flex-direction:colu
 .job-translation:not(:empty){border-left:3px solid #6d9d8b;padding-left:12px;margin:12px 0}
 .job-translation small{color:#596960}.job-translation details{margin-top:12px}.job-translation summary{cursor:pointer;font-size:.9em}
 @media(max-width:600px){.topbar .language-control{max-width:90px;flex-shrink:0}.language-control select{font-size:.75rem;min-height:36px}}
+
+/* Arrival is a compact form, independent of the job inspector's grid. */
+dialog#modal.job-arrival-dialog{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);min-width:0;overflow-x:hidden;overflow-y:auto}
+dialog#modal.job-arrival-dialog>.modal-head.dialog-toolbar{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+dialog#modal.job-arrival-dialog>.modal-head h2{flex:1 1 0;min-width:0;overflow-wrap:anywhere;order:0}
+dialog#modal.job-arrival-dialog>.modal-head>.notification-dialog-bell{order:1;flex:0 0 auto}
+dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
+[data-arrival-form],[data-arrival-people],[data-arrival-pending]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+[data-arrival-form] .arrival-worker{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;min-width:0;font:inherit}
+[data-arrival-form] .arrival-worker input{width:22px;height:22px;min-width:22px;max-width:22px;flex:0 0 22px;margin:0;padding:0}
+[data-arrival-form] .arrival-worker span{min-width:0;overflow-wrap:anywhere}
+[data-arrival-form] .modal-actions{display:flex;flex-wrap:wrap;width:100%;gap:8px;justify-content:stretch}
+[data-arrival-form] .modal-actions .btn{flex:1 1 160px;min-width:0;max-width:100%;white-space:normal;margin:0}
+[data-arrival-pending] article{margin:12px 0;padding:12px;border:1px solid #d5dfda;border-radius:12px;min-width:0}
+[data-arrival-pending] button{white-space:normal;max-width:100%;width:100%;min-width:0;margin:8px 0}
+@media(max-width:760px){dialog#modal.job-arrival-dialog{inset:auto 0 calc(8px + var(--keyboard-inset,0px));width:calc(100vw - 16px);max-width:calc(100vw - 16px);margin:0 auto;padding:16px;max-height:calc(var(--visual-height,100dvh) - 24px)}}
