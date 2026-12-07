@@ -66,6 +66,10 @@ async function officeExpenseAdvance(env,m,id,fail){
  const row=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND r.status='active' AND r.beneficiary_id=? AND "+s.sql,id,m.user_id,...s.args);
  if(!row)fail(403,'Výdaj lze hlásit pouze k vlastní aktivní záloze v dostupném oboru.');return row;
 }
+function officePurchaseLedger(env,m,row,data,operation){
+ const value=JSON.stringify({title:data.title,direction:'expense',amountMinor:data.actualMinor,date:data.paidOn,category:data.category,supplier:data.supplier,purchaseId:row.id,note:'Schválený nákup'});
+ return env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,'money',owner_id,discipline,job_id,'paid',?,1,?,?,?,? FROM office_records WHERE id=? AND operation_id=?").bind('expense-'+row.id,value,Date.now(),Date.now(),m.user_id,operation,row.id,operation);
+}
 async function officeAdvanceApproval(env,m,purchase,amount,operation,fail){
  const advanceId=JSON.parse(purchase.data).advanceId;if(!advanceId)return [];
  const s=officeScope(m),advance=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND r.status='active' AND "+s.sql,advanceId,...s.args);
@@ -101,6 +105,27 @@ export async function handleTeamOffice(request,env,m,h){
  const {fail,json,body,validId,cleanText,boundedBytes}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(request.headers.get('x-work-diary-preview-role'))fail(403,'Tým a finance nejsou dostupné v náhledu role.');
  const manager=officeManager(m),s=officeScope(m);
+ if(path==='/api/team-office/advance-purchase'&&method==='POST'){
+  if(!manager)fail(403,'Nákup za pracovníka může zapsat pouze správce.');
+  const b=await body(request,16000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Zkontrolujte formulář výdaje.');
+  const id=validId(b.id),operation=validId(b.operationId),advanceId=validId(b.advanceId);
+  if(id.length>80||operation.length>60)fail(400,'Neplatná operace.');
+  const advance=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND "+s.sql,advanceId,...s.args);
+  if(!advance)fail(403,'Záloha není dostupná.');
+  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};
+  const row={id,kind:'purchase',owner_id:advance.beneficiary_id,discipline:advance.discipline,job_id:advance.job_id,status:'bought',data:JSON.stringify(data)};
+  const same=r=>r&&r.operation_id===operation&&r.updated_by===m.user_id&&r.owner_id===row.owner_id&&r.kind===row.kind&&r.status==='bought'&&r.data===row.data&&r.discipline===row.discipline&&r.job_id===row.job_id;
+  const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);
+  if(existing){if(same(existing))return json({record:officeDTO(existing),replayed:true});fail(409,'Toto označení už patří jinému záznamu.');}
+  if(advance.status!=='active')fail(409,'Vyúčtování zálohy je uzavřené.');
+  const allocation=await officeAdvanceApproval(env,m,row,data.actualMinor,operation,fail),now=Date.now();
+  try{await env.DB.batch([
+   env.DB.prepare('INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(id,row.kind,row.owner_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation),
+   officeEvent(env,row,m.user_id,'buy',operation),officePurchaseLedger(env,m,row,data,operation),...allocation
+  ]);}catch(error){const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(same(saved))return json({record:officeDTO(saved),replayed:true});if(/constraint|office_finance_events|office_advance_purchases/i.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a nákup zopakujte.');throw error;}
+  const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(!same(saved))fail(409,'Operace již byla použita u jiného záznamu.');
+  return json({record:officeDTO(saved)});
+ }
  if(path==='/api/team-office/report-expense'&&method==='POST'){
   if(m.role==='reader')fail(403,'Výdaje mohou hlásit pracovníci, nikoli čtenář.');
   const b=await body(request,16000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Zkontrolujte formulář výdaje.');
@@ -191,8 +216,7 @@ export async function handleTeamOffice(request,env,m,h){
    else if(b.action==='reject'&&['proposed','approved','ordered','expense_pending'].includes(row.status)){if(!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod zamítnutí.');next.decisionReason=cleanText(b.reason,1000);status='rejected';}
    else if(b.action==='buy'&&['approved','ordered','expense_pending'].includes(row.status)){
     next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);status='bought';
-    const moneyId='expense-'+row.id,moneyData=JSON.stringify({title:data.title,direction:'expense',amountMinor:next.actualMinor,date:next.paidOn,category:data.category,supplier:next.supplier,purchaseId:row.id,note:'Schválený nákup'});
-    extra.push(env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,'money',owner_id,discipline,job_id,'paid',?,1,?,?,?,? FROM office_records WHERE id=? AND operation_id=?").bind(moneyId,moneyData,Date.now(),Date.now(),m.user_id,op,row.id,op));
+    extra.push(officePurchaseLedger(env,m,row,next,op));
     extra.push(...await officeAdvanceApproval(env,m,row,next.actualMinor,op,fail));
    }else fail(409,'Tuto změnu stav nákupu neumožňuje.');
   }

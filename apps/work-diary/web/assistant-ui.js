@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
 import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=team-upgrades-v46';

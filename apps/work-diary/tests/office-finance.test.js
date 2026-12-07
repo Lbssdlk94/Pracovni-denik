@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';
 import {environment,people,request} from './fixtures.mjs';
 import {handleOfficeFinance} from '../worker/office-finance.js';
+import {handleTeamOffice} from '../worker/team-office.js';
 import {DEFAULT_FEATURES} from '../web/features.js';
 const ctx={waitUntil:p=>Promise.resolve(p).catch(()=>{})},uuid=()=>crypto.randomUUID();
 const call=(e,path='',user=people.owner,method='GET',body,headers)=>api(request('/api/office-finance'+path,user,method,body,headers),e,ctx);
@@ -135,4 +136,44 @@ test('Rejected expenses and expenses against closed or foreign advances cannot s
  advance=(await ok(await action(e,advance,'close'))).item;
  assert.equal((await office(e,'/report-expense',people.worker,'POST',payload(advance.id))).status,403);
  assert.equal((await ok(await office(e,'/summary?month=2026-12'))).expense,0);
+});
+
+test('Manager records a purchase for the advance beneficiary, atomically and exactly once',async()=>{
+ const e=await setup();const advance=(await ok(await call(e,'',people.owner,'POST',{id:uuid(),operationId:uuid(),kind:'advance',discipline:'irrigation',title:'Materiál',beneficiaryId:people.worker.id,amountMinor:100000,date:'2026-12-01'}))).item;
+ const input={id:uuid(),operationId:uuid(),advanceId:advance.id,title:'Ventily',actualMinor:25000,date:'2026-12-07',category:'material',ownerId:people.owner.id,discipline:'garden'};
+ for(const actor of [people.worker,people.reader])assert.equal((await office(e,'/advance-purchase',actor,'POST',input)).status,403);
+ const result=await ok(await office(e,'/advance-purchase',people.admin,'POST',input));assert.equal(result.record.status,'bought');assert.equal(result.record.ownerId,people.worker.id);assert.equal(result.record.discipline,'irrigation');
+ await ok(await office(e,'/advance-purchase',people.admin,'POST',input));
+ assert.equal(e.sqlite.prepare("SELECT count(*) n FROM office_records WHERE id=? OR id=?").get(input.id,'expense-'+input.id).n,2);
+ assert.equal(e.sqlite.prepare('SELECT count(*) n FROM office_advance_purchases WHERE purchase_id=?').get(input.id).n,1);
+ assert.equal(JSON.parse(e.sqlite.prepare('SELECT data FROM office_finance WHERE id=?').get(advance.id).data).spentMinor,25000);
+ assert.equal(e.sqlite.prepare('SELECT actor_id FROM office_events WHERE record_id=?').get(input.id).actor_id,people.admin.id);
+ assert.equal((await office(e,'/advance-purchase',people.admin,'POST',{...input,actualMinor:50000})).status,409);
+ assert.equal((await office(e,'/advance-purchase',people.admin,'POST',{...input,id:uuid()})).status,409);
+ const r=await ok(await call(e,'?month=2026-12'));assert.equal(r.report.monthly['2026-12'].expense,25000);
+});
+
+test('Manager purchase rejects closed, missing and out-of-scope advances without financial changes',async()=>{
+ const e=await setup();const advance=(await ok(await call(e,'',people.owner,'POST',{id:uuid(),operationId:uuid(),kind:'advance',discipline:'irrigation',title:'Materiál',beneficiaryId:people.worker.id,amountMinor:100000,date:'2026-12-01'}))).item;
+ const input={id:uuid(),operationId:uuid(),advanceId:advance.id,title:'Ventily',actualMinor:25000,date:'2026-12-07',category:'material'};
+ const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+ await assert.rejects(handleTeamOffice(request('/api/team-office/advance-purchase',people.owner,'POST',input),e,{role:'owner',user_id:people.owner.id,_workspace:{disciplines:['garden'],selectedDiscipline:'garden'}},{fail,json:v=>Response.json(v),body:r=>r.json(),validId:v=>v}),error=>error.status===403);
+ assert.equal((await office(e,'/advance-purchase',people.owner,'POST',{...input,advanceId:uuid()})).status,403);
+ e.sqlite.prepare("UPDATE office_finance SET status='closed' WHERE id=?").run(advance.id);
+ assert.equal((await office(e,'/advance-purchase',people.owner,'POST',input)).status,409);
+ assert.equal(e.sqlite.prepare('SELECT count(*) n FROM office_records WHERE id=? OR id=?').get(input.id,'expense-'+input.id).n,0);
+ e.sqlite.prepare("UPDATE office_finance SET status='active' WHERE id=?").run(advance.id);
+ for(const amount of [0,-1,1.5])assert.equal((await office(e,'/advance-purchase',people.owner,'POST',{...input,actualMinor:amount})).status,400);
+ assert.equal((await office(e,'/advance-purchase',people.owner,'POST',{...input,date:'2026-02-31'})).status,400);
+});
+
+test('Advance changed concurrently rolls back purchase and expense as one transaction',async()=>{
+ const e=await setup();const advance=(await ok(await call(e,'',people.owner,'POST',{id:uuid(),operationId:uuid(),kind:'advance',discipline:'irrigation',title:'Materiál',beneficiaryId:people.worker.id,amountMinor:100000,date:'2026-12-01'}))).item;
+ const input={id:uuid(),operationId:uuid(),advanceId:advance.id,title:'Ventily',actualMinor:25000,date:'2026-12-07',category:'material'};
+ const original=e.DB.batch.bind(e.DB);let injected=false;e.DB.batch=async statements=>{if(!injected){injected=true;e.sqlite.prepare('UPDATE office_finance SET version=version+1 WHERE id=?').run(advance.id);}return original(statements);};
+ assert.equal((await office(e,'/advance-purchase',people.owner,'POST',input)).status,409);
+ assert.equal(e.sqlite.prepare('SELECT count(*) n FROM office_records WHERE id=? OR id=?').get(input.id,'expense-'+input.id).n,0);
+ assert.equal(e.sqlite.prepare('SELECT count(*) n FROM office_advance_purchases WHERE purchase_id=?').get(input.id).n,0);
+ await ok(await office(e,'/advance-purchase',people.owner,'POST',input));
+ assert.equal(JSON.parse(e.sqlite.prepare('SELECT data FROM office_finance WHERE id=?').get(advance.id).data).spentMinor,25000);
 });

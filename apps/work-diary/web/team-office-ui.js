@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
-import {createOfficeFinanceUI} from './office-finance-ui.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {createOfficeFinanceUI} from './office-finance-ui.js?v=advance-purchase-v56';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const officeLabels={pending:'Čeká na schválení',approved:'Schváleno',rejected:'Zamítnuto',revoked:'Zrušeno správcem',withdrawn:'Staženo',proposed:'Ke schválení',ordered:'Objednáno',expense_pending:'Výdaj ke schválení',bought:'Nakoupeno',paid:'Zaplaceno',expected:'Očekáváno',void:'Stornováno'};
 const officeTypes={holiday:'Dovolená',doctor:'Lékař',personal:'Osobní volno',other:'Jiná nepřítomnost'};

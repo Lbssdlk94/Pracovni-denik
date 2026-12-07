@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';

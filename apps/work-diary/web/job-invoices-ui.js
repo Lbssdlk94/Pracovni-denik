@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
 import {invoicePrefill} from './invoice-extract-model.js?v=invoice-read-v1';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const invoiceMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);

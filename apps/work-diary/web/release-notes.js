@@ -1,9 +1,7 @@
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={id:'2026-12-07-directories-calendar',date:'7. 12. 2026',items:[
- {title:'Přehlednější seznamy a nastavení',text:'Zákazníci, materiál, zahrady a vozidla mají kompaktní přehledy. Nastavení je rozdělené do rozbalovacích skupin.'},
- {title:'Návštěvy v měsíčním kalendáři',text:'U načtených zakázek uvidíte v kalendáři jména a stav. Z vybraného dne můžete rovnou založit zakázku.'},
- {title:'Snazší hledání v komunikaci',text:'V Dispečinku můžete hledat konverzace. Upozornění lze filtrovat také podle kategorie.'}
+export const CURRENT_RELEASE={id:'2026-12-07-advance-purchase',date:'7. 12. 2026',items:[
+ {title:"Nákup přímo ze zálohy",text:"Správce může u zálohy pracovníka přidat zaplacený nákup i účtenku. Částka se rovnou započítá do zálohy a firemních výdajů."}
 ]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}

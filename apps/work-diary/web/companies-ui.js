@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
 import {attendanceInstant} from './attendance-model.js?v=workspace-roles-v1';
 import {chargeMoney} from './form-charge-model.js?v=company-reports-v41';
 import {downloadFormPDF} from './forms-pdf.js?v=company-reports-v41';

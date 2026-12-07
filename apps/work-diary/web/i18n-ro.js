@@ -1,6 +1,19 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+ "Nákup přímo ze zálohy": "Achiziție direct din avans",
+ "Správce může u zálohy pracovníka přidat zaplacený nákup i účtenku. Částka se rovnou započítá do zálohy a firemních výdajů.": "Administratorul poate adăuga o achiziție plătită și bonul la avansul angajatului. Suma se înregistrează direct în decontul avansului și în cheltuielile firmei.",
+ "Nákup je uložený a započítaný do zálohy.": "Achiziția a fost salvată și inclusă în decontul avansului.",
+ "Nákup je uložený, ale účtenku se nepodařilo nahrát. Zkuste to znovu; nákup se nezapočítá podruhé.": "Achiziția a fost salvată, dar bonul nu a putut fi încărcat. Încercați din nou; achiziția nu va fi contabilizată de două ori.",
+ "Nákup za pracovníka může zapsat pouze správce.": "Numai administratorul poate înregistra o achiziție pentru angajat.",
+ "Přidat nákup": "Adaugă achiziție",
+ "Přidat nákup ze zálohy": "Adaugă achiziție din avans",
+ "Uložit nákup": "Salvează achiziția",
+ "Výdaj předáte správci ke schválení.": "Cheltuiala va fi trimisă administratorului pentru aprobare.",
+ "Vyúčtování mezitím změnil kolega. Obnovte přehled a nákup zopakujte.": "Un coleg a modificat decontul între timp. Reîncărcați lista și înregistrați din nou achiziția.",
+ "Záloha není dostupná.": "Avansul nu este disponibil.",
+ "Zaplacený nákup se rovnou započítá do zálohy pracovníka i do firemních výdajů.": "Achiziția plătită se înregistrează direct în decontul avansului angajatului și în cheltuielile firmei.",
+
  "· +__VAR_0__ další": "· încă __VAR_0__",
  "+ Náklad": "+ Cheltuială",
  "+ Příjem / výdaj": "+ Venit / cheltuială",

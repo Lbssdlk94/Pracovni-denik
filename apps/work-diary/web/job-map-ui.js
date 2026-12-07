@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=redesign-v55';
+import {getLocale} from './i18n.js?v=advance-purchase-v56';
 import {requestedWindowsLabel,requestedJobOrder} from './job-request-model.js?v=planning-v24';
 import {mountJobMapDesktop} from './job-map-desktop.js?v=desktop-dispatch-v1';
 import {jobMapAddress,jobMapLocation,jobMapPoints,groupedJobMapPoints,JOB_MAP_STATES,jobMapState,visibleJobMapJobs} from './job-map-model.js?v=workspace-roles-v1';
