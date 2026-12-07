@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=google-contacts-v48';
+import {getLocale} from './i18n.js?v=header-language-v51';
 import {attendanceMonthMarkup,attendanceMonthModel} from './attendance-month.js?v=planning-v24';
 import {attendanceLocal,attendanceInstant,attendanceDuration,attendanceHours,attendanceOverview} from './attendance-model.js?v=workspace-roles-v1';
 export function createAttendanceUI({db,esc,getSession,showModal,closeModal,toast,leaveMarkup=()=>'',bindLeave=()=>{},onRequestLeave=()=>{}}){

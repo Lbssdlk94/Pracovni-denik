@@ -19,6 +19,25 @@ try{
  await page.goto(base);await page.locator('.shell').waitFor();if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();
 
 
+ async function enableHeader(p){
+  await p.waitForFunction(()=>document.querySelector('.topbar [data-language-picker]')?.closest('label').hidden===true);
+  const locale=await p.locator('html').getAttribute('lang');
+  await p.locator('.nav [data-page=settings]').evaluate(el=>el.click());
+  const toggle=p.locator('[data-show-header-language]');assert.equal(await toggle.isChecked(),false);
+  await toggle.check();await p.locator('.topbar [data-language-picker]').waitFor({state:'visible'});
+  await toggle.uncheck();await p.locator('.topbar [data-language-picker]').waitFor({state:'hidden'});
+  assert.equal(await p.locator('html').getAttribute('lang'),locale);
+  await toggle.check();await p.reload();await p.locator('.topbar [data-language-picker]').waitFor({state:'visible'});
+  await p.locator('.nav [data-page=overview]').evaluate(el=>el.click());await p.locator('.overview-title-row').waitFor();
+  assert.equal(await p.locator('.topbar-brand-status > .top-status').count(),1);
+  assert.equal(await p.locator('.topbar > .workspace-scope').count(),0);
+  for(const scheme of ['light','dark'])for(const width of [360,390,430,1440]){
+   await p.setViewportSize({width,height:900});await p.emulateMedia({colorScheme:scheme});
+   assert.equal(await p.locator('body').evaluate(el=>el.scrollWidth>innerWidth),false);
+   await p.screenshot({path:'.qa/pr47-header-'+locale+'-'+scheme+'-'+width+'.png'});
+  }
+ }
+ await enableHeader(page);
  // The language module is shared with the bundled application; exercise its public controls.
  await page.selectOption('[data-language-picker]','ro-MD');
  await page.waitForFunction(()=>document.documentElement.lang==='ro-MD');
@@ -42,6 +61,7 @@ try{
   const roleContext=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'}),p=await roleContext.newPage();p.on('pageerror',e=>errors.push(e.message));
   await p.goto(base);await p.locator('.shell').waitFor();await p.waitForFunction(()=>document.documentElement.lang==='ro-MD');
   if(await p.locator('[data-device-later]').isVisible())await p.locator('[data-device-later]').click();
+  await enableHeader(p);
   const nav=p.locator('.nav [data-page=jobs]');if(!await nav.isVisible())await p.locator('[data-mobile-more]').click();await nav.click();await p.locator('[data-job-open=build]').first().click();await p.locator('.job-detail-refined').waitFor();
   await p.waitForFunction(()=>document.querySelector('#modal').textContent.includes('Detaliile lucrării'));
   for(const scheme of ['light','dark'])for(const width of [360,390,430,1440]){
@@ -64,6 +84,14 @@ try{
   await roleContext.setOffline(false);await roleContext.close();
   headers['oai-authenticated-user-id']=user.id;headers['oai-authenticated-user-email']=user.email;
  }
+ await call('/api/companies/enable','POST',{confirm:true});
+ await page.reload();await page.locator('.shell').waitFor();await page.locator('.nav [data-page=overview]').evaluate(el=>el.click());
+ const company=page.locator('.overview-title-row [data-workspace-filter]');await company.waitFor();assert.equal(await page.locator('[data-workspace-filter]').count(),1);
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),company.selectOption('garden')]);await page.locator('.shell').waitFor();await page.locator('.nav [data-page=overview]').evaluate(el=>el.click());await page.waitForFunction(()=>document.querySelector('.overview-title-row [data-workspace-filter]')?.value==='garden');
+ await page.locator('.nav [data-page=settings]').evaluate(el=>el.click());await page.locator('[data-show-header-language]').uncheck();
+ await page.locator('.nav [data-page=overview]').evaluate(el=>el.click());await company.waitFor();assert.equal(await company.inputValue(),'garden');assert.equal(await page.locator('.topbar [data-language-picker]').isVisible(),false);
+ for(const scheme of ['light','dark'])for(const width of [360,390,430,1440]){await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme:scheme});assert.equal(await page.locator('body').evaluate(el=>el.scrollWidth>innerWidth),false);await page.screenshot({path:'.qa/pr47-company-'+scheme+'-'+width+'.png'});}
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),company.selectOption('all')]);await page.locator('.shell').waitFor();await page.locator('.nav [data-page=overview]').evaluate(el=>el.click());await page.waitForFunction(()=>document.querySelector('.overview-title-row [data-workspace-filter]')?.value==='all');
  const loginContext=await browser.newContext({serviceWorkers:'block'}),loginPage=await loginContext.newPage();
  await loginPage.route('**/api/me',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Přihlaste se.',code:'password_login_required'})}));
  await loginPage.goto(base);await loginPage.locator('.login-page [data-language-picker]').waitFor();await loginPage.selectOption('[data-language-picker]','ro-MD');

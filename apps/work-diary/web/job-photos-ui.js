@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=google-contacts-v48';
+import {getLocale} from './i18n.js?v=header-language-v51';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {bindDialogBack} from './view-back-stack.js';
 import {openContinuousCamera} from './continuous-camera.js?v=team-upgrades-v46';

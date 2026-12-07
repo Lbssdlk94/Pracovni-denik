@@ -8064,5 +8064,8 @@ export const ROMANIAN_CATALOG={
  "Ukázka názvů kontaktů": "Exemple de nume de contacte",
  "Vyberte výhradně účet kontakty@drzavlaha.cz. Jiný účet nebyl připojen.": "Selectați numai contul kontakty@drzavlaha.cz. Celălalt cont nu a fost conectat.",
  "Zkontrolujte OAuth Client ID a secret.": "Verificați ID-ul clientului OAuth și cheia secretă.",
- "Znovu připojit Google účet": "Reconectează contul Google"
+ "Znovu připojit Google účet": "Reconectează contul Google",
+ "Horní lišta": "Bara de sus",
+ "Zobrazovat výběr jazyka v horní liště": "Afișează selectorul de limbă în bara de sus",
+ "Vypnutím se skryje rychlý přepínač jazyka (pokud je dostupný). Zvolený jazyk se nemění. Přepínač zde můžete kdykoli znovu zapnout. Nastavení platí pro váš účet na tomto zařízení.": "Dezactivarea ascunde selectorul rapid de limbă (dacă este disponibil). Limba aleasă nu se schimbă. Puteți reactiva selectorul aici oricând. Setarea se aplică contului dvs. pe acest dispozitiv."
 };

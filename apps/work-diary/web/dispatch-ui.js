@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=google-contacts-v48';
+import {getLocale} from './i18n.js?v=header-language-v51';
 const dispatchIcon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z"/><path d="M9 10h6M9 13h4"/></svg>';
 export function createDispatchUI({db,getSession,esc,onOpenJob}){
  const panel=document.createElement('dialog');panel.id='dispatch-center';panel.className='dispatch-center';panel.setAttribute('aria-labelledby','dispatch-title');document.body.append(panel);

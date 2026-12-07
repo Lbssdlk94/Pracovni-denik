@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=google-contacts-v48';
+import {getLocale} from './i18n.js?v=header-language-v51';
 // A timer is global per worker. Show its actual job rather than a dead-end error.
 export async function showTimeConflict({host,db,active,userId,esc,onOpen,onStopped}){
  if(!host||!active?.jobId)return;host.hidden=false;host.replaceChildren();
