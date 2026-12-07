@@ -33,14 +33,28 @@ def configuration(profile, topic='cz.pracovnidenik.app', require_push=True):
 if __name__ == '__main__':
     profile = plistlib.loads(pathlib.Path(sys.argv[1]).read_bytes())
     team, uuid, mode, method = configuration(profile)
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         raise ValueError('Both iPhone and Apple Watch provisioning profiles are required')
     watch_profile = plistlib.loads(pathlib.Path(sys.argv[4]).read_bytes())
     watch_team, watch_uuid, watch_mode, watch_method = configuration(watch_profile, 'cz.pracovnidenik.app.watchapp', False)
     if (watch_team,watch_mode,watch_method) != (team,mode,method):
         raise ValueError('Watch and iPhone profiles must use the same Apple team and distribution type')
+    profiles = {'cz.pracovnidenik.app': uuid, 'cz.pracovnidenik.app.watchapp': watch_uuid}
+    widget_uuid = ''
+    if len(sys.argv) == 6:
+        widget = plistlib.loads(pathlib.Path(sys.argv[5]).read_bytes())
+        widget_team, widget_uuid, widget_mode, widget_method = configuration(widget, 'cz.pracovnidenik.app.widget', False)
+        if (widget_team, widget_mode, widget_method) != (team, mode, method):
+            raise ValueError('Widget profile must match iPhone team and distribution')
+        group = 'group.cz.pracovnidenik.app.widget'
+        for item in (profile, widget):
+            if group not in item.get('Entitlements', {}).get('com.apple.security.application-groups', []):
+                raise ValueError('iPhone and widget profiles must authorize the diary App Group')
+        profiles['cz.pracovnidenik.app.widget'] = widget_uuid
     output = pathlib.Path(sys.argv[2])
-    output.write_bytes(plistlib.dumps({'method': method, 'destination': 'export', 'teamID': team, 'signingStyle': 'manual', 'provisioningProfiles': {'cz.pracovnidenik.app': uuid, 'cz.pracovnidenik.app.watchapp': watch_uuid}}))
+    output.write_bytes(plistlib.dumps({'method': method, 'destination': 'export', 'teamID': team, 'signingStyle': 'manual', 'provisioningProfiles': profiles}))
     with pathlib.Path(sys.argv[3]).open('a') as env:
         env.write(f'APPLE_TEAM_ID={team}\nAPPLE_PROFILE_UUID={uuid}\nSIGNED_APNS_ENVIRONMENT={mode}\nWATCH_PROFILE_UUID={watch_uuid}\n')
+        if widget_uuid:
+            env.write(f'WIDGET_PROFILE_UUID={widget_uuid}\n')
     print('Provisioning profile validated for diary bundle and APNs environment')

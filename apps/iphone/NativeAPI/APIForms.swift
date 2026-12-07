@@ -8,7 +8,11 @@ struct APIFieldsView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             ForEach(fields) { field in
-                APIFieldEditor(field:field,value:Binding(get:{value[field.id]},set:{value[field.id]=$0;edited(field.id)}),options:options)
+                if field.id == "estimatedMinutes" {
+                    APIDurationPicker(minutes:Binding(get:{value["estimatedMinutes"].isNull ? nil : value["estimatedMinutes"].int}, set:{next in value["estimatedMinutes"] = next.map { APIValue.n($0) } ?? .null; edited("estimatedMinutes")}), start:value["plannedStart"].string)
+                } else {
+                    APIFieldEditor(field:field,value:Binding(get:{value[field.id]},set:{value[field.id]=$0;edited(field.id)}),options:options)
+                }
                 if field.id != fields.last?.id { Divider() }
             }
         }
@@ -96,6 +100,8 @@ struct APIEntityEditor: View {
         if !store.enabled("customers"){result=result.filter{$0.id != "customerId" && $0.id != "customerAddressId"}}
         if !store.enabled("gardens"){result=result.filter{$0.id != "gardenId"}}
         if !store.enabled("pump"){result=result.filter{$0.id != "pumpType"}}
+        if resource.entity == .customers && (!store.manager || store.isRolePreview) { result.removeAll { $0.id.hasPrefix("reliability") } }
+        if resource.entity == .customers && isNew { result.removeAll { $0.id == "directoryArchived" } }
         if resource.entity == .customers && !isNew{result=result.filter{$0.id != "discipline"}}
         result=result.map{field in var f=field;if f.id=="discipline"{f.required=true;f.choices=f.choices.filter{store.me["workspace"]["disciplines"].array.contains(.s($0.id))}};return f}
         if resource.entity == .entries{result=result.map{field in var f=field;if f.id=="kind"{f.choices=f.choices.filter{store.enabled(["fuel":"fleetFuel","service":"fleetService","expense":"fleetExpenses"][$0.id] ?? "vehicles")}};if f.id=="litersMilli"{f.required=value["kind"].string=="fuel"};return f}.filter{!["litersMilli","full","station"].contains($0.id) || value["kind"].string=="fuel"}}
@@ -110,9 +116,9 @@ struct APIEntityEditor: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     if loading { ProgressView("Načítám údaje…") }
-                    else { APIFieldsView(fields:fields.filter{!extras.contains($0.id)},value:$value,options:visibleOptions,edited:edited).diaryCard();if !fields.filter({extras.contains($0.id)}).isEmpty{DisclosureGroup("Doplňující údaje"){APIFieldsView(fields:fields.filter{extras.contains($0.id)},value:$value,options:visibleOptions,edited:edited)}.diaryCard()} }
+                    else { APIFieldsView(fields:fields.filter{!extras.contains($0.id)},value:$value,options:visibleOptions,edited:edited).diaryCard();if resource.entity == .jobs {APIJobTermsEditor(value:$value,people:options["people"] ?? []).diaryCard()};if !fields.filter({extras.contains($0.id)}).isEmpty{DisclosureGroup("Doplňující údaje"){APIFieldsView(fields:fields.filter{extras.contains($0.id)},value:$value,options:visibleOptions,edited:edited)}.diaryCard()} }
                     if resource.entity == .defects,!value["sourceJobId"].string.isEmpty {APIProtocolPhotoPicker(store:store,jobID:value["sourceJobId"].string,photos:Binding(get:{value["photos"]},set:{value["photos"]=$0})).diaryCard()}
-                    if !overlap.isNull {VStack(alignment:.leading){ForEach(Array(overlap["warnings"].array.enumerated()),id:\.offset){_,warning in Text(warning["message"].string).foregroundStyle(DiaryStyle.warning)};if !overlap["overlaps"].array.isEmpty{Text("Překryvy práce: \(overlap["overlaps"].array.count). Zkontrolujte přiřazení, čas a rezervu mezi návštěvami.").foregroundStyle(DiaryStyle.warning)}};Button("Přesto uložit po kontrole překryvů"){value["allowOverlaps"] = .bool(true);value["previewRevision"]=overlap["revision"];Task{await save()}}.buttonStyle(.bordered)}
+                    if !overlap.isNull {VStack(alignment:.leading){ForEach(Array(overlap["warnings"].array.enumerated()),id:\.offset){_,warning in Text(warning["message"].string).foregroundStyle(DiaryStyle.warning)};if !overlap["overlaps"].array.isEmpty{Text("Překryvy práce: \(overlap["overlaps"].array.count). Zkontrolujte přiřazení, čas a rezervu mezi návštěvami.").foregroundStyle(DiaryStyle.warning)}};Button("Přesto uložit po kontrole překryvů"){value["allowOverlaps"] = .bool(true);value["previewRevision"]=overlap["revision"];Task{await save()}}.diaryBubble()}
                     if let problem { DiaryStatusBanner(text:problem,warning:true) }
                     Text("Koncept se průběžně ukládá v tomto iPhonu.").font(.footnote).foregroundStyle(.secondary)
                 }.padding(18)
@@ -138,11 +144,27 @@ struct APIEntityEditor: View {
     func load() async {
         let initial = isNew ? resource.initial(store).merged(original.object) : original
         let draft=store.draft(key,fallback:initial);value=draft.value;operationID=draft.operationID;touched=draft.touchedFields ?? []
+        if resource.entity == .customers {
+            if value["directoryArchived"].isNull { value["directoryArchived"] = .bool(original["archived"].bool) }
+            if value["contactKind"].string.isEmpty { value["contactKind"] = .s("customer") }
+            if store.manager && !store.isRolePreview {
+                if value["reliabilityStatus"].string.isEmpty { value["reliabilityStatus"] = .s("unverified") }
+                if value["reliabilityReason"].isNull { value["reliabilityReason"] = .s("") }
+                if value["reliabilityNote"].isNull { value["reliabilityNote"] = .s("") }
+            }
+        }
         if resource.entity == .gardens && !store.me["workspace"].isNull{if value["discipline"].string.isEmpty{value["discipline"]=resource.initial(store)["discipline"]};if !touched.contains("notes") && !value["workNotes"][value["discipline"].string].isNull{value["notes"]=value["workNotes"][value["discipline"].string]}}
         do {
             let refs=Set(fields.flatMap { [$0.reference].compactMap{$0} + $0.children.compactMap(\.reference) })
             for ref in refs { options[ref] = try await APIDomainLogic.referenceRows(ref,store:store) }
-            await loadAddresses();hydrateGarden();loading=false
+            await loadAddresses();hydrateGarden()
+            if resource.entity == .jobs && !isNew && !touched.contains("terms") {
+                if let response = try? await store.get("/api/jobs/"+original.id), !response["job"]["terms"].array.isEmpty {
+                    value["terms"] = response["job"]["terms"]
+                    if response["job"]["terms"].array.count>1 { value["termMode"] = .s("multi") }
+                }
+            }
+            loading=false
         } catch { problem=error.localizedDescription;loading=false }
     }
     func loadAddresses() async {

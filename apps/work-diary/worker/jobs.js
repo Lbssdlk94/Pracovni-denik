@@ -1,3 +1,9 @@
+import {attendanceDayBounds,attendanceInstant} from '../web/attendance-model.js';
+import {handleJobCloseout,assertJobCloseoutReviewed} from './job-closeout.js';
+import {jobProjection} from './job-projection.js';
+import {dashboardJobFilter} from './dashboard-filters.js';
+import {handleJobCompletion} from './job-completion.js';
+import {timeLegacyStatements,timeBatch,timeState,timeAssertApplied} from './job-time.js';
 import {handleJobActualWork} from './job-actual-work.js';
 import {handleJobVisits,visitRows} from './job-visits.js';
 import {workspaceWriteDiscipline} from './workspace-resources.js';
@@ -6,13 +12,50 @@ import {jobRankSql,protocolStateSql,jobAttempts} from './job-workflow.js';
 import {validateWorkSchedule,inspectWorkSchedule,handlePlanningSettings} from './planning.js';
 import {handleJobGeocode,jobGeocode} from './job-map.js';
 import {jobAssignedIds,jobAssignment} from './assignments.js';
+import {phaseClause, workPhase, statusLabel} from '../web/job-selection.js';
+import {readJobKinds} from './job-kinds.js';
+async function jobTermRows(env, jobId){
+ try{
+  const rows=await env.DB.prepare('SELECT term_date,start_time,end_time,assigned_users,status,note FROM job_terms WHERE job_id=? ORDER BY sort_order,term_date').bind(jobId).all();
+  let intervals=[];
+  try{intervals=(await env.DB.prepare("SELECT user_name,start_at,end_at FROM job_time_intervals WHERE job_id=? AND end_at IS NOT NULL AND kind='work'").bind(jobId).all()).results||[];}catch{intervals=[];}
+  const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague'}).format(new Date(ms));
+  return (rows.results||[]).map(row=>{
+   const same=intervals.filter(item=>day(item.start_at)===row.term_date);
+   const byName=new Map();
+   for(const item of same) byName.set(item.user_name,(byName.get(item.user_name)||0)+(item.end_at-item.start_at));
+   const worked=[...byName].map(([name,ms])=>({name,ms}));
+   return {date:row.term_date,start:row.start_time,end:row.end_time,people:JSON.parse(row.assigned_users||'[]'),status:row.status,note:row.note,workedMs:worked.reduce((sum,item)=>sum+item.ms,0),worked};
+  });
+ }catch{return [];}
+}
+async function withSchedules(env, jobs,{map=false}={}){
+ if(!jobs.length) return jobs;
+ try{
+  const rows=await env.DB.prepare(`SELECT job_id,term_date,status,start_time,end_time,assigned_users FROM job_terms WHERE job_id IN (${jobs.map(()=>'?').join(',')}) ORDER BY sort_order,term_date`).bind(...jobs.map(job=>job.id)).all();
+  const grouped=new Map();
+  for(const row of rows.results||[]){const item=grouped.get(row.job_id)||[];item.push(row);grouped.set(row.job_id,item);}
+  return jobs.map(job=>{
+   const item=grouped.get(job.id)||[];
+   const dates=[...new Set([...(job.dueDate?[job.dueDate]:[]),...item.map(row=>row.term_date)])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date||''));
+   const phased={...job,schedule:{...(job.schedule||{}),dates}};
+   const base={...job,...(map?{mapTerms:item.map(t=>({date:t.term_date,start:t.start_time,end:t.end_time,people:JSON.parse(t.assigned_users||'[]')}))}:{}),workPhase:workPhase(phased),workPhaseLabel:statusLabel(phased),...(item.length?{schedule:{...(job.schedule||{}),dates}}:{})};
+   if(item.length<2) return base;
+   const next=item.find(row=>row.status!=='done')?.term_date||'';
+   return {...base,schedule:{days:item.length,done:item.filter(row=>row.status==='done').length,next,dates}};
+  });
+ }catch{return jobs.map(job=>({...job,workPhase:workPhase(job),workPhaseLabel:statusLabel(job)}));}
+}
 // Every read and write is scoped on the server; client filters are only presentation.
 export async function handleJobs(request,env,m,h){
  const {all,one,execute,body,fail,json,validId,cleanText,expectedVersion}=h,url=new URL(request.url),path=url.pathname,method=request.method;
+ if(/^\/api\/jobs\/[-\w]{1,100}\/attachments(?:\/[-\w]{1,100})?$/.test(path))return handleJobAttachments(request,env,m,h);
+ const closeoutMatch=path.match(/^\/api\/jobs\/([-\w]{1,100})\/closeout$/);if(closeoutMatch)return handleJobCloseout(request,env,m,closeoutMatch[1],h);
  const manager=['owner','administrator','admin'].includes(m.role),managerGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin'))";
  const scope=workspaceJobScope();
- const select="SELECT j.*,"+protocolStateSql+" AS protocol_status,(SELECT json_group_array(json_object('userId',member.user_id,'name',member.name,'status',CASE WHEN hand.revision=j.handoff_revision THEN hand.status ELSE 'pending' END,'note',CASE WHEN hand.revision=j.handoff_revision THEN hand.note ELSE '' END,'respondedAt',CASE WHEN hand.revision=j.handoff_revision THEN hand.responded_at ELSE NULL END)) FROM members member LEFT JOIN job_handoffs hand ON hand.job_id=j.id AND hand.user_id=member.user_id WHERE member.user_id=j.assigned_to OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) chosen WHERE chosen.value=member.user_id)) AS handoff_data,map.address AS map_address,map.candidates AS map_candidates,map.selected_id AS map_selected_id,map.version AS map_version,map.checked_at AS map_checked_at,COALESCE((SELECT group_concat(member.name, ', ') FROM members member WHERE member.user_id=j.assigned_to OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=member.user_id)),j.assigned_name) AS assignee_name,g.name AS garden_name,"+workspaceGardenNotesSql()+" AS garden_notes,c.name AS contact_name,c.irrigation_origin AS contact_irrigation_origin,c.phones AS contact_phones,c.addresses AS contact_addresses FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id LEFT JOIN job_geocodes map ON map.job_id=j.id LEFT JOIN members person ON person.user_id=j.assigned_to LEFT JOIN gardens g ON g.id=j.garden_id AND g.deleted=0 LEFT JOIN customers c ON c.id=j.customer_id AND c.deleted=0";
- const record=r=>({id:r.id,visits:visitRows(r),...(m._workspace?{discipline:r.discipline}:{}),protocolStatus:r.protocol_status||'missing',legacyTimeMeaning:r.legacy_time_meaning,plannedStart:r.planned_start,estimatedMinutes:r.estimated_minutes,arrivalWindowStart:r.arrival_window_start,arrivalWindowEnd:r.arrival_window_end,handoffRevision:r.handoff_revision,handoffs:JSON.parse(r.handoff_data||'[]'),geocode:!manager||h.features?.jobMap===false||h.features?.location===false?null:jobGeocode(r),title:r.title,jobType:r.job_type,customerId:r.customer_id||null,customerAddressId:r.customer_address_id||null,customerContact:h.features?.customers===false||!r.contact_name?null:{id:r.customer_id,name:r.contact_name,irrigationOrigin:r.contact_irrigation_origin,phones:JSON.parse(r.contact_phones),addresses:JSON.parse(r.contact_addresses)},customerName:r.customer_name||'',city:r.city||'',description:r.description,address:r.address,gardenId:r.garden_id,gardenName:r.garden_name||'',gardenNotes:r.garden_notes||'',assignedTo:r.assigned_to,assignedTos:jobAssignedIds(r),assignedName:r.assignee_name,status:r.status,arrivalDate:r.arrival_date,arrivalTime:r.arrival_time,departureAt:r.departure_at,departureBy:r.departure_by,incompleteReason:r.incomplete_reason,servicePeriodId:r.service_period_id,serviceApproval:r.service_approval,materialStatus:r.material_status,dueDate:r.due_date,startTime:r.start_time,endTime:r.end_time,version:r.version,createdAt:r.created_at,updatedAt:r.updated_at});
+ let myTime=h.timeTracking&&h.features?.attendance!==false?await timeState(env,m.user_id,m):null;
+ const {select,record:projectRecord}=jobProjection(m,h,myTime);
+ const record=r=>({...projectRecord(r),visits:visitRows(r)});
  const calendarDate=v=>typeof v==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  const clock=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
  const checkManager=()=>{if(!manager)fail(403,'Zakázky vytváří a přiřazuje vlastník nebo správce.');};
@@ -29,33 +72,53 @@ export async function handleJobs(request,env,m,h){
   if(cursor){validId(cursor);clauses.push('j.id>?');args.push(cursor);}const rows=await all(env.DB,select.replace('SELECT j.*,','SELECT j.*,('+missingAssignee+') AS planning_missing_assignee,')+' WHERE '+clauses.join(' AND ')+' ORDER BY j.id LIMIT 101',...args),list=rows.slice(0,100);return json({jobs:list.map(r=>({...record(r),planningMissingAssignee:!!r.planning_missing_assignee})),total:count.total,counts:{unplanned:count.unplanned,clarify:count.total-count.unplanned-count.incomplete,incomplete:count.incomplete},nextCursor:rows.length>100?list.at(-1).id:null});
  }
  if(path==='/api/jobs'&&method==='GET'){
-  const after=url.searchParams.get('after')||'',jobType=url.searchParams.get('type')||'',state=url.searchParams.get('state')||'active',q=cleanText(url.searchParams.get('q')||'',100),assignee=url.searchParams.get('assignee')||'',order=url.searchParams.get('order')||'created',month=url.searchParams.get('month')||'',day=url.searchParams.get('day')||'',from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'',protocol=url.searchParams.get('protocol')||'';
+  const mapMode=url.searchParams.get('map')||'';if(mapMode){checkManager();if(!['active','history'].includes(mapMode)||h.features?.jobMap===false||h.features?.location===false)fail(403,'Mapa zakázek není dostupná.');}
+  const after=url.searchParams.get('after')||'',jobType=url.searchParams.get('type')||'',state=url.searchParams.get('state')||'active',phase=url.searchParams.get('phase')||'',q=cleanText(url.searchParams.get('q')||'',100),assignee=url.searchParams.get('assignee')||'',order=url.searchParams.get('order')||'created',month=url.searchParams.get('month')||'',day=url.searchParams.get('day')||'',from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'',protocol=url.searchParams.get('protocol')||'';
   if(!['created','schedule'].includes(order)||month&&(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)||order!=='schedule')||day&&(!month||day!=='undated'&&(!calendarDate(day)||!day.startsWith(month+'-'))))fail(400,'Vyberte platný měsíc a den kalendáře.');
-  if((from||to)&&(!calendarDate(from)||!calendarDate(to)||to<from||Date.parse(to)-Date.parse(from)>6*86400000||month||day||order!=='schedule'))fail(400,'Vyberte platné období nejvýše sedmi dnů.');
+  if((from||to)&&(!calendarDate(from)||!calendarDate(to)||to<from||Date.parse(to)-Date.parse(from)>(mapMode?366:6)*86400000||month||day||order!=='schedule'))fail(400,'Vyberte platné období nejvýše sedmi dnů.');
   if(after&&(!calendarDate(after)||order!=='schedule'||month||day||from||to))fail(400,'Vyberte platný začátek následujících návštěv.');
-  if(jobType&&!['service','installation','survey'].includes(jobType))fail(400,'Vyberte platný druh zakázky.');
-  if(!['active','all','planned','on_way','in_progress','done','incomplete'].includes(state))fail(400,'Neplatný filtr zakázek.');
+  const termsReady=!!(await one(env.DB,"SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='job_terms'"));
+  const phaseSql=phase?phaseClause(phase,termsReady):'';
+  if(phase&&!phaseSql)fail(400,'Neplatný filtr stavu práce.');
+  const kinds=await readJobKinds(env);
+  if(jobType&&!kinds.some(kind=>kind.id===jobType))fail(400,'Vyberte platný druh zakázky.');
+  if(!phase&&!['active','all','planned','on_way','in_progress','done','incomplete'].includes(state))fail(400,'Neplatný filtr zakázek.');
   if(protocol&&!['unfinished','missing','draft','ready'].includes(protocol))fail(400,'Neplatný filtr protokolu.');
   if(assignee){validId(assignee);if(!manager&&assignee!==m.user_id)fail(403,'Můžete zobrazit pouze vlastní zakázky.');}
   const cacheSnapshot=url.searchParams.get('cacheSnapshot')==='1',listRevision=cacheSnapshot?((await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0):null;
-  const clauses=['j.deleted=0',scope],args=[m.user_id];
+  const clauses=phase?[scope]:['j.deleted=0',scope],args=[m.user_id];
   const disciplineFilter=url.searchParams.get('discipline');if(m._workspace&&disciplineFilter&&disciplineFilter!=='all'){clauses.push('j.discipline=?');args.push(disciplineFilter);}
+  if(mapMode&&url.searchParams.get('mapUndated')==='1')clauses.push("(j.due_date='' AND NOT EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date<>''))");
+  if(mapMode==='active'){clauses.push("(j.status<>'done' OR CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)>=?)");args.push(attendanceDayBounds(Date.now()).start);}
+  const attention=url.searchParams.get('attention');if(attention){const f=dashboardJobFilter(attention,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}));if(!f)fail(400,'Neplatný filtr pozornosti.');clauses.push(f.sql);args.push(...f.args);}
   if(protocol){clauses.push("j.status='done'");clauses.push(protocol==='unfinished'?"("+protocolStateSql+") IN ('missing','draft')":"("+protocolStateSql+")=?");if(protocol!=='unfinished')args.push(protocol);}
   if(jobType){clauses.push('j.job_type=?');args.push(jobType);}
-  if(state==='active')clauses.push("j.status<>'done'");else if(state!=='all'){clauses.push('j.status=?');args.push(state);}
+  if(phaseSql)clauses.push(phaseSql);
+  else if(state==='active')clauses.push("j.status<>'done'");else if(state!=='all'){clauses.push('j.status=?');args.push(state);}
   if(assignee){clauses.push('(j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=?))');args.push(assignee,assignee);}
   if(q){clauses.push("(j.title LIKE ? ESCAPE '\\' OR j.description LIKE ? ESCAPE '\\' OR j.address LIKE ? ESCAPE '\\' OR j.customer_name LIKE ? ESCAPE '\\')");const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';args.push(pattern,pattern,pattern,pattern);}
   const includeVisits=url.searchParams.get('includeVisits')==='1';
-  const dates="(SELECT value AS date FROM json_each(CASE WHEN json_array_length(j.visits)>0 THEN (SELECT json_group_array(json_extract(value,'$.date')) FROM json_each(j.visits)) ELSE json_array(j.due_date) END))";
-  if(after){clauses.push(includeVisits?'EXISTS(SELECT 1 FROM '+dates+' WHERE date>=?)':'j.due_date>=?');args.push(after);}
-  let calendar;if(from){clauses.push(includeVisits?'EXISTS(SELECT 1 FROM '+dates+' WHERE date BETWEEN ? AND ?)':'j.due_date BETWEEN ? AND ?');args.push(from,to);}
+  const visitBetween=includeVisits?" OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date') BETWEEN ? AND ?)":'';
+  if(after){clauses.push(includeVisits?"(j.due_date>=? OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date')>=?))":'j.due_date>=?');args.push(after);if(includeVisits)args.push(after);}
+  const termBetween=termsReady?' OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date BETWEEN ? AND ?)':'';
+  let calendar;if(from){const finished=mapMode?" OR (j.status='done' AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)>=? AND CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)<?)":'';clauses.push('(j.due_date BETWEEN ? AND ?'+termBetween+visitBetween+finished+')');args.push(from,to);if(termsReady)args.push(from,to);if(includeVisits)args.push(from,to);if(mapMode){const next=new Date(Date.parse(to+'T00:00:00Z')+86400000).toISOString().slice(0,10);args.push(attendanceInstant(from+'T00:00'),attendanceInstant(next+'T00:00'));}}
   if(month){
-   clauses.push(includeVisits?"EXISTS(SELECT 1 FROM "+dates+" WHERE date BETWEEN ? AND ? OR date='')":"(j.due_date BETWEEN ? AND ? OR j.due_date='')");args.push(month+'-01',month+'-31');
-   const counts=includeVisits?await all(env.DB,"SELECT visit.value AS date,COUNT(DISTINCT j.id) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id CROSS JOIN json_each(CASE WHEN json_array_length(j.visits)>0 THEN (SELECT json_group_array(json_extract(value,'$.date')) FROM json_each(j.visits)) ELSE json_array(j.due_date) END) visit WHERE "+clauses.join(' AND ')+" AND (visit.value BETWEEN ? AND ? OR visit.value='') GROUP BY visit.value",...args,month+'-01',month+'-31'):await all(env.DB,'SELECT j.due_date AS date,COUNT(*) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' GROUP BY j.due_date',...args);
-   calendar={days:counts.filter(c=>c.date),undatedCount:counts.find(c=>!c.date)?.count||0};
-   if(day){clauses.push(includeVisits?'EXISTS(SELECT 1 FROM '+dates+' WHERE date=?)':'j.due_date=?');args.push(day==='undated'?'':day);}
+   const start=month+'-01',end=month+'-31';
+   clauses.push("(j.due_date BETWEEN ? AND ? OR j.due_date=''"+termBetween+visitBetween+')');args.push(start,end);if(termsReady)args.push(start,end);if(includeVisits)args.push(start,end);
+   const counts=await all(env.DB,'SELECT j.due_date AS date,COUNT(*) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' GROUP BY j.due_date',...args);
+   const days=new Map(counts.filter(c=>c.date).map(c=>[c.date,c.count]));
+   if(termsReady){const extra=await all(env.DB,'SELECT term.term_date AS date,COUNT(DISTINCT term.job_id) AS count FROM job_terms term JOIN jobs j ON j.id=term.job_id LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+clauses.join(' AND ')+' AND term.term_date<>j.due_date AND term.term_date BETWEEN ? AND ? GROUP BY term.term_date',...args,start,end);for(const row of extra)days.set(row.date,(days.get(row.date)||0)+row.count);}if(includeVisits){const vextra=await all(env.DB,"SELECT json_extract(visit.value,'$.date') AS date,COUNT(DISTINCT j.id) AS count FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id CROSS JOIN json_each(j.visits) visit WHERE "+clauses.join(' AND ')+" AND json_extract(visit.value,'$.date')<>j.due_date AND json_extract(visit.value,'$.date') BETWEEN ? AND ? GROUP BY json_extract(visit.value,'$.date')",...args,start,end);for(const row of vextra)if(row.date)days.set(row.date,(days.get(row.date)||0)+row.count);}
+   calendar={days:[...days].map(([date,count])=>({date,count})),undatedCount:counts.find(c=>!c.date)?.count||0};
+   if(day){if(day==='undated'||!termsReady){clauses.push(includeVisits?"(j.due_date=? OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,'$.date')=?))":'j.due_date=?');args.push(day==='undated'?'':day);if(includeVisits)args.push(day==='undated'?'':day);}else{clauses.push('(j.due_date=?'+(includeVisits?' OR EXISTS(SELECT 1 FROM json_each(j.visits) jv WHERE json_extract(jv.value,\'$.date\')=?)':'')+(termsReady?' OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date=?)':'')+')');args.push(day);if(includeVisits)args.push(day);if(termsReady)args.push(day);}}
   }
-  const statusKey=jobRankSql,dateKey="CASE WHEN j.due_date='' THEN '9999-99-99' ELSE j.due_date END",timeKey="CASE WHEN j.planned_start<>'' THEN j.planned_start WHEN j.start_time='' THEN '24:00' ELSE j.start_time END",filter=encodeURIComponent(JSON.stringify([state,assignee,q,month,day,...(jobType?[jobType]:[]),...(from?[from,to]:[]),...(after?[after]:[]),protocol,url.searchParams.get('discipline')||'',m._workspace?.authorizationVersion||0,includeVisits?'visits':'legacy','work-order-v3']));
+  let selection=null;
+  if(phase){
+    const dated=termsReady?"(j.due_date<>'' OR EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date<>''))":"j.due_date<>''";
+    const countFrom=protocol?'jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id':'jobs j';
+    const count=await one(env.DB,`SELECT COUNT(*) total,COUNT(DISTINCT CASE WHEN IFNULL(j.customer_id,'')<>'' THEN j.customer_id ELSE 'job:'||j.id END) customers,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='planned' AND NOT ${dated} THEN 1 ELSE 0 END),0) waiting,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='planned' AND ${dated} THEN 1 ELSE 0 END),0) scheduled,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status IN ('on_way','in_progress') THEN 1 ELSE 0 END),0) active,COALESCE(SUM(CASE WHEN j.deleted=0 AND j.status='done' THEN 1 ELSE 0 END),0) done FROM ${countFrom} WHERE `+clauses.join(' AND '),...args);
+    selection={total:count.total,customers:count.customers,counts:{waiting:count.waiting,scheduled:count.scheduled,active:count.active,done:count.done},phase,jobType:jobType||''};
+  }
+  const statusKey=jobRankSql,dateKey="CASE WHEN j.due_date='' THEN '9999-99-99' ELSE j.due_date END",timeKey="CASE WHEN j.planned_start<>'' THEN j.planned_start WHEN j.start_time='' THEN '24:00' ELSE j.start_time END",filter=encodeURIComponent(JSON.stringify([state,phase,assignee,q,month,day,...(includeVisits?['visits']:[]),...(mapMode?[mapMode,url.searchParams.get('mapUndated')||'',new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})]:[]),...(attention?[attention]:[]),...(jobType?[jobType]:[]),...(from?[from,to]:[]),...(after?[after]:[]),protocol,url.searchParams.get('discipline')||'',m._workspace?.authorizationVersion||0,'work-order-v4']));
   const cursor=url.searchParams.get('cursor');if(cursor){let c;try{if(cursor.length>3000)throw Error();c=JSON.parse(atob(cursor));}catch{fail(400,'Neplatná stránka zakázek.');}if(!c)fail(400,'Neplatná stránka zakázek.');validId(c.id);
    if(order==='schedule'){
     if(c.order!=='schedule'||c.filter!==filter||![0,1,2,3].includes(c.completed)||!calendarDate(c.date)&&c.date!=='9999-99-99'||!clock(c.time)&&c.time!=='24:00')fail(400,'Řazení se změnilo nebo stránka není platná. Obnovte seznam zakázek.');
@@ -65,15 +128,17 @@ export async function handleJobs(request,env,m,h){
   const ordering=order==='schedule'?`${statusKey},${dateKey},${timeKey},j.id`:'j.created_at DESC,j.id DESC';
   const rows=await all(env.DB,select+' WHERE '+clauses.join(' AND ')+' ORDER BY '+ordering+' LIMIT 101',...args),more=rows.length>100,list=rows.slice(0,100),last=list.at(-1);
   const listRevisionAfter=cacheSnapshot?((await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0):null;
-  return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs:list.map(record),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
+  const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}),{map:!!mapMode});
+  return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs,...(selection?{selection}:{}),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
  }
- const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|visits|actual-work))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
+ const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|completion|completion-target|visits|actual-work))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');
  const id=match[1],statusOnly=match[2]==='/status',departure=match[2]==='/departure';
  const find=()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+scope,id,m.user_id);
  if(match[2]==='/actual-work')return handleJobActualWork(request,env,m,h,await find());
  if(match[2]==='/visits')return handleJobVisits(request,env,m,h,await find());
  if(match[2]==='/geocode')return await handleJobGeocode(request,env,m,h,()=>one(env.DB,select+' WHERE j.id=? AND j.deleted=0 AND '+managerGate,id,m.user_id));
- if(method==='GET'&&!statusOnly&&!departure){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');return json({job:{...record(row),attempts:await jobAttempts(env,id)}});}
+ if(method==='GET'&&!statusOnly&&!departure&&!['/completion','/completion-target'].includes(match[2])){const row=await find();if(!row)fail(404,'Zakázka nebyla nalezena.');const terms=await jobTermRows(env,id),job={...record(row),attempts:await jobAttempts(env,id),terms};return json({job:{...job,workPhase:workPhase(job),workPhaseLabel:statusLabel(job)}});}
+ if(['/completion','/completion-target'].includes(match[2])){const result=await handleJobCompletion(request,env,m,id,h);const row=await find();if(!row)fail(404,'Zakázka již není dostupná.');return json({job:record(row),...result});}
  if(departure&&method==='POST'){
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Odjezd může zaznamenat přiřazený pracovník nebo správce.');
   const b=await body(request,4000);checkKeys(b,['version','arrivalDate','arrivalTime']);const version=expectedVersion(b.version),arrivalDate=cleanText(b.arrivalDate,10,true),arrivalTime=cleanText(b.arrivalTime,5,true);
@@ -83,7 +148,9 @@ export async function handleJobs(request,env,m,h){
   if(old.status==='done')fail(409,'Dokončenou zakázku nejdříve znovu otevřete.');
   if(old.status==='on_way'&&old.version===version+1&&old.departure_by===m.user_id&&old.arrival_date===arrivalDate&&old.arrival_time===arrivalTime)return json({job:record(old),replayed:true});
   const gate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND (actor.role IN ('owner','administrator','admin') OR (actor.role='worker' AND (jobs.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(jobs.assigned_users) selected WHERE selected.value=actor.user_id)) AND jobs.service_approval='confirmed')))";
-  const result=await execute(env.DB,"UPDATE jobs SET status='on_way',incomplete_reason='',arrival_date=?,arrival_time=?,departure_at=?,departure_by=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND status<>'done' AND "+gate,arrivalDate,arrivalTime,Date.now(),m.user_id,Date.now(),m.user_id,id,version,m.user_id);
+  if(old.version!==version)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji.');
+  const time= h.timeTracking&&h.features?.attendance!==false?await timeLegacyStatements(env,m,old,'travel',fail,{arrivalDate,arrivalTime}):[];
+  const result=(await timeBatch(env,[...time,env.DB.prepare("UPDATE jobs SET status='on_way',incomplete_reason='',arrival_date=?,arrival_time=?,departure_at=?,departure_by=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND status<>'done' AND "+gate).bind(arrivalDate,arrivalTime,Date.now(),m.user_id,Date.now(),m.user_id,id,version,m.user_id)],fail)).at(-1);if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji a čas příjezdu zkontrolujte.');const row=await find();if(!row)fail(404,'Zakázka už vám není přiřazená.');return json({job:record(row)});
  }
  if(statusOnly&&method==='PATCH'){
@@ -91,20 +158,24 @@ export async function handleJobs(request,env,m,h){
   const old=await find();if(!old)fail(404,'Zakázka nebyla nalezena.');
   const b=await body(request,12000);checkKeys(b,['version','status','incompleteReason']);const version=expectedVersion(b.version),{status,reason}=statusData(b);
   if(status==='on_way'&&old.status!=='on_way')fail(400,'Použijte tlačítko Jsem na cestě a vyplňte příjezd.');
+  if(['done','incomplete'].includes(status))await assertJobCloseoutReviewed(env,m,id,fail);
   if(old.service_period_id&&status==='done')fail(400,'Před dokončením servisní zakázky vyplňte servisní protokol.');
   const gate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND (actor.role IN ('owner','administrator','admin') OR ((jobs.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(jobs.assigned_users) selected WHERE selected.value=actor.user_id)) AND jobs.service_approval='confirmed')))";
-  const result=await execute(env.DB,'UPDATE jobs SET status=?,incomplete_reason=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+gate,status,reason,Date.now(),m.user_id,id,version,m.user_id);
+  if(old.version!==version)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji.');
+  const timeKind=status==='in_progress'?'work':['done','incomplete'].includes(status)?'stop':null,time=timeKind&&(timeKind==='stop'||h.timeTracking&&h.features?.attendance!==false)?await timeLegacyStatements(env,m,old,timeKind,fail):[];
+  const result=(await timeBatch(env,[...time,env.DB.prepare('UPDATE jobs SET status=?,incomplete_reason=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+gate).bind(status,reason,Date.now(),m.user_id,id,version,m.user_id)],fail)).at(-1);if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku mezitím změnil správce nebo kolega. Obnovte seznam.');const row=await find();if(!row)fail(404,'Zakázka už vám není přiřazená.');return json({job:record(row)});
  }
  if(!statusOnly&&!departure&&['PUT','DELETE'].includes(method)){
-  checkManager();const b=await body(request,16000);checkKeys(b,method==='DELETE'?['version']:['version','discipline','title','jobType','customerId','customerAddressId','customerName','city','description','address','gardenId','assignedTo','assignedTos','dueDate','startTime','endTime','status','incompleteReason','defectIds','plannedStart','estimatedMinutes','arrivalWindowStart','arrivalWindowEnd','legacyTimeMeaning','allowOverlaps','previewRevision']);
+  checkManager();const b=await body(request,16000);checkKeys(b,method==='DELETE'?['version']:['version','discipline','title','jobType','customerId','customerAddressId','customerName','city','description','address','gardenId','assignedTo','assignedTos','dueDate','startTime','endTime','status','incompleteReason','defectIds','plannedStart','estimatedMinutes','arrivalWindowStart','arrivalWindowEnd','legacyTimeMeaning','allowOverlaps','previewRevision','terms']);
   const version=expectedVersion(b.version),old=await one(env.DB,'SELECT * FROM jobs WHERE id=?',id);
   if(old?.deleted)fail(409,'Tato zakázka už byla smazána.',{code:'job_deleted'});if((old?.version||0)!==version)fail(409,'Zakázku mezitím změnil správce nebo kolega. Obnovte seznam.');
   if(method==='DELETE'){
-   if(!old)fail(404,'Zakázka nebyla nalezena.');const result=await execute(env.DB,'UPDATE jobs SET deleted=1,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+managerGate,Date.now(),m.user_id,id,version,m.user_id);if(!result.meta.changes)fail(409,'Zakázku se nepodařilo smazat. Obnovte seznam a ověřte oprávnění.');return json({ok:true});
+   if(!old)fail(404,'Zakázka nebyla nalezena.');if(await one(env.DB,'SELECT 1 FROM job_time_intervals WHERE job_id=? AND end_at IS NULL',id))fail(409,'Nejdříve ukončete otevřenou pracovní dobu zakázky.');const result=await execute(env.DB,'UPDATE jobs SET deleted=1,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+managerGate,Date.now(),m.user_id,id,version,m.user_id);if(!result.meta.changes)fail(409,'Zakázku se nepodařilo smazat. Obnovte seznam a ověřte oprávnění.');return json({ok:true});
   }
+  if(old&&['done','incomplete'].includes(b.status))await assertJobCloseoutReviewed(env,m,id,fail);
   const discipline=workspaceWriteDiscipline(m,b,old,fail);
-  const jobType=b.jobType??old?.job_type??'service';if(!['service','installation','survey'].includes(jobType))fail(400,'Vyberte druh Servis, Realizace nebo Zaměření.');
+  const jobType=b.jobType??old?.job_type??'service';if(!(await readJobKinds(env)).some(kind=>kind.id===jobType))fail(400,'Vyberte druh práce z číselníku zakázek.');
   const customerId=Object.hasOwn(b,'customerId')?(b.customerId===null?null:validId(b.customerId)):(old?.customer_id||null);
   const customerAddressId=customerId?(Object.hasOwn(b,'customerAddressId')?(b.customerAddressId===null?null:validId(b.customerAddressId)):(old?.customer_id===customerId?old?.customer_address_id||null:null)):null;
   if(!customerId&&b.customerAddressId!=null)fail(400,'Nejdříve vyberte zákazníka pro tuto adresu.');
@@ -144,9 +215,58 @@ export async function handleJobs(request,env,m,h){
    jobStatements.push(env.DB.prepare(`INSERT OR IGNORE INTO garden_defect_events(id,defect_id,actor_id,actor_name,at,hash,record) SELECT ?,?,?,?,?,?,? WHERE ${gate} AND NOT EXISTS(SELECT 1 FROM garden_defect_jobs WHERE defect_id=? AND job_id=?)`).bind(eid,did,m.user_id,m.name,now,'link',JSON.stringify({kind:'repair_link',jobId:id}),...args,did,id));
    jobStatements.push(env.DB.prepare(`INSERT OR IGNORE INTO garden_defect_jobs(defect_id,job_id,created_at,created_by) SELECT ?,?,?,? WHERE ${gate} AND EXISTS(SELECT 1 FROM garden_defects WHERE id=? AND garden_id=?)`).bind(did,id,now,m.user_id,...args,did,gardenId));
   }
-  result=(await env.DB.batch(jobStatements))[0];
+  if(b.terms!==undefined){
+    if(!Array.isArray(b.terms)||b.terms.length>14)fail(400,'Zakázka může mít nejvýše 14 termínů.');
+    const seen=new Set(),normalized=[];
+    for(const term of b.terms){
+      if(!term||typeof term!=='object'||Array.isArray(term))fail(400,'Neplatný termín.');
+      const date=typeof term.date==='string'?term.date:'';
+      if(!calendarDate(date)||seen.has(date))fail(400,'Každý termín musí mít vlastní platné datum.');
+      seen.add(date);
+      const start=clock(term.start)?term.start:'07:00',end=clock(term.end)?term.end:'15:00';
+      if(end<=start)fail(400,'Konec termínu musí být po začátku.');
+      const people=Array.isArray(term.people)?term.people:[];
+      if(people.length>20||people.some(person=>typeof person!=='string'||!/^[-a-zA-Z0-9_]{1,100}$/.test(person))||new Set(people).size!==people.length)fail(400,'Neplatný pracovník termínu.');
+      normalized.push({date,start,end,people,status:['planned','done'].includes(term.status)?term.status:'planned',note:cleanText(term.note||'',300)});
+    }
+    if(normalized.length&&!b.allowOverlaps){
+      const marks=normalized.map(()=>'?').join(',');
+      let existing=[];
+      try{existing=await all(env.DB,`SELECT j.title,t.term_date,t.start_time,t.end_time,t.assigned_users FROM job_terms t JOIN jobs j ON j.id=t.job_id WHERE j.deleted=0 AND j.status<>'done' AND j.id<>? AND t.term_date IN (${marks})`,id,...normalized.map(term=>term.date));}catch{existing=[];}
+      const hits=[];
+      for(const term of normalized) for(const row of existing){
+        if(row.term_date!==term.date||term.end<=row.start_time||row.end_time<=term.start) continue;
+        const theirs=JSON.parse(row.assigned_users||'[]');
+        if(term.people.some(person=>theirs.includes(person))) hits.push({kind:'overlap',otherTitle:row.title,date:term.date,startTime:row.start_time,endTime:row.end_time});
+      }
+      if(hits.length){const revision=(await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0;fail(409,'Zkontrolujte kolize jednotlivých termínů.',{code:'job_schedule_warning',preview:{revision,overlaps:hits.slice(0,8),warnings:[]}});}
+    }
+    jobStatements.push(env.DB.prepare('DELETE FROM job_terms WHERE job_id=? AND EXISTS(SELECT 1 FROM jobs WHERE id=? AND version=? AND updated_by=? AND deleted=0)').bind(id,id,version+1,m.user_id));
+    normalized.forEach((term,index)=>jobStatements.push(env.DB.prepare('INSERT INTO job_terms(id,job_id,term_date,start_time,end_time,assigned_users,status,note,sort_order) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND version=? AND updated_by=? AND deleted=0)').bind(id+':'+term.date,id,term.date,term.start,term.end,JSON.stringify(term.people),term.status,term.note,index,id,version+1,m.user_id)));
+  }
+  const kind=old&&old.status!==status?(status==='in_progress'?'work':['done','incomplete'].includes(status)?'stop':null):null,time=kind&&(kind==='stop'||h.timeTracking&&h.features?.attendance!==false)?await timeLegacyStatements(env,m,old,kind,fail):[];
+  result=(await timeBatch(env,[...time,...jobStatements,...(time.length?[timeAssertApplied(env,id,m.user_id,linkOperation)]:[])],fail))[time.length];if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku nebo její přiřazení mezitím někdo změnil. Obnovte seznam a ověřte oprávnění.');
   const row=await find();if(!row)fail(404,'Zakázka už není dostupná.');return json({job:record(row)});
  }
+ fail(405,'Nepodporovaná operace.');
+}
+
+// Assignment files live separately from service report photographs.
+async function handleJobAttachments(request,env,m,h){
+ const {one,json,fail,boundedBytes,cleanText}=h,url=new URL(request.url),parts=url.pathname.split('/'),jobId=parts[3],fileId=parts[5],method=request.method;
+ const access=async()=>{const job=await one(env.DB,`SELECT j.id FROM jobs j WHERE j.id=? AND j.deleted=0 AND ${workspaceJobScope()}`,jobId,m.user_id);if(!job)fail(404,'Zakázka není dostupná.');};
+ await access();
+ const prefix='job-attachments/'+jobId+'/',key=prefix+fileId;
+ if(method==='GET'&&!fileId){let cursor,files=[];do{const page=await env.BUCKET.list({prefix,include:['customMetadata'],limit:1000,...(cursor?{cursor}:{})});files.push(...page.objects.map(o=>({id:o.key.slice(prefix.length),name:o.customMetadata?.name||'Příloha',size:o.size})));cursor=page.truncated?page.cursor:null;}while(cursor);await access();return json({files});}
+ if(method==='GET'&&fileId){const object=await env.BUCKET.get(key);if(!object)fail(404,'Příloha nebyla nalezena.');await access();return new Response(object.body,{headers:{'content-type':object.httpMetadata?.contentType||'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(object.customMetadata?.name||'priloha').replace(/'/g,'%27'),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});}
+ const manager=await one(env.DB,"SELECT role FROM members WHERE user_id=?",m.user_id);if(!['owner','administrator','admin'].includes(manager?.role))fail(403,'Podklady k zadání spravuje správce.');
+ if(method==='PUT'&&fileId){
+  const bytes=await boundedBytes(request,20*1024*1024);if(!bytes.length)fail(400,'Prázdný soubor nelze přiložit.');
+  let name=request.headers.get('x-file-name')||'priloha';try{name=decodeURIComponent(name);}catch{}name=cleanText(name,180).replace(/[\r\n\/\\]/g,'_')||'priloha';
+  const mime=(request.headers.get('content-type')||'application/octet-stream').split(';')[0];
+  await access();await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:mime},customMetadata:{name}});return json({ok:true,id:fileId});
+ }
+ if(method==='DELETE'&&fileId){await access();await env.BUCKET.delete(key);return json({ok:true});}
  fail(405,'Nepodporovaná operace.');
 }

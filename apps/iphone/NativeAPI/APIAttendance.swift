@@ -21,41 +21,23 @@ final class APILocation:NSObject,ObservableObject,@preconcurrency CLLocationMana
     func locationManager(_ manager:CLLocationManager,didFailWithError error:Error){finish(nil,status:"unavailable")}
     static func json(_ location:CLLocation?)->APIValue{location.map{.object(["latitude":.number($0.coordinate.latitude),"longitude":.number($0.coordinate.longitude),"accuracy":.number(max(0,$0.horizontalAccuracy))])} ?? .null}
 }
-struct APIAttendanceView:View {
-    @ObservedObject var store:APIStore
-    @StateObject private var location=APILocation()
-    @State private var month=""
-    @State private var selectedUser=""
-    @State private var data:APIValue = .null
-    @State private var problem:String?
-    @State private var busy=false
-    @State private var punchID=UUID().uuidString
-    @State private var action:APIDomainAction?
-    private var key:String{month+selectedUser+store.scope+store.revision.uuidString}
-    var body:some View{List{
-        Section("Moje dnešní docházka"){
-            Text(data["activeShift"].isNull ? "Práce není zahájená" : "V práci od "+Self.time(data["activeShift"]["startAt"]))
-            Button(data["activeShift"].isNull ? "Zaznamenat příchod" : "Zaznamenat odchod"){Task{await punch()}}.buttonStyle(.borderedProminent).disabled(busy).frame(minHeight:44)
-        }
-        Section{TextField("Měsíc RRRR-MM",text:$month).textInputAutocapitalization(.never);if store.manager{Picker("Pracovník",selection:$selectedUser){Text("Všichni").tag("all");ForEach(Array(data["employees"].array.enumerated()),id:\.offset){_,p in Text(p["name"].string).tag(p.id)}}}}
-        Section("Pracovní dny"){
-            ForEach(Array(data["shifts"].array.enumerated()),id:\.offset){_,shift in
-                NavigationLink{List{Text(shift["userName"].string).font(.headline);Text(Self.date(shift["startAt"]));Text(Self.time(shift["startAt"])+"–"+(shift["endAt"].isNull ? "dosud" : Self.time(shift["endAt"])));DisclosureGroup("Poloha a podrobnosti"){if store.manager{APIDataPairs(value:shift["startPosition"],labels:["latitude":"Zeměpisná šířka","longitude":"Zeměpisná délka","accuracy":"Přesnost (m)"]);APIDataPairs(value:shift["endPosition"],labels:["latitude":"Odchod – šířka","longitude":"Odchod – délka"])};Text("GPS příchodu: "+shift["startGpsStatus"].string);Text("GPS odchodu: "+shift["endGpsStatus"].string)};Button("Navrhnout opravu"){action=correction(shift,remove:false)};Button("Požádat o smazání",role:.destructive){action=correction(shift,remove:true)}}.navigationTitle("Pracovní den")} label:{VStack(alignment:.leading,spacing:5){Text(Self.date(shift["startAt"])).font(.headline);Text(Self.time(shift["startAt"])+"–"+(shift["endAt"].isNull ? "dosud" : Self.time(shift["endAt"]))).font(.subheadline);if store.manager{Text(shift["userName"].string).font(.caption).foregroundStyle(.secondary)}}.padding(.vertical,6)}
-            }
-            Button("Doplnit chybějící den"){action=correction(.object(["id":.s(UUID().uuidString),"version":.n(0),"userId":.s(store.userID)]),remove:false)}
-        }
-        if store.manager && !data["pendingCorrections"].array.isEmpty{Section("Čeká na schválení"){ForEach(Array(data["pendingCorrections"].array.enumerated()),id:\.offset){_,c in VStack(alignment:.leading){Text(c["userName"].string).font(.headline);Text(c["reason"].string);HStack{Button("Schválit"){action=review(c,approve:true)};Button("Zamítnout"){action=review(c,approve:false)}}}}}}
-        if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)}
-    }.navigationTitle("Docházka").listStyle(.insetGrouped).scrollContentBackground(.hidden).background(DiaryStyle.background)
-        .task(id:key){if month.isEmpty{month=String(store.today.prefix(7));selectedUser=store.userID};await load()}.refreshable{await store.resume();await load()}
-        .sheet(item:$action){APIAttendanceAction(store:store,action:$0)}
+enum APIAttendanceWorkflow {
+    @MainActor static func punch(store:APIStore,activeShift:APIValue,location:APILocation,operationID:String,offline:Bool=false,at:Double?=nil)async throws {
+        try store.requireLiveRole()
+        guard store.online || offline else{throw APIError.local("Příchod a odchod zaznamenejte s připojením, aby se uložil správný čas.")}
+        let scope=store.scope
+        store.beginEdit();defer{store.endEdit()}
+        let position=store.enabled("location") && store.online ? await location.capture() : nil
+        guard scope==store.scope else{throw APIError.local("Účet nebo oprávnění se změnily.")}
+        var input=APIValue.object(["mutationId":.s(operationID),"kind":.s(activeShift.isNull ? "arrival" : "departure"),"gpsStatus":.s(!store.enabled("location") ? "disabled" : store.online ? location.status : "unavailable"),"position":APILocation.json(position)])
+        if offline{input["at"] = .number((at ?? Date().timeIntervalSince1970*1000).rounded())}
+        if !activeShift.isNull{input["shiftId"]=activeShift["id"];input["version"]=activeShift["version"]}
+        _ = try await store.write("/api/attendance/punch",method:"POST",body:input,offline:offline,operationID:operationID,dependsOn:offline ? store.outbox.filter{$0.state=="pending" && ($0.path.hasPrefix("/api/attendance/") || $0.path.hasSuffix("/time/actions"))}.map(\.id) : [])
     }
-    static func time(_ value:APIValue)->String{guard !value.isNull else{return ""};let f=DateFormatter();f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="HH:mm";return f.string(from:Date(timeIntervalSince1970:value.double/1000))}
-    static func date(_ value:APIValue)->String{let f=DateFormatter();f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="d. M. yyyy";return f.string(from:Date(timeIntervalSince1970:value.double/1000))}
-    func load()async{do{data=try await store.get("/api/attendance?month="+month+"&userId="+(selectedUser.isEmpty ? store.userID : selectedUser));problem=nil}catch{problem=error.localizedDescription}}
-    func punch()async{guard store.online else{problem="Příchod a odchod zaznamenejte s připojením, aby se uložil správný čas.";return};busy=true;defer{busy=false};do{let p=store.enabled("location") ? await location.capture() : nil;var body=APIValue.object(["mutationId":.s(punchID),"kind":.s(data["activeShift"].isNull ? "arrival" : "departure"),"gpsStatus":.s(store.enabled("location") ? location.status : "disabled"),"position":APILocation.json(p)]);if !data["activeShift"].isNull{body["shiftId"]=data["activeShift"]["id"];body["version"]=data["activeShift"]["version"]};_=try await store.write("/api/attendance/punch",method:"POST",body:body);punchID=UUID().uuidString;await load()}catch{problem=error.localizedDescription}}
-    func correction(_ shift:APIValue,remove:Bool)->APIDomainAction{APIDomainAction(title:remove ? "Žádost o smazání" : "Oprava docházky",path:"/api/attendance/corrections",fields:[.field("reason","Důvod",.notes,true)],value:.object(["id":.s(UUID().uuidString),"kind":.s(remove ? "delete" : "edit"),"shiftId":.s(shift.id),"version":shift["version"],"userId":shift["userId"],"startAt":shift["startAt"].isNull ? .number(Date().timeIntervalSince1970*1000) : shift["startAt"],"endAt":shift["endAt"],"reason":.s("")]))}
-    func review(_ c:APIValue,approve:Bool)->APIDomainAction{APIDomainAction(title:approve ? "Schválit opravu" : "Zamítnout opravu",path:"/api/attendance/corrections/"+c.id+"/review",fields:[.field("note","Poznámka správce",.notes)],value:.object(["decision":.s(approve ? "approve" : "reject"),"kind":c["kind"],"note":.s("")]),confirmation:c["userName"].string+"\n"+c["reason"].string)}
+}
+enum APIAttendanceActions {
+    static func correction(_ shift:APIValue,remove:Bool)->APIDomainAction{APIDomainAction(title:remove ? "Žádost o smazání" : "Oprava docházky",path:"/api/attendance/corrections",fields:[.field("reason","Důvod",.notes,true)],value:.object(["id":.s(UUID().uuidString),"kind":.s(remove ? "delete" : "edit"),"shiftId":.s(shift.id),"version":shift["version"],"userId":shift["userId"],"startAt":shift["startAt"].isNull ? .number(Date().timeIntervalSince1970*1000) : shift["startAt"],"endAt":shift["endAt"],"reason":.s("")]))}
+    static func review(_ c:APIValue,approve:Bool)->APIDomainAction{APIDomainAction(title:approve ? "Schválit opravu" : "Zamítnout opravu",path:"/api/attendance/corrections/"+c.id+"/review",fields:[.field("note","Poznámka správce",.notes)],value:.object(["decision":.s(approve ? "approve" : "reject"),"kind":c["kind"],"note":.s("")]),confirmation:c["userName"].string+"\n"+c["reason"].string)}
 }
 struct APIAttendanceAction:View {
     @ObservedObject var store:APIStore
@@ -66,8 +48,9 @@ struct APIAttendanceAction:View {
     @State private var end=Date()
     @State private var closed=true
     @State private var problem:String?
+    @State private var busy=false
     var correction:Bool{action.path=="/api/attendance/corrections" && action.value["kind"].string=="edit"}
-    var body:some View{NavigationStack{Form{if correction{DatePicker("Příchod",selection:$start);Toggle("Směna má odchod",isOn:$closed);if closed{DatePicker("Odchod",selection:$end)}};APIFieldsView(fields:action.fields,value:$value);if let message=action.confirmation{Text(message)};if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)};Button("Potvrdit"){Task{do{var body=value;if correction{body["startAt"] = .number((start.timeIntervalSince1970*1000).rounded());body["endAt"] = closed ? .number((end.timeIntervalSince1970*1000).rounded()) : .null};_=try await store.write(action.path,method:action.method,body:body);dismiss()}catch{problem=error.localizedDescription}}}}.navigationTitle(action.title).toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}}}}.task{value=action.value;start=Date(timeIntervalSince1970:value["startAt"].double/1000);end=value["endAt"].isNull ? Date() : Date(timeIntervalSince1970:value["endAt"].double/1000);closed = !value["endAt"].isNull}}
+    var body:some View{NavigationStack{Form{if correction{DatePicker("Příchod",selection:$start);Toggle("Směna má odchod",isOn:$closed);if closed{DatePicker("Odchod",selection:$end)}};APIFieldsView(fields:action.fields,value:$value);if let message=action.confirmation{Text(message)};if let problem{Text(problem).foregroundStyle(DiaryStyle.warning)};Button("Potvrdit"){Task{guard !busy else{return};busy=true;defer{busy=false};do{var body=value;if correction{body["startAt"] = .number((start.timeIntervalSince1970*1000).rounded());body["endAt"] = closed ? .number((end.timeIntervalSince1970*1000).rounded()) : .null};_=try await store.write(action.path,method:action.method,body:body,offline:correction,operationID:correction ? body["id"].string : nil);dismiss()}catch{problem=error.localizedDescription}}}.disabled(busy || store.isRolePreview)}.environment(\.locale,Locale(identifier:"cs_CZ")).environment(\.timeZone,APIAttendanceLogic.calendar.timeZone).navigationTitle(action.title).toolbar{ToolbarItem(placement:.cancellationAction){Button("Zavřít"){dismiss()}}}}.task{value=action.value;start=Date(timeIntervalSince1970:value["startAt"].double/1000);end=value["endAt"].isNull ? Date() : Date(timeIntervalSince1970:value["endAt"].double/1000);closed = !value["endAt"].isNull}}
 }
 
 

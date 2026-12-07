@@ -5,6 +5,8 @@ struct APIJobMonthSnapshot:Codable {
     var savedAt:Date
     var revision:Int
     var dirty:Bool=false
+    var timeModel:String?="person-hours-v1"
+    var completionModel:String?="completion-v1"
 }
 struct APIJobMonthState:Codable {
     var months:[String:APIJobMonthSnapshot]=[:]
@@ -21,14 +23,15 @@ enum APIJobMonthCache {
     static func parameters(_ path:String,today:String)->[String:String]?{
         guard let url=URLComponents(string:path),url.path=="/api/jobs" else{return nil}
         let p=Dictionary((url.queryItems ?? []).map{($0.name,$0.value ?? "")},uniquingKeysWith:{$1})
-        let allowed:Set<String>=["state","order","month","day","type","protocol","q","assignee","discipline"]
+        let allowed:Set<String>=["state","order","month","day","type","protocol","q","assignee","discipline","phase"]
         guard Set(p.keys).isSubset(of:allowed),p["order"]=="schedule",let month=p["month"],months(containing:today).contains(month),["all","active","planned","on_way","in_progress","done","incomplete"].contains(p["state"] ?? "active") else{return nil}
         if let day=p["day"],day != "undated"{
             let f=DateFormatter();f.locale=Locale(identifier:"en_US_POSIX");f.calendar=Calendar(identifier:.gregorian);f.timeZone=TimeZone(identifier:"Europe/Prague");f.dateFormat="yyyy-MM-dd";f.isLenient=false
             guard day.hasPrefix(month+"-"),day.count==10,let date=f.date(from:day),f.string(from:date)==day else{return nil}
         }
         if (p["q"] ?? "").count>100{return nil}
-        if let type=p["type"],!type.isEmpty,!["service","installation","survey"].contains(type){return nil}
+        if let phase=p["phase"],!phase.isEmpty,!["open","waiting","scheduled","active","done","open_done","cancelled","archived","open_cancelled","open_archived"].contains(phase){return nil}
+        if let type=p["type"],!type.isEmpty,type.range(of:#"^[a-z][a-z0-9-]{0,40}$"#,options:.regularExpression)==nil{return nil}
         if let proto=p["protocol"],!proto.isEmpty,!["missing","draft","ready","unfinished"].contains(proto){return nil}
         return p
     }
@@ -46,7 +49,8 @@ enum APIJobMonthCache {
             let discipline=p["discipline"] ?? ""
             if !discipline.isEmpty && discipline != "all" && !job["discipline"].string.isEmpty && job["discipline"].string != discipline{return false}
             let status=job["status"].string,protocolState=job["protocolStatus"].string.isEmpty ? "missing" : job["protocolStatus"].string
-            guard requested=="all" || requested=="active" && status != "done" || status==requested else{return false}
+            if let phase=p["phase"],!phase.isEmpty{guard APIJobsPresentation.phaseMatches(job,phase) else{return false}}
+            else{guard requested=="all" || requested=="active" && status != "done" || status==requested else{return false}}
             guard kind.isEmpty || job["jobType"].string==kind else{return false}
             guard assignee.isEmpty || job["assignedTo"].string==assignee || job["assignedTos"].array.contains(.s(assignee)) else{return false}
             if !proto.isEmpty{
@@ -55,21 +59,26 @@ enum APIJobMonthCache {
             }
             return search.isEmpty || ["title","description","address","customerName"].contains{ascii(job[$0].string).contains(search)}
         }
-        let counts=Dictionary(grouping:rows,by:{$0["dueDate"].string})
-        if let day=p["day"],!day.isEmpty{rows=rows.filter{$0["dueDate"].string==(day=="undated" ? "" : day)}}
+        var counts:[String:Int]=[:]
+        for job in rows {
+            var dates=Set(job["schedule"]["dates"].array.map(\.string).filter{!$0.isEmpty})
+            if dates.isEmpty {dates.insert(job["dueDate"].string)}
+            for date in dates where date.isEmpty || date.hasPrefix((p["month"] ?? "")+"-") {counts[date, default:0]+=1}
+        }
+        if let day=p["day"],!day.isEmpty{rows=rows.filter{job in day=="undated" ? job["dueDate"].string.isEmpty : job["dueDate"].string==day || job["schedule"]["dates"].array.contains{$0.string==day} || job["terms"].array.contains{$0["date"].string==day}}}
         guard rows.count<=500 else{return nil} // Preserve server pagination for large results.
         func rank(_ j:APIValue)->Int{j["status"].string=="in_progress" ? 0 : j["status"].string=="incomplete" ? 2 : j["status"].string=="done" ? 3 : 1}
         func order(_ j:APIValue)->[String]{[j["dueDate"].string.isEmpty ? "9999-99-99" : j["dueDate"].string,j["plannedStart"].string.isEmpty ? (j["startTime"].string.isEmpty ? "24:00" : j["startTime"].string) : j["plannedStart"].string,j.id]}
         rows.sort{rank($0)==rank($1) ? order($0).lexicographicallyPrecedes(order($1)) : rank($0)<rank($1)}
-        let days=counts.keys.filter{!$0.isEmpty}.sorted().map{day in APIValue.object(["date":.s(day),"count":.n(counts[day]!.count)])}
-        return .object(["jobs":.array(rows),"nextCursor":.null,"calendar":.object(["days":.array(days),"undatedCount":.n(counts[""]?.count ?? 0)]),"_jobCache":.object(["at":.number(snapshot.savedAt.timeIntervalSince1970*1000),"offline":.bool(offline),"stale":.bool(snapshot.dirty || now.timeIntervalSince(snapshot.savedAt)>=60)])])
+        let days=counts.keys.filter{!$0.isEmpty}.sorted().map{day in APIValue.object(["date":.s(day),"count":.n(counts[day] ?? 0)])}
+        return .object(["jobs":.array(rows),"nextCursor":.null,"calendar":.object(["days":.array(days),"undatedCount":.n(counts[""] ?? 0)]),"_jobCache":.object(["at":.number(snapshot.savedAt.timeIntervalSince1970*1000),"offline":.bool(offline),"stale":.bool(snapshot.dirty || now.timeIntervalSince(snapshot.savedAt)>=60)])])
     }
 }
 
 @MainActor
 extension APIStore {
     func resetJobMonthWork(){jobMonthEpoch+=1;jobMonthTask?.cancel();jobMonthTask=nil;jobMonthPreparation?.cancel();jobMonthPreparation=nil;jobMonthsReady=false;jobMonthsAuthorized=false}
-    func beginJobMonthChange(){jobMonthEpoch+=1;jobMonthTask?.cancel();jobMonthTask=nil}
+    func beginJobMonthChange(){jobMonthEpoch+=1;jobMonthTask?.cancel();jobMonthTask=nil;jobMonthPreparation?.cancel();jobMonthPreparation=nil}
     func purgeJobMonthCopies(){
         guard let local=vault else{return}
         local.state.jobMonths=nil
@@ -83,13 +92,18 @@ extension APIStore {
         return APIJobMonthCache.result(path:path,state:state,today:today,offline:!online)
     }
     func prepareJobMonths() async {
+        guard !Task.isCancelled else{return}
         if jobMonthsReady{return};if let task=jobMonthPreparation{await task.value;return}
         let ticket=jobMonthEpoch,binding=scope
         let task=Task{@MainActor in
-            guard let local=self.vault,self.authenticated,self.enabled("jobs"),self.enabled("offline")else{return}
+            guard !Task.isCancelled,let local=self.vault,self.authenticated,self.enabled("jobs"),self.enabled("offline")else{return}
             // Generic job lists from older versions have no per-record access fence.
             for key in Array(local.state.cache.keys) where APIJobMonthCache.isList(key){local.state.cache.removeValue(forKey:key)}
             var state=local.state.jobMonths ?? APIJobMonthState();let window=Set(APIJobMonthCache.months(containing:self.today));state.months=state.months.filter{window.contains($0.key)}
+            let oldCount=state.months.count
+            state.months=state.months.filter{$0.value.completionModel=="completion-v1" && (!self.enabled("attendance") || $0.value.timeModel=="person-hours-v1")}
+            if state.months.count != oldCount{for key in Array(local.state.cache.keys) where APIJobMonthCache.isList(key){local.state.cache.removeValue(forKey:key)}}
+            local.state.jobMonths=state;try? local.persist()
             if !self.online{self.jobMonthsAuthorized=local.offlineAllowed() && Date().timeIntervalSince(state.verifiedAt)<86400;self.jobMonthsReady=true;return}
             if self.me["workspace"].isNull{state=APIJobMonthState();local.state.jobMonths=state;self.jobMonthsAuthorized=true;self.jobMonthsReady=true;try? local.persist();return}
             let ids=Array(Set(state.months.values.flatMap{$0.jobs.map(\.id)})).sorted()
@@ -97,12 +111,15 @@ extension APIStore {
             do{
                 var allowed=Set<String>(),versions:[String:Int]=[:],stamp=""
                 for start in stride(from:0,to:ids.count,by:1000){
+                    guard !Task.isCancelled,ticket==self.jobMonthEpoch,binding==self.scope else{return}
                     var input:APIValue = .object(["records":.array([]),"gardens":.array([]),"services":.array([]),"defects":.array([]),"serviceWork":.array(ids[start..<min(start+1000,ids.count)].map{.s($0)})]);if !stamp.isEmpty{input["expectedStamp"] = .s(stamp)}
                     let requested=Set(ids[start..<min(start+1000,ids.count)])
                     let manifest=try await self.transport.request("/api/workspace/manifest",method:"POST",body:input)
+                    guard !Task.isCancelled,ticket==self.jobMonthEpoch,binding==self.scope else{return}
                     guard manifest["completeForRequestedIds"].bool,manifest["requestedCounts"]["serviceWork"].int==min(1000,ids.count-start),!manifest["stamp"].string.isEmpty,stamp.isEmpty || stamp==manifest["stamp"].string,manifest["workspace"]["authorizationVersion"]==self.me["workspace"]["authorizationVersion"],manifest["workspace"]["role"].string==self.actualRole,manifest["workspace"]["workspaceId"]==self.me["workspace"]["workspaceId"],manifest["workspace"]["disciplines"]==self.me["workspace"]["disciplines"],Set(manifest["allowed"]["serviceWork"].array.map(\.string)).isSubset(of:requested) else{throw APIError.local("Oprávnění uložených zakázek nebylo potvrzeno.")}
                     stamp=manifest["stamp"].string;allowed.formUnion(manifest["allowed"]["serviceWork"].array.map(\.string));for(id,value)in manifest["jobVersions"].object{versions[id]=value.int}
                 }
+                guard !Task.isCancelled,ticket==self.jobMonthEpoch,binding==self.scope else{return}
                 let fence:APIValue = .object(["records":.array([]),"gardens":.array([]),"services":.array([]),"defects":.array([]),"serviceWork":.array([]),"expectedStamp":.s(stamp)])
                 let final=try await self.transport.request("/api/workspace/manifest",method:"POST",body:fence)
                 guard final["stamp"].string==stamp,final["completeForRequestedIds"].bool,final["requestedCounts"]["serviceWork"].int==0 else{throw APIError.local("Přiřazení zakázek se změnilo.")}
@@ -121,6 +138,7 @@ extension APIStore {
     }
     func scheduleJobMonths(){guard authenticated,enabled("jobs"),enabled("offline"),online,!isRolePreview,jobMonthTask==nil else{return};jobMonthTask=Task{@MainActor in await self.downloadJobMonths()}}
     func downloadJobMonths() async {
+        guard !Task.isCancelled else{return}
         await prepareJobMonths();let ticket=jobMonthEpoch,binding=scope
         defer{if ticket==jobMonthEpoch{jobMonthTask=nil}}
         guard authenticated,online,enabled("jobs"),enabled("offline"),!Task.isCancelled,let local=vault else{return}

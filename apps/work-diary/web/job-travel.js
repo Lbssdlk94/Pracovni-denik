@@ -1,5 +1,6 @@
-export function travelMessage(job){
+export function travelMessage(job,kind='arrival'){
  const date=job.arrivalDate?.split('-').reverse().join('. ');
+ if(kind==='delay')return `Dobrý den, omlouváme se za zpoždění. Nový předpokládaný příjezd${date?' '+date:''} je v ${job.arrivalTime}. Děkujeme za pochopení. Dr. Závlaha`;
  return `Dobrý den, pracovník Dr. Závlaha je na cestě${job.address?' na adresu '+job.address:''}. Předpokládaný příjezd${date?' '+date:''} v ${job.arrivalTime}. Děkujeme.`;
 }
 export function travelSmsLink(number,text,device=globalThis.navigator){
@@ -10,4 +11,20 @@ export function travelSmsLink(number,text,device=globalThis.navigator){
 }
 export function travelArrivalLabel(job){
  return job.status==='on_way'&&job.arrivalTime?'Předpokládaný příjezd '+job.arrivalTime+' · '+(job.arrivalDate||'').split('-').reverse().join('. '):'';
+}
+
+// Suggest the next explicit action; never change a job without confirmation.
+export function jobProgressAction(job,{canWrite=false,travelEnabled=true}={}){
+ if(!canWrite||job.serviceApproval!=='confirmed')return null;
+ if(job.myTime&&['on_way','in_progress'].includes(job.status)){
+  const own=job.myTime.active?.jobId===job.id?job.myTime.active:null;
+  if(own&&['work','break'].includes(own.kind))return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
+  if(own)return {kind:'time',action:'work',label:own.kind==='break'?'Pokračovat v práci':'Zahájit práci',icon:'clock'};
+  if(travelEnabled)return {kind:'departure',label:'Vyjíždím',icon:'navigate'};
+  return {kind:'time',action:'work',label:'Zahájit práci',icon:'clock'};
+ }
+ if(job.status==='planned'&&travelEnabled)return {kind:'departure',label:'Vyjíždím',icon:'navigate'};
+ if(job.status==='on_way')return {kind:'status',status:'in_progress',label:'Zahájit práci',icon:'clock'};
+ if(job.status==='in_progress')return {kind:'closeout',label:'Ukončit dnešní práci',icon:'check'};
+ return null;
 }

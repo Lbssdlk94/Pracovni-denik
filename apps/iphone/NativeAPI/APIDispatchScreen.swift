@@ -61,6 +61,9 @@ struct APIDispatchThread: View {
     @State private var cursor=""
     @State private var draft=""
     @State private var jobPicker=false
+    @State private var photoPicker=false
+    @State private var showComposerTools=false
+    @FocusState private var composerFocused:Bool
     @State private var attachedJob:APIValue?
     @State private var attachment:APIValue?
     @State private var retryAttachment:APIValue?
@@ -138,27 +141,36 @@ struct APIDispatchThread: View {
         .safeAreaInset(edge:.bottom) {
             if canSend {
                 VStack(alignment:.leading,spacing:8) {
-                    if canSchedule {
-                        Toggle("Naplánovat odeslání",isOn:$scheduleEnabled).font(.caption).disabled(busy)
-                        if scheduleEnabled { DatePicker("Datum a čas",selection:$scheduleDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).disabled(busy) }
-                        Button("Naplánované zprávy"){showSchedule=true;Task{await loadScheduled()}}.font(.caption).disabled(busy)
+                    if showComposerTools {
+                        VStack(alignment:.leading,spacing:8) {
+                            if store.enabled("jobs") { Button { showComposerTools=false;composerFocused=false;jobPicker=true } label:{Label("Připojit zakázku",systemImage:"clipboard")}.disabled(busy) }
+                            if canSchedule {
+                                Toggle("Naplánovat odeslání",isOn:$scheduleEnabled).font(.caption).disabled(busy)
+                                Button("Naplánované zprávy"){showComposerTools=false;composerFocused=false;showSchedule=true;Task{await loadScheduled()}}.font(.caption).disabled(busy)
+                            }
+                            if store.manager { Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy) }
+                        }.padding(8)
                     }
-                    if store.manager { Toggle("Urgentní oznámení",isOn:$urgent).font(.caption).tint(.red).disabled(busy) }
+                    if canSchedule && scheduleEnabled { DatePicker("Datum a čas",selection:$scheduleDate,in:Date()...,displayedComponents:[.date,.hourAndMinute]).font(.caption).disabled(busy) }
+                    if store.manager && urgent { Label("Urgentní oznámení",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.red) }
                     if let attachedJob { HStack { Label(attachedJob.title,systemImage:"clipboard"); Spacer(); Button("Odebrat"){self.attachedJob=nil;jobDecision=""}.disabled(busy) }.font(.caption); if store.manager { Picker("Oznámení týmu",selection:$jobDecision){ForEach(["","pending","confirmed","cancelled","rescheduled"],id:\.self){key in Text(decisionLabels[key] ?? key).tag(key)}}.disabled(busy) } }
                     if let attachment { HStack { Label(attachment["name"].string,systemImage:"paperclip").lineLimit(1);Spacer();Button("Odebrat"){self.attachment=nil;fileEpoch=UUID()}.disabled(busy || fileBusy) }.font(.caption) }
-                    HStack {
-                        PhotosPicker(selection:$photoItem,matching:.images){Label("Fotografie",systemImage:"photo")}.disabled(busy || fileBusy)
-                        Button {filePicker=true} label:{Label("Soubor",systemImage:"paperclip")}.disabled(busy || fileBusy)
-                        if fileBusy {ProgressView()}
-                    }.font(.caption).buttonStyle(.borderless)
-                    HStack(alignment:.bottom) {
-                    if store.enabled("jobs") { Button { jobPicker=true } label: { Image(systemName:"paperclip") }.accessibilityLabel("Připojit zakázku").disabled(busy) }
-                    TextField("Napsat zprávu…",text:$draft,axis:.vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(busy)
-                    Button { Task { await send() } } label: { Image(systemName:"paperplane.fill").padding(8) }.accessibilityLabel("Odeslat zprávu").disabled(busy || fileBusy || (draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && attachment==nil) || draft.utf16.count>4000)
+                    HStack(alignment:.bottom,spacing:8) {
+                        Button { composerFocused=false;showComposerTools.toggle() } label: { Image(systemName:"ellipsis").frame(width:36,height:36).background(.thinMaterial,in:Circle()) }.accessibilityLabel("Možnosti zprávy").disabled(busy)
+                        TextField("Napsat zprávu…",text:$draft,axis:.vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).focused($composerFocused).disabled(busy)
+                        Menu {
+                            Button { composerFocused=false;showComposerTools=false;photoPicker=true } label:{Label("Fotografie",systemImage:"photo")}
+                            Button { composerFocused=false;showComposerTools=false;filePicker=true } label:{Label("Soubor",systemImage:"paperclip")}
+                        } label:{Image(systemName:"plus").frame(width:36,height:36).background(.thinMaterial,in:Circle())}.accessibilityLabel("Přidat přílohu").disabled(busy || fileBusy)
+                        if fileBusy { ProgressView() }
+                        Button { composerFocused=false;showComposerTools=false;Task { await send() } } label: { Image(systemName:"paperplane.fill").frame(width:36,height:36) }.accessibilityLabel("Odeslat zprávu").disabled(busy || fileBusy || (draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && attachment==nil) || draft.utf16.count>4000)
                     }
+                    if let problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
                 }.padding().background(.regularMaterial)
             }
         }
+        .photosPicker(isPresented:$photoPicker,selection:$photoItem,matching:.images)
+        .onChange(of:composerFocused){_,focused in if focused{showComposerTools=false}}
         .onChange(of:photoItem){_,item in if let item {Task {await importPhoto(item)}}}
         .fileImporter(isPresented:$filePicker,allowedContentTypes:[.jpeg,.png,.webP,.pdf,.plainText,UTType(filenameExtension:"docx") ?? .data,UTType(filenameExtension:"xlsx") ?? .data]){result in
             switch result {case .success(let url):Task{await importFile(url)};case .failure(let error):problem=error.localizedDescription}
@@ -184,7 +196,7 @@ struct APIDispatchThread: View {
                 }.navigationTitle("Naplánované zprávy").toolbar { ToolbarItem(placement:.cancellationAction){Button("Zavřít"){showSchedule=false}};ToolbarItem(placement:.topBarTrailing){Button("Obnovit"){Task{await loadScheduled()}}.disabled(busy)} }
             }
         }
-        .sheet(isPresented:$jobPicker) { NavigationStack { APIDispatchJobPicker(store:store,conversationID:conversation.id){job in attachedJob=job;jobDecision="";jobPicker=false} } }
+        .sheet(isPresented:$jobPicker) { NavigationStack { APIDispatchJobPicker(store:store,conversationID:conversation.id){job in attachedJob=job;jobDecision="";jobPicker=false;showComposerTools=false} } }
         .task(id:store.generation) { reset();await load() }
         .refreshable { await load() }
         .task(id:scenePhase) {
@@ -305,7 +317,7 @@ struct APIDispatchThread: View {
             acknowledged.insert(id)
         }catch{}
     }
-    private func reset() { attachment=nil;retryAttachment=nil;photoItem=nil;filePicker=false;exportOpen=false;exportData=nil;fileEpoch=UUID(); scheduleEnabled=false;showSchedule=false;scheduled=[];retrySendAt=0; urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
+    private func reset() { showComposerTools=false;photoPicker=false;composerFocused=false;attachment=nil;retryAttachment=nil;photoItem=nil;filePicker=false;exportOpen=false;exportData=nil;fileEpoch=UUID(); scheduleEnabled=false;showSchedule=false;scheduled=[];retrySendAt=0; urgent=false;retryUrgent=false; attachedJob=nil;jobPicker=false;retryJob="";jobDecision="";retryDecision="";acknowledged=[];acknowledging=[];messages=[];cursor="";authorized=false;urgent=false;retryUrgent=false;draft="";retryID="";retryText="";retryJob="";retryDecision="";jobDecision="";attachedJob=nil }
     @MainActor private func load(older:Bool=false) async {
         guard !busy else { return }
         let ticket=store.generation
