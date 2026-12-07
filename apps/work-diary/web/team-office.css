@@ -31,137 +31,76 @@
 .job-invoice-form .invoice-detected{border-color:var(--pd-forest,#17413b);background:var(--pd-sage-soft,#edf3ee)}
 
 
-/* Unified secondary-page appearance. Dashboard and shared navigation untouched. */
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.storage-card,.garden-card,.record-card,.customer-card,.material-group,.defect-card,.garden-history-card,.finance-panel,.office-panel,.attendance-row,.inquiry-card,.vehicle-card,.settings-section){
- border-radius:20px;border-color:var(--pd-gray);background-color:var(--pd-surface);color:var(--pd-text);box-shadow:var(--pd-shadow-card)
-}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) .page-title{gap:12px;margin-bottom:16px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) .page-title h1{font-size:clamp(25px,4vw,32px);letter-spacing:-.7px;color:var(--pd-forest);line-height:1.2}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.page-title p,.section-head p,.mini-empty,.office-explanation){color:var(--pd-muted);line-height:1.5}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.storage-card,.finance-panel,.office-panel){padding:18px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.storage-card,.finance-panel,.office-panel)>h2{font-size:18px;letter-spacing:-.3px;line-height:1.3;color:var(--pd-forest)}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.field select,.field textarea){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px;box-shadow:none}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.field input,.field select,.field textarea):focus-visible{outline:2px solid var(--pd-sage);outline-offset:1px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.section-head,.finance-section-heading,.office-section-heading){gap:10px;align-items:center}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.section-head,.finance-section-heading,.office-section-heading) h2{color:var(--pd-forest);letter-spacing:-.3px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.attendance-disclosure,.settings-section) > summary{color:var(--pd-forest);font-weight:650;min-height:44px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.attendance-disclosure,.settings-section) > summary:focus-visible{outline:2px solid var(--pd-sage);outline-offset:3px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.customer-card,.material-group,.defect-card,.inquiry-card,.vehicle-card) :is(h2,h3){color:var(--pd-forest);letter-spacing:-.25px}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.role-pill,.job-state,.job-kind,.subscription-status,.subscription-payment){line-height:1.35;white-space:normal}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.attendance-summary-tiles,.attendance-month-card,.attendance-month-controls){min-width:0}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.finance-panel,.office-panel,.storage-card) table{font-variant-numeric:tabular-nums}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.finance-panel,.office-panel) :is(th,td){border-color:var(--pd-gray)}
-.main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.finance-panel,.office-panel) th{color:var(--pd-forest)}
+/* Secondary workspace design, sharing the compact detail vocabulary.
+   Keep all rules inside the page/dialog boundary: dashboard and both approved
+   profiles retain their original cascade. No role, state or visibility rules. */
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) {color:var(--pd-text)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .page-title{gap:16px;margin-bottom:20px;align-items:center}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.page-title,.office-header) h1{font-size:clamp(25px,3vw,32px);font-weight:700;letter-spacing:-.8px;line-height:1.15;color:var(--pd-text);margin:4px 0 8px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.page-title,.office-header) p{font-size:14px;line-height:1.5;color:var(--pd-muted);max-width:65ch;margin:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .eyebrow{font-size:10px;letter-spacing:.12em;color:var(--pd-muted)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.section-head,.finance-section-heading,.office-section-heading){gap:12px;align-items:center;flex-wrap:wrap}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(h2,h3){letter-spacing:-.3px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.storage-card,.garden-card,.record-card,.customer-card,.material-group,.defect-card,.garden-history-card,.finance-panel,.office-panel,.attendance-leave-card,.inquiry-card,.vehicle-card,.subscription-card,.fleet-selection,.fleet-more,.settings-section){border:0;border-radius:16px;background:var(--pd-surface);color:var(--pd-text);box-shadow:none;min-width:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.storage-card,.finance-panel,.office-panel,.attendance-leave-card,.subscription-card){padding:18px;margin-block:14px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.storage-card,.finance-panel,.office-panel)>h2{font-size:17px;font-weight:650;margin-top:0;color:var(--pd-text)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.btn,.office-tabs button,.finance-subnav button,.jobs-view-switch button){min-height:44px;border-radius:12px;box-shadow:none;font-size:13px;font-weight:600;line-height:1.35}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .btn:not(.primary):not(.danger):not(.soft){border-color:var(--pd-gray);background:var(--pd-surface);color:var(--pd-forest)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .btn.primary{background:var(--pd-forest);border-color:transparent;color:var(--pd-surface)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .btn.danger{background:var(--pd-danger-soft);border-color:transparent;color:var(--pd-danger)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .btn.soft{background:var(--pd-sage-soft);border-color:transparent;color:var(--pd-forest)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--pd-forest);outline-offset:3px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.field input:not([type=checkbox],[type=radio],[type=range],[type=color]),.field select,.field textarea,.office-toolbar input,.office-toolbar select,.finance-topline input,.finance-filters select){min-height:44px;border:1px solid var(--pd-gray);border-radius:12px;background:var(--pd-surface);color:var(--pd-text);box-shadow:none;padding:10px 12px;font:inherit;max-width:100%}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.field,.mini-empty,.office-explanation,.office-header p){color:var(--pd-muted);line-height:1.5}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.jobs-view-switch,.finance-subnav,.office-tabs,.material-category-tabs){background:var(--pd-sage-soft);border:0;border-radius:14px;padding:4px;gap:4px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.jobs-view-switch,.finance-subnav,.office-tabs,.material-category-tabs) button{background:transparent;color:var(--pd-muted);border:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.jobs-view-switch,.finance-subnav,.material-category-tabs) button:is([aria-pressed=true],[aria-current=page]),.office-tabs .btn.primary{background:var(--pd-surface);color:var(--pd-forest);box-shadow:none}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.customer-card,.garden-card,.inquiry-card,.vehicle-card,.defect-card){padding:16px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.customer-card,.garden-card,.inquiry-card,.vehicle-card,.defect-card) :is(h2,h3){font-size:17px;line-height:1.3;color:var(--pd-text)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #customers .customers-search{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #customers .customers-search .field{flex:1 1 180px;min-width:min(160px,100%)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs .job-card-compact:not(.job-card-featured):not(.job-card-incomplete){border:0;border-radius:16px;box-shadow:none;padding:16px;background:var(--pd-surface)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs .job-card-compact .actions{padding-top:12px;border-top:1px solid var(--pd-gray);gap:8px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs .job-card-featured .btn{background:transparent;color:inherit;border-color:currentColor}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs :is(.jobs-timeline-scroll,.jobs-week-scroll,.jobs-calendar){border-color:var(--pd-gray);border-radius:16px;background:var(--pd-surface)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.office-metrics,.finance-document-totals){gap:10px;margin:14px 0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.office-metrics article,.finance-document-totals p){padding:14px;border:0;border-radius:14px;background:var(--pd-background);box-shadow:none;gap:6px;min-width:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .office-metrics strong{color:var(--pd-forest);font-size:clamp(20px,2vw,28px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.office-metrics span,.office-metrics small,.office-table td small){font-size:12px;line-height:1.5;color:var(--pd-muted)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .office-table-scroll{border:1px solid var(--pd-gray);border-radius:14px;background:var(--pd-surface);margin-top:12px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .office-table :is(th,td){padding:12px;border-color:var(--pd-gray);font-size:13px;line-height:1.5}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .office-table th{background:var(--pd-background);color:var(--pd-muted);font-weight:600}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.office-record-link,.office-table td){color:var(--pd-text)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.attendance-disclosure,.feature-group,.fleet-more){border:0;border-radius:16px;background:var(--pd-surface);box-shadow:none;overflow:clip}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.attendance-disclosure,.feature-group,.fleet-more)>summary{min-height:56px;padding:16px;color:var(--pd-text);font-size:14px;font-weight:600}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.attendance-disclosure,.feature-group,.fleet-more)[open]>summary{border-bottom:1px solid var(--pd-gray)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.member-row,.feature-row,.material-item-row){padding:14px 0;border:0;border-bottom:1px solid var(--pd-gray);background:transparent;border-radius:0;gap:12px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.member-row,.feature-row,.material-item-row):last-child{border-bottom:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .material-group-head{background:var(--pd-surface);padding:16px;border-bottom:1px solid var(--pd-gray);border-radius:16px 16px 0 0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .material-item-row{margin-inline:16px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .material-item-row h3{font-size:14px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .settings-workspace{max-width:1000px;margin-inline:auto}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .settings-workspace .storage-card{margin-bottom:16px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .feature-row small{font-size:12px;line-height:1.5;color:var(--pd-muted)}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .feature-row input[type=checkbox]{accent-color:var(--pd-forest);flex-shrink:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.attendance-presence-list article,.attendance-day-row){background:var(--pd-surface);border:0;border-radius:14px;padding:14px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.attendance-month-card,.attendance-summary-tiles,.attendance-month-controls){min-width:0}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)){background:var(--pd-background);color:var(--pd-text);border:0;border-radius:24px;box-shadow:var(--pd-shadow-dialog)}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) .modal-head{background:var(--pd-background);border:0;box-shadow:none;align-items:center}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) .modal-head h2{font-size:16px;letter-spacing:-.3px;color:var(--pd-text)}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) .modal-head [data-close]{width:44px;height:44px;min-width:44px;border-radius:50%;border:0;background:var(--pd-surface);color:var(--pd-text);padding:0}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) :is(.field input:not([type=checkbox],[type=radio],[type=range],[type=color]),.field select,.field textarea){background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:12px;box-shadow:none;color:var(--pd-text);min-height:44px}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) :is(fieldset,.storage-card,.office-breakdown,.subscription-period,.tariff-service,.subscription-plan-row){background:var(--pd-surface);border:0;border-radius:16px}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) :is(.mini-empty,.field small,.office-explanation){color:var(--pd-muted)}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) .btn{border-radius:12px;min-height:44px;box-shadow:none}
 @media(max-width:760px){
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.storage-card,.finance-panel,.office-panel){padding:14px;border-radius:18px}
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) .page-title{margin-bottom:14px}
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.section-head,.finance-section-heading,.office-section-heading){flex-wrap:wrap}
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) .attendance-month-card{padding:10px}
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) .attendance-summary-tiles .storage-card{padding:12px}
- .main:not(:has(#overview)):not(:has(.job-detail-content)):not(:has([data-customer-view])) :is(.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea){font-size:16px}
-}
-
-/* List pages: preserve existing detail dialogs and all controls. */
-#customers .customers-search,#jobs .desktop-job-tools .jobs-search{border-radius:16px}
-#customers .customers-search{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
-#customers .customers-search .field{flex:1;min-width:160px}
-#customers .customer-card{padding:14px 16px;box-shadow:none;border:1px solid var(--pd-gray);border-radius:18px}
-#customers .customer-card :is(h2,h3){font-size:17px;font-weight:650}
-#jobs .job-card-compact:not(.job-card-featured){border-radius:18px;box-shadow:none}
-#jobs .job-card-compact :is(h2,h3){letter-spacing:-.3px}
-#jobs .desktop-job-tools .jobs-title-actions .btn{border-radius:12px}
-#attendance .attendance-disclosure>summary{gap:10px}
-#attendance .attendance-month-grid th:first-child{box-shadow:2px 0 3px #0000000a}
-@media(max-width:760px){#customers .customer-card{padding:12px}#customers .customers-search .field{min-width:0}#jobs .job-card-compact:not(.job-card-featured){padding:14px}}
-
-
-/* Finance and purchases: compact customer-style surfaces, no shared dialog overrides. */
-.office-workspace{color:var(--pd-text)}
-.office-workspace .office-header{gap:12px;margin-bottom:16px}
-.office-workspace .office-header p,.office-workspace .office-explanation,.office-workspace .office-metrics small,.office-workspace .office-table td small{color:var(--pd-muted)}
-.office-workspace .office-metrics{gap:10px;margin:12px 0 18px}
-.office-workspace .office-metrics article{padding:16px;border-radius:18px;border-color:var(--pd-gray);background:var(--pd-surface);box-shadow:none;gap:6px;min-width:0}
-.office-workspace .office-metrics span{color:var(--pd-muted);font-size:13px}
-.office-workspace .office-metrics strong{color:var(--pd-forest);font-size:clamp(18px,2vw,27px);overflow-wrap:anywhere}
-.office-workspace .finance-subnav,.office-workspace .office-tabs{border-color:var(--pd-gray);gap:6px;margin-bottom:16px}
-.office-workspace .finance-subnav button{color:var(--pd-muted);border-radius:12px;font-size:14px}
-.office-workspace .finance-subnav button[aria-current=page]{background:var(--pd-sage-soft);color:var(--pd-forest)}
-.office-workspace .office-table-scroll{border-color:var(--pd-gray);background:var(--pd-surface);border-radius:16px;margin-top:12px}
-.office-workspace .office-table th{background:var(--pd-sage-soft);color:var(--pd-forest)}
-.office-workspace .office-table th,.office-workspace .office-table td{border-color:var(--pd-gray);padding:12px;font-size:14px}
-.office-workspace .office-record-link{color:var(--pd-forest)}
-.office-workspace :is(.office-toolbar,.finance-topline,.finance-filters) :is(input,select){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px}
-.office-workspace .office-breakdown,.office-workspace .finance-document-totals p{background:var(--pd-sage-soft);border-color:var(--pd-gray);color:var(--pd-text)}
-.office-workspace .office-breakdown-grid p{border-color:var(--pd-gray)}
-@media(max-width:760px){.office-workspace .office-metrics article{padding:12px}.office-workspace .office-metrics strong{font-size:18px}.office-workspace .finance-subnav{margin-right:0}.office-workspace .office-table th,.office-workspace .office-table td{padding:10px}}
-
-
-/* Materials, subscriptions, team and settings: scoped to their page bodies. */
-#materials .material-group{background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:18px;overflow:hidden;box-shadow:none}
-#materials .material-group-head{background:var(--pd-sage-soft);color:var(--pd-forest);padding:12px 16px;border-radius:0}
-#materials .material-group-head h2{font-size:17px;margin:0}
-#materials .material-item-row{padding:12px 16px;border-color:var(--pd-gray);color:var(--pd-text)}
-#materials .material-item-row h3{font-size:15px;margin:0 0 4px;color:var(--pd-forest)}
-#materials .material-item-row small{color:var(--pd-muted)}
-#materials .material-item-price strong{color:var(--pd-forest);font-variant-numeric:tabular-nums}
-#materials .material-category-chip{border-color:var(--pd-gray);background:var(--pd-surface);color:var(--pd-text);border-radius:999px;min-height:44px}
-#materials .material-category-chip.selected{background:var(--pd-sage-soft);color:var(--pd-forest);border-color:var(--pd-sage-line)}
-#materials details.storage-card>summary{min-height:44px;font-weight:650;color:var(--pd-forest);cursor:pointer}
-#subscriptions .subscription-card{background:var(--pd-surface);color:var(--pd-text);border:1px solid var(--pd-gray);border-radius:18px;padding:16px;box-shadow:none}
-#subscriptions .subscription-card-head h2{font-size:17px;color:var(--pd-forest);letter-spacing:-.3px}
-#subscriptions .subscription-price{font-variant-numeric:tabular-nums;color:var(--pd-forest)}
-#subscriptions .subscription-balances>div{background:var(--pd-sage-soft);color:var(--pd-text);border-radius:12px;border-color:var(--pd-gray)}
-#subscriptions .jobs-view-switch{background:var(--pd-sage-soft);border-radius:14px}
-#subscriptions .jobs-view-switch button{color:var(--pd-muted)}
-#subscriptions .jobs-view-switch button[aria-pressed=true]{background:var(--pd-surface);color:var(--pd-forest)}
-.main:not(:has(#overview)) .role-guide>div{background:var(--pd-surface);color:var(--pd-text);border:1px solid var(--pd-gray);border-radius:16px;padding:14px}
-.main:not(:has(#overview)) .role-guide strong,.settings-workspace .storage-card>h2{color:var(--pd-forest)}
-.main:not(:has(#overview)) .role-guide p{color:var(--pd-muted);font-size:13px;line-height:1.5}
-.main:not(:has(#overview)) .member-row{border-color:var(--pd-gray);gap:10px}
-.main:not(:has(#overview)) .member-row small{color:var(--pd-muted)}
-.settings-workspace .storage-card{border:1px solid var(--pd-gray);background:var(--pd-surface);border-radius:18px;box-shadow:none}
-.settings-workspace details>summary{min-height:44px;color:var(--pd-forest);font-weight:650;cursor:pointer}
-@media(max-width:760px){#materials .material-item-row{padding:12px}#subscriptions .subscription-card{padding:14px}.main:not(:has(#overview)) .member-row{flex-wrap:wrap}}
-
-
-/* Garden directory and calendar only, not the approved record detail dialogs. */
-.main:not(:has(#overview)) .garden-card{border:1px solid var(--pd-gray);border-radius:18px;background:var(--pd-surface);color:var(--pd-text);box-shadow:none}
-.main:not(:has(#overview)) .garden-card strong{color:var(--pd-forest);font-size:16px}
-.main:not(:has(#overview)) .garden-card small{color:var(--pd-muted)}
-#jobs :is(.jobs-timeline-scroll,.jobs-week-scroll,.jobs-calendar){border-color:var(--pd-gray);border-radius:16px;background:var(--pd-surface)}
-#jobs :is(.jobs-timeline-person,.jobs-timeline-axis,.jobs-timeline-corner){background:var(--pd-surface);color:var(--pd-muted);border-color:var(--pd-gray)}
-#jobs .jobs-view-switch{background:var(--pd-sage-soft)}
-#jobs .jobs-view-switch button{color:var(--pd-muted)}
-#jobs .jobs-view-switch button[aria-pressed=true]{background:var(--pd-surface);color:var(--pd-forest)}
-#defects-overview .defect-card{background:var(--pd-surface);color:var(--pd-text);border-radius:18px;box-shadow:none}
-#defects-overview .defect-card-heading strong{font-size:16px;color:var(--pd-forest)}
-#defects-overview .defect-audit{border-color:var(--pd-gray)}
-#defects-overview .defect-warning{background:var(--pd-warning-soft)!important;color:var(--pd-warning)!important;border-color:var(--pd-warning)!important}
-
-
-/* Secondary dialogs only. Existing approved customer/job profiles and home-origin
-   dialogs are excluded. Do not override layout, hidden states or sticky actions. */
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) {
- background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);box-shadow:var(--pd-shadow-dialog)
-}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .modal-head{
- background:var(--pd-surface);border-color:var(--pd-gray)
-}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(h2,h3,legend){color:var(--pd-forest);letter-spacing:-.3px}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.field input:not([type=checkbox],[type=radio],[type=range],[type=color]),.field select,.field textarea){
- background:var(--pd-surface);color:var(--pd-text);border:1px solid var(--pd-gray);border-radius:12px;box-shadow:none
-}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(fieldset,.storage-card,.office-breakdown,.subscription-period,.tariff-service,.subscription-plan-row){
- background:var(--pd-surface);border-color:var(--pd-gray);border-radius:16px
-}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.mini-empty,.field small,.office-explanation){color:var(--pd-muted)}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table-scroll{background:var(--pd-surface);border-color:var(--pd-gray)}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table th{background:var(--pd-sage-soft);color:var(--pd-forest)}
-body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .office-table td{border-color:var(--pd-gray);color:var(--pd-text)}
-@media(prefers-color-scheme:dark){
- body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .btn.primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}
- body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) .btn.danger{background:var(--pd-danger-soft);color:var(--pd-danger);border-color:var(--pd-danger)}
-}
-@media(max-width:760px){
- body:not(:has(.main #overview)) dialog#modal:not(:has([data-customer-view],.customer-profile,.job-detail-content,[data-detail-job])) :is(.field input:not([type=checkbox],[type=radio]),.field select,.field textarea){font-size:16px}
+/* Keep the day axis readable; scroll inside its existing region on phones. */
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs .jobs-timeline-board{min-width:900px!important}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) #jobs-new{font-size:0;border-radius:50%;width:44px;height:44px;flex-shrink:0}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .page-title{align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.storage-card,.finance-panel,.office-panel,.attendance-leave-card,.subscription-card){padding:14px}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.office-toolbar,.finance-topline,.office-header){gap:12px;flex-wrap:wrap}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) .member-row{flex-wrap:wrap}
+.main:not(:has(#overview,.job-detail-content,[data-customer-view],.customer-profile)) :is(.field input:not([type=checkbox],[type=radio]),.field select,.field textarea,.office-toolbar input,.finance-topline input){font-size:16px}
+body:not(:has(.main #overview)) dialog#modal:not(.job-detail-dialog):not(:has(.job-detail-content,[data-detail-job],[data-customer-view],.customer-profile)) :is(.field input:not([type=checkbox],[type=radio]),.field select,.field textarea){font-size:16px}
 }
