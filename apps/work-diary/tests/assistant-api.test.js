@@ -95,7 +95,7 @@ test('Confirmation is scoped to the person and can be cancelled once', async()=>
     assert.match(local.body.reply, /Nedostupné/);
     const catalog = await json(await call(env, '/api/assistant', people.owner, 'POST', {catalog:true}));
     assert.equal(catalog.body.providers.find(item=>item.id==='qwen').available, false);
-    assert.ok(catalog.body.knowledge.every(item=>item.available===false));
+    assert.deepEqual(catalog.body.knowledge.filter(item=>item.available).map(item=>item.id),['correction']);
   }finally{env.sqlite.close();}
 });
 
@@ -658,5 +658,184 @@ test('Fleet expenses use recorded amounts, and unavailable purchases or profit n
   assert.match((await ask('Ukaž výdaje vozidel 2026-12',people.worker)).reply,/pouze správci/);
   assert.match((await ask('Ukaž nákupy a zálohy')).reply,/nemají.*evidenci/);
   assert.match((await ask('Spočítej ziskovost zakázky Beta')).reply,/nelze určit/);
+ }finally{env.sqlite.close();}
+});
+
+test('Conversational Czech reads real records and clarifies rather than proposing ambiguous attendance writes', async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const created=await json(await call(env,'/api/customers/cesky',people.owner,'PUT',{version:0,name:'Jan Novák',phones:[],addresses:[]}));
+  assert.equal(created.status,200);
+  const read=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Můžeš mi najít zákazníka Jana Nováka?'}));
+  assert.equal(read.status,200);
+  assert.match(read.body.reply,/Jan Novák/);
+  assert.equal(read.body.confirm,null);
+  for(const text of ['Nejsem na cestě k zákazníkovi','Jsem v práci?','Kdy mám ukončit práci?','Ukonči docházku a zahaj směnu']){
+   const response=await json(await call(env,'/api/assistant',people.owner,'POST',{text}));
+   assert.equal(response.status,200,text);
+   assert.equal(response.body.confirm,null,text);
+   assert.ok(!response.body.mutated,text);
+  }
+  const proposal=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Můžeš mi vytvořit zakázku Kontrola filtru?'}));
+  assert.ok(proposal.body.confirm?.id);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola filtru'").get().n,0);
+ }finally{env.sqlite.close();}
+});
+
+test('Keyword based job proposal resolves named customer and calendar date without guessing or saving',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  await call(env,'/api/customers/keyword-customer',people.owner,'PUT',{version:0,name:'Jan Novák',phones:[],addresses:[]});
+  const result=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Na 15. dubna 2027 vytvoř mi prosím zakázku Servis závlahy u Nováka'}));
+  assert.equal(result.status,200);
+  assert.match(result.body.reply,/2027-04-15/);
+  assert.match(result.body.reply,/Jan Novák/);
+  assert.ok(result.body.confirm?.id);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Servis závlahy'").get().n,0);
+  const saved=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:result.body.confirm.id}));
+  assert.equal(saved.status,200);
+  assert.equal(saved.body.mutated,'jobs');
+  const row=env.sqlite.prepare("SELECT due_date,customer_id FROM jobs WHERE title='Servis závlahy'").get();
+  assert.equal(row.due_date,'2027-04-15');
+  assert.equal(row.customer_id,'keyword-customer');
+  for(const text of ['Vytvoř zakázku na 15. dubna','Vytvoř zakázku Servis na 31. dubna','Vytvoř zakázku Servis na 15. dubna nebo 16. dubna']){
+   const reply=await json(await call(env,'/api/assistant',people.owner,'POST',{text}));
+   assert.equal(reply.status,200);
+   assert.equal(reply.body.confirm,null);
+   assert.match(reply.body.reply,/Nic jsem nezměnil/);
+  }
+ }finally{env.sqlite.close();}
+});
+
+test('Assistant remembers missing title and date in a scoped one-use draft, then requires confirmation',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const send=async(text,context,person=people.owner,extra)=>json(await call(env,'/api/assistant',person,'POST',{text,context},extra));
+  const first=await send('Vytvoř zakázku na 15. dubna 2027');
+  assert.ok(first.body.context.draftId);
+  assert.equal(first.body.confirm,null);
+  const next=await send('Servis závlahy',first.body.context);
+  assert.ok(next.body.confirm?.id);
+  assert.match(next.body.reply,/Servis závlahy/);
+  assert.match(next.body.reply,/2027-04-15/);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Servis závlahy'").get().n,0);
+  const replay=await send('Jiný servis',first.body.context);
+  assert.equal(replay.body.confirm,null);
+  const bad=await send('Vytvoř zakázku Výměna filtru na 31. dubna 2027');
+  assert.ok(bad.body.context.draftId);
+  const fixed=await send('15. května 2027',bad.body.context);
+  assert.ok(fixed.body.confirm?.id);
+  assert.match(fixed.body.reply,/2027-05-15/);
+  assert.match(fixed.body.reply,/Výměna filtru/);
+  const third=await send('Vytvoř zakázku na 20. dubna 2027');
+  const cancelled=await send('Zruš',third.body.context);
+  assert.match(cancelled.body.reply,/zrušil/);
+  assert.equal((await send('Nový servis',third.body.context)).body.confirm,null);
+  const expired=await send('Vytvoř zakázku na 21. dubna 2027');
+  env.sqlite.prepare('UPDATE assistant_events SET expires_at=0 WHERE id=?').run(expired.body.context.draftId);
+  assert.equal((await send('Další servis',expired.body.context)).body.confirm,null);
+ }finally{env.sqlite.close();}
+});
+
+test('Assistant disambiguates customers using a numbered continuation and rejects foreign drafts',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  for(const [id,name] of [['pnovak','Petr Novák'],['jnovak','Jan Novák']])await call(env,'/api/customers/'+id,people.owner,'PUT',{version:0,name,phones:[],addresses:[]});
+  const send=async(text,context,person=people.owner,extra)=>json(await call(env,'/api/assistant',person,'POST',{text,context},extra));
+  const pending=await send('Vytvoř zakázku Servis u Nováka na 15. dubna 2027');
+  assert.ok(pending.body.context.draftId);
+  assert.equal(pending.body.confirm,null);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  assert.equal((await send('1',pending.body.context,people.worker)).body.confirm,null);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.admin.email,role:'admin'});
+  await call(env,'/api/me',people.admin);
+  assert.equal((await send('1',pending.body.context,people.admin)).body.confirm,null);
+  assert.equal((await send('1',pending.body.context,people.owner,{'x-work-diary-preview-role':'reader'})).body.confirm,null);
+  const selected=await send('Jan Novák',pending.body.context);
+  assert.ok(selected.body.confirm?.id);
+  assert.match(selected.body.reply,/Jan Novák/);
+  const event=env.sqlite.prepare('SELECT payload FROM assistant_events WHERE id=?').get(selected.body.confirm.id);
+  assert.equal(JSON.parse(event.payload).params.customerId,'jnovak');
+  assert.equal((await send('2',pending.body.context)).body.confirm,null);
+  const numbered=await send('Vytvoř zakázku Další servis u Nováka na 15. dubna 2027');
+  const numberedChoice=await send('1',numbered.body.context);
+  assert.ok(numberedChoice.body.confirm?.id);
+  const reset=await send('Vytvoř zakázku na 22. dubna 2027');
+  const newCommand=await send('Co máme dnes za práci?',reset.body.context);
+  assert.equal(newCommand.body.context.draftId,undefined);
+  assert.equal((await send('Výměna filtru',reset.body.context)).body.confirm,null);
+ }finally{env.sqlite.close();}
+});
+
+test('Multiple independent requests return actual read results and individually confirmed write proposals',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const send=async(text,person=people.owner)=>json(await call(env,'/api/assistant',person,'POST',{text}));
+  const read=await send('Co máme dnes za práci a co máme zítra za práci?');
+  assert.equal(read.status,200);
+  assert.equal(read.body.parts.length,2);
+  assert.match(read.body.parts[0].reply,/Dnes|dnes/);
+  assert.match(read.body.parts[1].reply,/Zítra|zítra/);
+  assert.equal(read.body.confirm,null);
+  const proposed=await send('Vytvoř zakázku Kontrola A na 15. dubna 2027 a založ zakázku Kontrola B na 16. dubna 2027');
+  assert.equal(proposed.body.parts.length,2);
+  const ids=proposed.body.parts.map(p=>p.confirm?.id);
+  assert.ok(ids.every(Boolean));
+  assert.notEqual(ids[0],ids[1]);
+  assert.equal(proposed.body.confirm,null);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title LIKE 'Kontrola %'").get().n,0);
+  const first=await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:ids[0]}));
+  assert.equal(first.body.mutated,'jobs');
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola A'").get().n,1);
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM jobs WHERE title='Kontrola B'").get().n,0);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{cancelId:ids[1]}));
+  const mixed=await send('Co nás čeká zítra a vytvoř zakázku Kontrola C na 17. dubna 2027');
+  assert.equal(mixed.body.parts.length,2);
+  assert.ok(mixed.body.parts[1].confirm?.id);
+  const before=env.sqlite.prepare("SELECT count(*) n FROM assistant_events WHERE kind='proposal'").get().n;
+  for(const text of ['Vytvoř zakázku Test a přiřaď Marka','Vytvoř zakázku Test a smaž zakázku Alfa','Vytvoř zakázku Test a vytvoř zakázku Test','Ukonči docházku a zahaj směnu']){
+    const result=await send(text);
+    assert.equal(result.body.confirm,null,text);
+    assert.equal(result.body.parts,undefined,text);
+    assert.match(result.body.reply,/Nic jsem nezměnil/,text);
+  }
+  assert.equal(env.sqlite.prepare("SELECT count(*) n FROM assistant_events WHERE kind='proposal'").get().n,before);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});
+  await call(env,'/api/me',people.worker);
+  const worker=await send('Co máme dnes za práci a vytvoř zakázku Test',people.worker);
+  assert.equal(worker.body.parts.length,2);
+  assert.equal(worker.body.parts[1].confirm,null);
+ }finally{env.sqlite.close();}
+});
+
+test('Approved personal aliases resolve generic reads only and are isolated by account',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const send=async(text,person=people.owner,extra)=>json(await call(env,'/api/assistant',person,'POST',{text},extra));
+  const proposed=await send('Zapamatuj příkaz Ranní přehled; Co máme dnes za práci?');
+  assert.ok(proposed.body.confirm?.id);
+  assert.match((await send('Ranní přehled')).body.reply,/nerozumím/);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:proposed.body.confirm.id}));
+  const learned=await send('ranni prehled');
+  assert.match(learned.body.reply,/Dnes|dnes/);
+  assert.equal(learned.body.confirm,null);
+  assert.match((await send('Ukaž naučené příkazy')).body.reply,/Ranní přehled/);
+  await call(env,'/api/invitations',people.owner,'POST',{email:people.admin.email,role:'admin'});
+  await call(env,'/api/me',people.admin);
+  assert.match((await send('Ranní přehled',people.admin)).body.reply,/nerozumím/);
+  assert.match((await send('Ranní přehled',people.owner,{'x-work-diary-preview-role':'reader'})).body.reply,/nerozumím/);
+  for(const text of ['Zapamatuj příkaz Ranní agenda; Vytvoř zakázku Test','Zapamatuj příkaz Ranní agenda; Najdi zákazníka Nováka','Zapamatuj příkaz Vytvoř zakázku; Co máme dnes za práci?','Zapamatuj příkaz Ranní agenda; Co máme dnes za práci a co máme zítra za práci?'])assert.equal((await send(text)).body.confirm,null,text);
+  const forget=await send('Zapomeň příkaz Ranní přehled');
+  assert.ok(forget.body.confirm?.id);
+  assert.match((await send('Ranní přehled')).body.reply,/Dnes|dnes/);
+  await json(await call(env,'/api/assistant',people.owner,'POST',{confirmId:forget.body.confirm.id}));
+  assert.match((await send('Ranní přehled')).body.reply,/nerozumím/);
  }finally{env.sqlite.close();}
 });
