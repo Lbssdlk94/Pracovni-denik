@@ -84,3 +84,7 @@ V Docházce zkontrolujte celý měsíc, vyřešte chybějící záznamy a opravy
 ## Web 0.8.8 – checklisty
 
 Ve správě formulářů nastavte povinnosti podle firmy a typu zakázky. Konečné dokončení vyžaduje skutečný důkaz nebo výjimku s důvodem. [Návod verze](../RELEASE-WEB-0.8.8.md).
+
+## Web 0.8.9 – kódy materiálu
+
+V katalogu spravujte jednoznačná přiřazení kódů a štítky. Používejte stejný QR materiálu v různých vozidlech, zásoby evidujte odděleně. [Návod verze](../RELEASE-WEB-0.8.9.md).

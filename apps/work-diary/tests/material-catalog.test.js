@@ -35,9 +35,9 @@ test('Category review only proposes suspicious pumps and does not change origina
 test('Both companies use one shared item without copying it; Garden worker cannot read irrigation-only material',async()=>{const e=await setup();try{
  await ok(await call(e,'/api/companies/enable',people.owner,'POST',{confirm:true}));
  await ok(await call(e,'/api/materials/catalog/items/mc_i_shared',people.owner,'PUT',base,{'x-work-discipline':'all'}));
- await ok(await call(e,'/api/materials/catalog/items/mc_i_private',people.owner,'PUT',{...base,company:'irrigation'}, {'x-work-discipline':'all'}));
+ await ok(await call(e,'/api/materials/catalog/items/mc_i_private',people.owner,'PUT',{...base,company:'irrigation',identifiers:[{type:'code128',value:'PRIVATE-FIXTURE'}]}, {'x-work-discipline':'all'}));
  await ok(await call(e,'/api/materials/catalog/categories/mc_g_cat',people.owner,'PUT',{version:0,name:'Garden test',sortOrder:0,active:true},{'x-work-discipline':'all'}));
- await ok(await call(e,'/api/materials/catalog/items/mc_g_garden',people.owner,'PUT',{...base,categoryId:'mc_g_cat',company:'garden'},{'x-work-discipline':'all'}));
+ await ok(await call(e,'/api/materials/catalog/items/mc_g_garden',people.owner,'PUT',{...base,categoryId:'mc_g_cat',company:'garden',identifiers:[{type:'code128',value:'GARDEN-FIXTURE'}]},{'x-work-discipline':'all'}));
  e.sqlite.prepare("DELETE FROM member_disciplines WHERE user_id=? AND discipline='irrigation'").run(people.worker.id);
  const result=await ok(await call(e,'/api/materials/catalog?company=all',people.worker,'GET',undefined,{'x-work-discipline':'garden'}));assert.ok(result.items.some(i=>i.id==='mc_i_shared'));assert.ok(result.items.some(i=>i.id==='mc_g_garden'));assert.ok(!result.items.some(i=>i.id==='mc_i_private'));assert.ok(result.items.every(i=>!Object.hasOwn(i,'purchasePriceMinor')));assert.equal(e.sqlite.prepare("SELECT COUNT(*) n FROM garden_material_items WHERE id='shared'").get().n,0);
  await ok(await call(e,'/api/jobs/garden-test',people.owner,'PUT',{title:'Garden report',version:0,status:'planned',assignedTo:people.worker.id,discipline:'garden'},{'x-work-discipline':'garden'}));
