@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=pricing-v084';
+import {getLocale} from './i18n.js?v=documents-v085';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {pragueToday,jobDayLabel} from './job-schedule.js?v=workspace-roles-v1';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';

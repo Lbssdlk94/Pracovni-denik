@@ -16,3 +16,8 @@ Dostupnost sekcí závisí také na zapnutých funkcích, firmě a oborech. Náv
 ## Verze 0.8.4
 
 [Ceníky, hladiny, import/export a pravidla historických cen](../RELEASE-WEB-0.8.4.md).
+
+
+## Výkazy, formuláře a protokoly 0.8.5
+
+[Společný postup, šablony, podpisy, schvalování, offline a omezení](../RELEASE-WEB-0.8.5.md). [Ukázkové PDF a obrazovky](../examples/web-0.8.5/README.md).

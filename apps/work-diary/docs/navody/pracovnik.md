@@ -53,3 +53,10 @@ Pro offline práci nejdříve s internetem otevřete zakázku, její protokol/fo
 Ve formuláři vyberte položku práce, služby, nářadí nebo dopravy, zadejte množství a přidejte ji do výkazu. Cenu určuje ceník zakázky; neměňte slevy ani katalogové ceny. Při odpojení zůstává zápis v dosavadní frontě. Nové položky dostanou konečnou cenu při synchronizaci, již uložené položky zachovávají cenový snímek. Tentýž výkon nezapisujte do dvou samostatných dokladů.
 
 Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
+
+
+## 0.8.5 – Výkazy a protokoly
+
+Otevřete zakázku → Formuláře a protokoly. Zkontrolujte skutečný čas, materiál a sklad, doplňte práci, fotografie a podpis podle šablony. Uložení uchová koncept; předání požádá o schválení. Offline stav označuje čekající synchronizaci, ceny nejsou konečné do potvrzení serverem. Podpis po změně obsahu zopakujte.
+
+[Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).
