@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
+    "fflate": "0.8.2",
     "jspdf": "4.2.1",
     "leaflet": "1.9.4"
   },
@@ -37,5 +38,5 @@
     "sharp": "0.35.5",
     "esbuild": "0.25.12"
   },
-  "version": "0.8.1"
+  "version": "0.8.2"
 }

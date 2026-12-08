@@ -14,7 +14,7 @@ export function materialSummary(line){return `${line.name}${line.sku?' · '+line
 
 // A matching label/price is a review candidate, never proof of a duplicate.
 export function materialReviewGroups(items=[]){
- const groups=new Map();for(const item of items){if(!item.active)continue;const key=JSON.stringify([item.name.normalize('NFC').trim().toLocaleLowerCase('cs'),item.priceMinor,item.currency,item.unit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
+ const groups=new Map();for(const item of items){if(!item.active)continue;const key=JSON.stringify([item.name.normalize('NFC').trim().toLocaleLowerCase('cs'),item.priceMinor,item.currency,item.unit,item.manufacturer||'',item.variant||'',item.sku||'']);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
  return [...groups.values()].filter(rows=>rows.length>1);
 }
-export const materialChoiceLabel=(item,category='')=>[item.name,item.sku||'varianta / rozměr neuveden',category,'#'+item.id].filter(Boolean).join(' · ');
+export const materialChoiceLabel=(item,category='')=>[item.name,item.manufacturer,item.variant,item.sku||'varianta / rozměr neuveden',category,'#'+item.id].filter(Boolean).join(' · ');

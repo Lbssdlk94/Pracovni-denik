@@ -1,4 +1,4 @@
-import {materialQuantity} from './material-model.js?v=workspace-roles-v1';
+import {materialQuantity} from './material-model.js?v=catalog-v082';
 // Rule-based Czech commands. No model, no network. The same function is used
 import {planWork, revisePlan} from './job-plan.js';
 import {understandUtterance} from './assistant-intent.js';

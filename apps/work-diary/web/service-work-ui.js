@@ -1,13 +1,13 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=contacts-v081';
+import {getLocale} from './i18n.js?v=catalog-v082';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
-import {createLiveProtocolPreview} from './live-protocol-preview.js?v=customer-signature-v1';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=contacts-v081';
-import {createWorkChargesUI} from './work-charges-ui.js?v=workspace-roles-v1';
-import {materialMoney} from './material-model.js?v=workspace-roles-v1';
-import {createMaterialPicker} from './material-picker.js?v=romanian-v47';
+import {createLiveProtocolPreview} from './live-protocol-preview.js?v=catalog-v082';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=catalog-v082';
+import {createWorkChargesUI} from './work-charges-ui.js?v=catalog-v082';
+import {materialMoney} from './material-model.js?v=catalog-v082';
+import {createMaterialPicker} from './material-picker.js?v=catalog-v082';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){
@@ -68,7 +68,7 @@ export function createServiceWorkUI({gardenHistory,onTrackDefect,onCompleted,onC
   const run=async()=>{
    const progress=root.querySelector('#protocol-progress'),error=root.querySelector('#protocol-error'),retry=root.querySelector('#protocol-retry');retry.hidden=true;error.textContent='';progress.textContent='Připravuji PDF…';
    try{
-    const {createServiceProtocolPDF}=await import('./service-protocol-pdf.js?v=customer-signature-v1');if(!current())return;
+    const {createServiceProtocolPDF}=await import('./service-protocol-pdf.js?v=catalog-v082');if(!current())return;
     const result=await createServiceProtocolPDF(entry,{signal:controller.signal,onProgress:text=>{if(current())progress.textContent=text;},loadPhoto:async(id,photo)=>{
      const path='/api/jobs/'+encodeURIComponent(entry.jobId)+'/';
      const response=await fetch(path+(photo?'service/photos/'+encodeURIComponent(id):'photos/'+encodeURIComponent(id)+'/content'),{credentials:'same-origin',cache:'no-store',signal:controller.signal});
