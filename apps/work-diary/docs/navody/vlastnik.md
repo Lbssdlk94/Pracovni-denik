@@ -76,3 +76,7 @@ Po schválení otevřete náhled zákaznického dokumentu. Odeslání e-mailem v
 ## Web 0.8.6 – pokladna a platby
 
 Finance → Pokladna a platby: potvrďte skutečné převzetí hotovosti, zkontrolujte uzávěrky terminálů a neuhrazené faktury. Interní předání se nezapočítává do příjmů. Detaily a omezení v [návodu verze](../RELEASE-WEB-0.8.6.md).
+
+## Web 0.8.7 – měsíční docházka a odměny
+
+V Docházce zkontrolujte celý měsíc, vyřešte chybějící záznamy a opravy, nastavte pravidla a uzavřete měsíc. Znovuotevření má audit. Osobní sazby a bonusy nastavujte pouze podle skutečných údajů; export je podkladem pro mzdy. [Návod verze](../RELEASE-WEB-0.8.7.md).

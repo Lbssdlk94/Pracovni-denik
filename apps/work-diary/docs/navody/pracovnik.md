@@ -64,3 +64,7 @@ Otevřete zakázku → Formuláře a protokoly. Zkontrolujte skutečný čas, ma
 ## Web 0.8.6 – platby a účtenky
 
 V detailu přidělené zakázky evidujte pouze skutečně přijatou hotovost či platbu kartou. U nákupu vyplňte stav papírové účtenky a přiložte fotku. Předání hotovosti potvrzuje vedení. [Návod verze](../RELEASE-WEB-0.8.6.md).
+
+## Web 0.8.7
+
+V Docházce vidíte vlastní příchod, odchod, historii a žádosti o opravu. Svoji odměnu vidíte jen při povolení vedením. [Návod verze](../RELEASE-WEB-0.8.7.md).

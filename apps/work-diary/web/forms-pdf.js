@@ -1,6 +1,6 @@
 import {formQuestionVisible} from './form-schema.js?v=documents-v085';
 import {documentPublic,DOCUMENT_STATES} from './document-model.js?v=documents-v085';
-import {translate,getLanguage} from './i18n.js?v=finance-v086';
+import {translate,getLanguage} from './i18n.js?v=attendance-v087';
 import './jspdf.umd.min.js?v=4.2.1';
 export const formPDFFilename=record=>(record.template.name+'-'+record.day+'-r'+(record.version||1)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w-]/g,'-')+'.pdf';
 export async function buildFormPDF(input,{language=getLanguage()}={}){

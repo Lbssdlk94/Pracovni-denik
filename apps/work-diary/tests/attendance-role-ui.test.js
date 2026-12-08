@@ -21,8 +21,8 @@ test('Staff have a leave shortcut inside the daily and monthly summary, followed
  t.mock.method(globalThis,'setInterval',()=>0);
  const previous=globalThis.document;globalThis.document={querySelector(){return null;}};
  try{
-  let path;const ui=createAttendanceUI({db:{async request(p){path=p;return {canManage:false,shifts:[],summary:[],corrections:[],pendingCorrections:[],overview:{todayMs:7200000,monthMs:36000000}};}},esc:String,getSession:()=>({user:{id:'worker-id',role:'worker'},permissions:{manage:false}}),leaveMarkup:()=>'<section id="attendance-leave">Vlastní žádosti</section>'});
-  await ui.refresh();assert.match(path,/userId=worker-id/);
+  let paths=[];const ui=createAttendanceUI({db:{async request(p){paths.push(p);return {canManage:false,shifts:[],summary:[],corrections:[],pendingCorrections:[],overview:{todayMs:7200000,monthMs:36000000}};}},esc:String,getSession:()=>({user:{id:'worker-id',role:'worker'},permissions:{manage:false}}),leaveMarkup:()=>'<section id="attendance-leave">Vlastní žádosti</section>'});
+  await ui.refresh();assert.match(paths[0],/userId=worker-id/);assert.ok(paths.every(path=>!path.includes('userId=all')));
   const html=ui.markup(),counter=html.match(/<section class="attendance-counters"[\s\S]*?<\/section>/)[0];assert.match(counter,/Dnes odpracováno/);assert.match(counter,/Tento měsíc/);assert.match(counter,/data-attendance-leave-request/);assert.match(counter,/2 h 00 min/);assert.match(html,/Moje žádosti o volno/);assert.doesNotMatch(html,/Právě v práci|Schválit opravu/);
  }finally{globalThis.document=previous;}
 });

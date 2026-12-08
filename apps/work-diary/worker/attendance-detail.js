@@ -1,3 +1,4 @@
+import {assertAttendanceMonthOpen} from './attendance-month-control.js';
 import {attendanceDayBounds,attendanceMonthBounds,attendanceInstant,attendanceLocal} from '../web/attendance-model.js';
 import {timeIntervalDTO,timeState,timeBatch,timeJob} from './job-time.js';
 import {workspaceJobScope} from './workspace-policy.js';
@@ -52,6 +53,7 @@ export async function attendanceActivity(env,m,input,fail){
  const now=Date.now();if(!Number.isSafeInteger(at)||at<now-86400000||at>now+120000)fail(400,'Zachovejte původní čas, nejvýše 24 hodin starý. Starší změnu řešte opravou.');
  const shift=await attendanceOne(env,'SELECT * FROM attendance_shifts WHERE id=? AND user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL',shiftId,m.user_id),state=await timeState(env,m.user_id);
  if(!shift||shift.version!==shiftVersion||state.version!==version||at<shift.start_at||state.active&&at<=state.active.startAt)fail(409,'Směna nebo pracovní stav se změnil. Obnovte údaje.');
+ await assertAttendanceMonthOpen(env,fail,{startAt:shift.start_at,endAt:null});
  if(action==='stop'&&!['break','other'].includes(state.active?.kind)||action==='break'&&state.active?.kind==='break')fail(409,'Stav přestávky se změnil. Obnovte údaje.');
  let kind=action==='stop'?null:action,jobId=action==='break'?state.active?.jobId||null:null,target=null;
  if(action==='resume'){

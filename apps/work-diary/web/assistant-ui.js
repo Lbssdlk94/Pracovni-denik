@@ -1,5 +1,5 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=finance-v086';
+import {getLocale} from './i18n.js?v=attendance-v087';
 import {interpretAssistant} from './assistant-commands.js?v=catalog-v082';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=documents-v085';
