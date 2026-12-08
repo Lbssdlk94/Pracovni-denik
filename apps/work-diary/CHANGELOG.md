@@ -2,7 +2,7 @@
 
 ## 0.8.0 – 8. 12. 2026 – Stabilizace a sjednocení
 
-Stav: PR #49 sloučen do main; finální webové vydání připraveno. Produkční nasazení a sjednocení automaticky nasazované větve čekají na schválení.
+Stav: PR #49 sloučen do main; finální webové vydání připraveno. Nasazení je schválené; publikování a sjednocení automaticky nasazované větve blokuje nemožnost ověřit skutečnou konfiguraci Cloudflare.
 
 - Sjednocený zdroj webu z main a Cloudflare větve se zachováním používaných firem, rumunštiny, docházky, financí, kontaktů, Dispečinku a schváleného vzhledu.
 - Dočasně vynucený světlý vzhled včetně Asistenta a barvy prohlížeče; tmavé styly jsou zachované pro budoucí obnovení.
