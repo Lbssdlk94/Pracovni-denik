@@ -1,5 +1,5 @@
-import {mountLanguageControls} from './i18n.js?v=pricing-v084';
-import {createPasswordUI} from './local-auth-ui.js?v=pricing-v084';
+import {mountLanguageControls} from './i18n.js?v=documents-v085';
+import {createPasswordUI} from './local-auth-ui.js?v=documents-v085';
 import {DEFAULT_APP_NAME} from './app-brand.js?v=app-brand-v2';
 export function createAccessUI({app,esc,db,onReady,onBeforeSwitch=async()=>{}}){
  const brand=()=>`<img src="./logo-dr-zavlaha.jpg" alt="${esc(DEFAULT_APP_NAME)}"><h1>${esc(DEFAULT_APP_NAME)}</h1>`;

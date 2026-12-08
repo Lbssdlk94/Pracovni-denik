@@ -1,6 +1,6 @@
 # Pracovní deník web 0.8.4 – Ceníky a cenové hladiny
 
-Stav: implementace a cílené ověření dokončeny, větev `release/web-0.8.4` připravena k revizi v samostatném PR. Cloudflare se nenasazuje. PR #52 (sklad 0.8.3) byl sloučen do main jako `9390f65e`. Produkční data ani iOS se nemění.
+Stav: PR #53 sloučen do `main` jako `585f5fd132e9389222343186b231c3e91549a36a`. Kód 0.8.4 dokončen; živé integrace nadále neověřené. Cloudflare se nenasazuje. PR #52 (sklad 0.8.3) byl sloučen do main jako `9390f65e`. Produkční data ani iOS se nemění.
 
 ## Co existovalo
 

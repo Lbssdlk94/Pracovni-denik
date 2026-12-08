@@ -65,3 +65,10 @@ Administrativní operace vyžadují internet. CSV/XLSX export obsahuje přístup
 V sekci **Ceníky** spravujte položky, platnost, archivaci a cenové hladiny. Materiál se upravuje v původním katalogu. Hromadné změny a import vždy nejdříve zobrazí náhled. V detailu zákazníka otevřete **Cenová hladina** a nastavte firmě vlastní hladinu; bez ní platí základní ceny. **Individuální cena zakázky** nahrazuje slevu, nesčítá se s ní. U konceptu formuláře můžete výslovně aktualizovat ceny. Předané doklady zachovávají ceny. Správa vyžaduje internet.
 
 Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
+
+
+## 0.8.5 – Výkazy a protokoly
+
+Ve Výkazy a protokoly kontrolujte dokumenty předané ke schválení. Vrácení i otevření nové revize vyžaduje důvod. Nastavte šablony, hranici minut a existující hodinovou sazbu. Úprava účtovaného času nemění docházku. E-mailové odeslání zůstává vyhrazeno vlastníkovi.
+
+[Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).

@@ -1,6 +1,14 @@
 # Změny webové aplikace
 
-## 0.8.4 – Ceníky a cenové hladiny (připraveno k revizi, nenasazeno)
+## 0.8.5 – Výkazy, formuláře a protokoly (připraveno k revizi, nenasazeno)
+
+- Sedm šablon pro každý obor, společný podklad materiálu a archiv dokumentů.
+- Skutečný a účtovaný čas jednotlivých techniků, nastavitelné zaokrouhlení a serverové ceny.
+- Mobilní průvodce, podpisové revize, schvalování, PDF a explicitně schvalované e-mailové žádosti.
+- Zachované historické dokumenty, docházka, mzdy a offline fronta.
+- [Podrobný stav, ověření a omezení](docs/RELEASE-WEB-0.8.5.md).
+
+## 0.8.4 – Ceníky a cenové hladiny (PR #53 sloučen, nenasazeno)
 
 - Centrální správa práce, služeb, dopravy a nářadí; materiál využívá původní katalog.
 - Zákaznické hladiny podle firmy, platnost a individuální ceny zakázek.

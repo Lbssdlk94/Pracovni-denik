@@ -43,3 +43,10 @@ Sekce **Sklad** zpřístupňuje pouze přidělené sklady v povolených oborech.
 Povolené ceníky a prodejní ceny lze prohlížet. Cenové hladiny, sazby a výkazy nemůžete měnit. Nákupní ceny se v nových cenových přehledech nezobrazují.
 
 Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
+
+
+## 0.8.5 – Výkazy a protokoly
+
+Výkazy a protokoly zobrazují pouze dokumenty dostupných zakázek. Můžete prohlížet a exportovat povolené dokumenty; nemůžete měnit odpovědi, ceny, podpisy ani schvalovat.
+
+[Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).

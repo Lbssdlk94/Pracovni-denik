@@ -1,8 +1,8 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=pricing-v084';
+import {getLocale} from './i18n.js?v=documents-v085';
 import {interpretAssistant} from './assistant-commands.js?v=catalog-v082';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
-import {peekCachedJobs} from './cloud.js?v=stock-v083';
+import {peekCachedJobs} from './cloud.js?v=documents-v085';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 
