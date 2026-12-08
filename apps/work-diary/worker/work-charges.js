@@ -1,12 +1,14 @@
+import {pricingContext} from './pricing.js';
+import {priceDiscount} from '../web/pricing-model.js';
 import {workspacePreferenceKey} from './workspace-context.js';
 import {workChargeTotals} from '../web/work-charge-model.js';
 import {subOne} from './subscriptions.js';
 export async function readWorkRates(env){const current=await subOne(env.DB,"SELECT value,version FROM settings WHERE key=?",workspacePreferenceKey(env,'work-rates'));return {rate:current?JSON.parse(current.value):null,version:current?.version||0};}
-export async function resolveWorkCharges(env,input,previous,fail){
+export async function resolveWorkCharges(env,input,previous,fail,context=null){
  if(input===undefined)return previous||null;if(input===null)return null;
  if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.rateId!=='string'||input.rateId.length>100)fail(400,'Vyberte uložené sazby práce a cesty.');
  const rate=await subOne(env.DB,'SELECT id,hourly_minor hourlyMinor,travel_minor travelMinor,currency FROM work_rate_revisions WHERE id=?',input.rateId);if(!rate)fail(400,'Sazby nejsou uložené na serveru.');
- try{return workChargeTotals(input,rate);}catch(e){fail(400,e.message);}
+ try{if(previous?.rateId===input.rateId)return {...workChargeTotals(input,{...rate,hourlyMinor:previous.hourlyMinor,travelMinor:previous.travelRateMinor}),...(previous.pricing?{pricing:previous.pricing}:{})};if(context){const ctx=await pricingContext(env,context.member,context.job,fail),discounts=ctx.level?.discounts||{};return {...workChargeTotals(input,{...rate,hourlyMinor:priceDiscount(rate.hourlyMinor,discounts.labor||0),travelMinor:priceDiscount(rate.travelMinor,discounts.travel||0)}),pricing:{baseHourlyMinor:rate.hourlyMinor,baseTravelMinor:rate.travelMinor,levelId:ctx.level?.id||null,discounts,at:Date.now()}};}return workChargeTotals(input,rate);}catch(e){fail(400,e.message);}
 }
 export async function handleWorkRates(request,env,m,h){
  const {fail,json,body}=h;if(m.role!=='owner')fail(403,'Prototyp účtování je dostupný pouze vlastníkovi.');

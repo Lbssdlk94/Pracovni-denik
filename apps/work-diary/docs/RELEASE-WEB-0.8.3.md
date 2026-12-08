@@ -2,7 +2,7 @@
 
 Vývojová větev `release/web-0.8.3` vychází z main po sloučení PR #51 (`72ec52d160a4817154d542fd0d8bd8e807b7f5e3`). Cloudflare se v této etapě nenasazuje. Produkční data ani nativní iOS se nemění.
 
-Stav: implementace a cílené ověření dokončeny, připraveno k revizi v samostatném PR. Nasazení ani živé integrace nejsou ověřeny.
+Stav: PR #52 sloučen do main (`9390f65e`). Nasazení ani živé integrace nejsou ověřeny.
 
 ## Výchozí stav
 

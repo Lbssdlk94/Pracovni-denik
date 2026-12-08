@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=stock-v083';
-import {downloadFormPDF} from './forms-pdf.js?v=company-reports-v41';
+import {getLocale} from './i18n.js?v=pricing-v084';
+import {downloadFormPDF} from './forms-pdf.js?v=pricing-v084';
 import {bindDialogBack} from './view-back-stack.js';
 import {completionColor} from './job-completion-model.js?v=completion-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';

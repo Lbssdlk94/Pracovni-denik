@@ -36,3 +36,10 @@ Katalog můžete prohlížet, hledat a filtrovat podle dostupných firem a kateg
 ## Sklad – web 0.8.3
 
 Sekce **Sklad** zpřístupňuje pouze přidělené sklady v povolených oborech. Můžete číst zásoby, pohyby a inventury a exportovat přístupné údaje. Nemůžete zapisovat pohyby, potvrzovat inventuru ani měnit sklady. Nákupní ceny sklad nevrací. Offline pohled zobrazuje čas posledního serverového stavu; není to potvrzení současného fyzického množství.
+
+
+## Web 0.8.4 – Ceníky
+
+Povolené ceníky a prodejní ceny lze prohlížet. Cenové hladiny, sazby a výkazy nemůžete měnit. Nákupní ceny se v nových cenových přehledech nezobrazují.
+
+Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).

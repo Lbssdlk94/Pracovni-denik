@@ -1,11 +1,11 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=stock-v083';
+import {getLocale} from './i18n.js?v=pricing-v084';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=catalog-v082';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=stock-v083';
-import {createWorkChargesUI} from './work-charges-ui.js?v=catalog-v082';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=pricing-v084';
+import {createWorkChargesUI} from './work-charges-ui.js?v=pricing-v084';
 import {materialMoney} from './material-model.js?v=catalog-v082';
 import {createMaterialPicker} from './material-picker.js?v=stock-v083';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
@@ -40,8 +40,8 @@ export function createServiceWorkUI({gardenHistory,onTrackDefect,onCompleted,onC
   const signature=signaturePad(form.querySelector('#service-signature'),report.customerSignature||'',error=>{if(error)form.querySelector('.form-message').textContent=error.message;else changed();});
   form.querySelector('#service-signature-clear').onclick=()=>{signature.clear();changed();};
   if(!writable||entry.conflict){form.querySelector('#service-signature').style.pointerEvents='none';form.querySelector('#service-signature-clear').disabled=true;}
-  const materialEnabled=writable&&!entry.conflict&&getSession()?.features.materials!==false;let preservedMaterial=(report.materialItems||[]).map(line=>({...line}));const materialPicker=materialEnabled?createMaterialPicker({root:form.querySelector('#service-material-picker'),db,esc,initial:preservedMaterial,onChange:changed}):{read:()=>preservedMaterial,draftLines:()=>preservedMaterial,restoreLines:lines=>{if(Array.isArray(lines))preservedMaterial=lines;},clear:()=>{}};if(!materialEnabled){const section=form.querySelector('#service-material-picker');if(preservedMaterial.length)section.innerHTML='<h3>Materiál z katalogu</h3>'+preservedMaterial.map(line=>'<p><strong data-no-i18n>'+esc(line.name)+'</strong> · '+esc(line.quantity)+' '+esc(line.unit)+' · '+esc(materialMoney(line.priceMinor,line.currency))+' / '+esc(line.unit)+'</p>').join('');else section.remove();}
-  const workCharges=owner&&getSession()?.features.workCharges!==false?createWorkChargesUI({root:form.querySelector('#service-work-charges'),db,esc,initial:report.workCharges||null,onChange:changed}):owner?{read:()=>report.workCharges||null,draft:()=>null,restoreDraft:()=>{},clear:()=>{}}:null;
+  const materialEnabled=writable&&!entry.conflict&&getSession()?.features.materials!==false;let preservedMaterial=(report.materialItems||[]).map(line=>({...line}));const materialPicker=materialEnabled?createMaterialPicker({root:form.querySelector('#service-material-picker'),db:{...db,materialCatalog:async refresh=>{const c=await db.materialCatalog(refresh);return {...c,items:c.items.map(i=>({...i,priceMinor:snapshot.pricing?.materialOverrides?.[i.id]??Math.round(i.priceMinor*(10000-(snapshot.pricing?.materialDiscountBps||0))/10000)}))};}},esc,initial:preservedMaterial,onChange:changed}):{read:()=>preservedMaterial,draftLines:()=>preservedMaterial,restoreLines:lines=>{if(Array.isArray(lines))preservedMaterial=lines;},clear:()=>{}};if(!materialEnabled){const section=form.querySelector('#service-material-picker');if(preservedMaterial.length)section.innerHTML='<h3>Materiál z katalogu</h3>'+preservedMaterial.map(line=>'<p><strong data-no-i18n>'+esc(line.name)+'</strong> · '+esc(line.quantity)+' '+esc(line.unit)+' · '+esc(materialMoney(line.priceMinor,line.currency))+' / '+esc(line.unit)+'</p>').join('');else section.remove();}
+  const workCharges=owner&&getSession()?.features.workCharges!==false?createWorkChargesUI({root:form.querySelector('#service-work-charges'),db,esc,initial:report.workCharges||null,discounts:snapshot.pricing?.discounts||{},onChange:changed}):owner?{read:()=>report.workCharges||null,draft:()=>null,restoreDraft:()=>{},clear:()=>{}}:null;
   if(getSession()?.features.workCharges===false)form.querySelector('#service-work-charges')?.remove();
   if((getSession()?.features.protocolPhotos===false||getSession()?.features.photoUploads===false)){form.querySelector('#service-camera').closest('.actions').hidden=true;}
   const disposeWidgets=()=>{livePreview?.clear();materialPicker?.clear();workCharges?.clear();};modal.addEventListener('close',disposeWidgets,{once:true,signal});modal.addEventListener('dialog-view-changing',disposeWidgets,{once:true,signal});

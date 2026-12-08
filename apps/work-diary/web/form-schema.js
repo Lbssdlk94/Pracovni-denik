@@ -1,4 +1,4 @@
-import {normalizeChargeLines} from './form-charge-model.js?v=company-reports-v41';
+import {normalizeChargeLines} from './form-charge-model.js?v=pricing-v084';
 export const FORM_FIELD_TYPES={text:'Krátký text',textarea:'Dlouhý text',yesno:'Ano / Ne / Netýká se',select:'Jedna možnost',multiselect:'Více možností',number:'Číslo',date:'Datum',time:'Čas',photos:'Fotografie',signature:'Podpis',materials:'Materiál z katalogu',labor:'Práce z ceníku',travel:'Cestovné',items:'Seznam položek'};
 export const FORM_KINDS={internal:'Interní výkaz',protocol:'Protokol',checklist:'Checklist',shopping:'Nákupní seznam'};
 export function normalizeFormTemplate(value){

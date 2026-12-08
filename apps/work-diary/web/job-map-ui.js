@@ -1,5 +1,5 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=stock-v083';
+import {getLocale} from './i18n.js?v=pricing-v084';
 import {requestedWindowsLabel,requestedJobOrder} from './job-request-model.js?v=planning-v24';
 import {mountJobMapDesktop} from './job-map-desktop.js?v=desktop-dispatch-v1';
 import {jobMapAddress,jobMapLocation,jobMapPoints,groupedJobMapPoints,JOB_MAP_STATES,jobMapState,visibleJobMapJobs} from './job-map-model.js?v=workspace-roles-v1';

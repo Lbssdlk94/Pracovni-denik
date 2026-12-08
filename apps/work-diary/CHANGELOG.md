@@ -1,6 +1,15 @@
 # Změny webové aplikace
 
-## 0.8.3 – Skladové hospodářství (připraveno k revizi, nenasazeno)
+## 0.8.4 – Ceníky a cenové hladiny (připraveno k revizi, nenasazeno)
+
+- Centrální správa práce, služeb, dopravy a nářadí; materiál využívá původní katalog.
+- Zákaznické hladiny podle firmy, platnost a individuální ceny zakázek.
+- Serverové výpočty bez dvojí slevy, historické cenové snímky a výslovné přecenění konceptu.
+- Hromadné změny s náhledem, CSV/XLSX a audit změn.
+- Zachované skladové pohyby, offline fronta, starší sazby protokolů a české/rumunské rozhraní.
+- [Stav vydání, návody a omezení](docs/RELEASE-WEB-0.8.4.md).
+
+## 0.8.3 – Skladové hospodářství (PR #52 sloučen, nenasazeno)
 
 - Sklady, existující vozidla, odpovědní pracovníci, firmy, minimální zásoby a neomezené položky.
 - Neměnná historie pohybů, konzistentní přesuny a inventury s potvrzením; záporné stavy práci neblokují.

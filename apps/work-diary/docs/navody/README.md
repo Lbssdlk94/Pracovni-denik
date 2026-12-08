@@ -12,3 +12,7 @@ Dostupnost sekcí závisí také na zapnutých funkcích, firmě a oborech. Náv
 - [Stav vydání 0.8.2 a omezení](../RELEASE-WEB-0.8.2.md)
 
 - [Skladové hospodářství 0.8.3](../RELEASE-WEB-0.8.3.md)
+
+## Verze 0.8.4
+
+[Ceníky, hladiny, import/export a pravidla historických cen](../RELEASE-WEB-0.8.4.md).
