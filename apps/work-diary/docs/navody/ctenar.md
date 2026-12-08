@@ -31,3 +31,8 @@ Správa poptávek, jejich statistiky, převzetí a soukromé hodnocení zákazn�
 ## Materiál – web 0.8.2
 
 Katalog můžete prohlížet, hledat a filtrovat podle dostupných firem a kategorií. Hvězdičkou si uložíte oblíbené položky na tomto zařízení. Nákupní ceny nejsou pro čtenáře dostupné ani v exportu. Čtenář nemůže měnit položky, ceny či kategorie, importovat ani zapisovat materiál do výkazů.
+
+
+## Sklad – web 0.8.3
+
+Sekce **Sklad** zpřístupňuje pouze přidělené sklady v povolených oborech. Můžete číst zásoby, pohyby a inventury a exportovat přístupné údaje. Nemůžete zapisovat pohyby, potvrzovat inventuru ani měnit sklady. Nákupní ceny sklad nevrací. Offline pohled zobrazuje čas posledního serverového stavu; není to potvrzení současného fyzického množství.

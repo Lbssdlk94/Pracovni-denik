@@ -35,3 +35,14 @@ V existujícím výkazu nebo protokolu otevřete výběr materiálu. Hledejte po
 Hvězdička uloží oblíbenou položku, volba **Naposledy použité** nabízí poslední přidaný materiál. Tyto preference patří účtu v tomto prohlížeči; nepřenášejí se mezi zařízeními. Archivované položky nelze nově vybírat. Historické výkazy ponechávají původní cenu.
 
 Pracovník nemůže měnit katalog ani katalogové ceny a nedostává nákupní ceny. Dostupnost položek odpovídá oboru a oprávnění. Bez internetu lze použít dříve načtený katalog; správa a import vyžadují připojení.
+
+
+## Můj sklad a spotřeba – web 0.8.3
+
+V **Sklad** vidíte přidělený sklad nebo sklad svého vozidla. Hledejte materiál; další filtry a historii rozbalíte v **Filtry a přehledy**. Červený mínus znamená chybějící evidovanou zásobu, nikoli zákaz použití materiálu. Tlačítkem **Požádat o doplnění** odešlete vedení požadavek; opakovaná otevřená žádost stejné položky se nezaloží.
+
+Materiál zapisujte jen jednou, v protokolu nebo pracovním výkazu konkrétní zakázky. U každé položky vyberte sklad a množství. **Uložit** uchová koncept. **Potvrdit protokol / Předat formulář** potvrdí spotřebu a odečte materiál. Metry lze zadat desetinně. Neomezené položky se neodepisují. Bez zvoleného skladu zápis projde, ale vedení musí chybějící přiřazení dořešit.
+
+Při vrácení materiálu snižte množství v původním protokolu nebo položku odeberte a znovu potvrďte. U již předaného formuláře požádejte vedoucího o opravu podle stávajících oprávnění. Opakované uložení stejného množství nemění zásoby znovu. Stejnou skutečnou spotřebu nezapisujte navíc do druhého dokladu.
+
+Pro offline práci nejdříve s internetem otevřete zakázku, její protokol/formuláře, katalog a sklad. Zápis bez připojení je označený **Čeká na synchronizaci**; zobrazená zásoba je pouze poslední známý serverový stav. Po připojení se odešle existující frontou. Konfliktní zápis nemažte bez kontroly vlastních hodnot; jeho chyba zůstane viditelná.

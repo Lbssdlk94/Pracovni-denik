@@ -43,3 +43,18 @@ Na počítači označte řádky a otevřete **Hromadné úpravy**. Vyberte kateg
 Ve **Filtrech a správě katalogu** spravujete kategorie a podkategorie. Doporučené kategorie i návrhy opravy Čerpací techniky vyžadují vaše potvrzení. Podobný název s jiným rozměrem není automaticky duplicita. Preferovaná položka ostatní pouze archivuje po potvrzení.
 
 [Import/export CSV a Excel, mapování a bezpečný postup](material-import-export.md). Před první prací se skutečným exportem mWork365 ověřte mapování a náhled. Tato verze neobsahuje skladové stavy ani skenování.
+
+
+## Sklad – web 0.8.3
+
+Otevřete **Sklad → Nový sklad**. Vyberte centrální sklad, existující vozidlo nebo další sklad, firmu a odpovědného pracovníka. Vozidlo lze propojit právě s jedním skladem. Počáteční stavy zadejte podle skutečnosti příjmem nebo inventurou; aplikace je nevymýšlí.
+
+V **Nastavení položky** určete sklad, katalogový materiál, minimum, umístění a případně neomezené množství. Neomezené položky se neodepisují. Mínusové stavy jsou viditelné v **Nedostatcích**, ale technika neblokují.
+
+**Přesun materiálu**: zdroj, cíl, jedna či více položek a množství. Zkontrolujte potvrzovací přehled. Výdej i příjem tvoří jednu operaci. **Pohyby → Opravit** vytvoří opačný pohyb s povinným důvodem. Správný nový pohyb poté zadejte samostatně. Spotřebu z výkazu opravujte v původním výkazu, ne dalším ručním výdejem.
+
+**Inventury → Nová inventura**: vyberte sklad a načtěte evidované stavy. Zadejte skutečné počty, zkontrolujte rozdíly a uložte koncept nebo zaškrtněte potvrzení. Pokud se mezitím zásoby změnily, porovnejte nový evidovaný stav; původní skutečné počty se při porovnání zachovají. Inventura i její případná oprava zůstávají v historii.
+
+V **Doplnění** jsou žádosti pracovníků. Po fyzickém doplnění zapište příjem/přesun a žádost označte za vyřízenou. Centrum upozornění hlásí nedostatky, nepřiřazenou spotřebu a rozpracované inventury bez opakovaných kopií stejné situace.
+
+Administrativní operace vyžadují internet. CSV/XLSX export obsahuje přístupná množství bez nákupních cen. [Podrobnosti a omezení skladu](../RELEASE-WEB-0.8.3.md).

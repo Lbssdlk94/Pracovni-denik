@@ -1,6 +1,6 @@
 # Pracovní deník web 0.8.2 – Katalog materiálu
 
-Vývojová větev `release/web-0.8.2`, základ main po sloučení PR #50 (`dbb94109d90387ea53b12d90a5550fc3a3a303f4`). Nasazení na Cloudflare se v této etapě neprovádí. Nativní iOS, produkční data a mWork365 se nemění.
+PR #51 sloučen do main, merge commit `72ec52d160a4817154d542fd0d8bd8e807b7f5e3`. Nasazení čeká; živé integrace nebyly tímto sloučením ověřeny. Vývojová větev `release/web-0.8.2`, základ main po sloučení PR #50 (`dbb94109d90387ea53b12d90a5550fc3a3a303f4`). Nasazení na Cloudflare se v této etapě neprovádí. Nativní iOS, produkční data a mWork365 se nemění.
 
 ## Stav před zahájením
 
