@@ -50,3 +50,7 @@ Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
 Výkazy a protokoly zobrazují pouze dokumenty dostupných zakázek. Můžete prohlížet a exportovat povolené dokumenty; nemůžete měnit odpovědi, ceny, podpisy ani schvalovat.
 
 [Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).
+
+## Web 0.8.6
+
+Čtenář nemá oprávnění evidovat platby nebo potvrzovat hotovost a uzávěrku. [Návod verze](../RELEASE-WEB-0.8.6.md).

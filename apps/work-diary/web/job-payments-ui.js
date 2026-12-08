@@ -1,0 +1,170 @@
+// Records money already received; never invokes a card terminal, bank or payment gateway.
+const money=v=>v==null?'—':new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format(v/100);
+const methods={cash:'Hotově',card:'Kartou',bank:'Bankovním převodem'};
+const companies={irrigation:'Dr. Závlaha',garden:'Dr. Garden'};
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'});
+const timestamp=value=>value?new Date(value).toLocaleString('cs-CZ',{timeZone:'Europe/Prague'}):'—';
+const scope=getSession=>JSON.stringify([getSession()?.user,getSession()?.workspace,getSession()?.rolePreview]);
+const manage=getSession=>!!getSession()?.permissions?.manage&&!getSession()?.rolePreview?.active;
+const write=getSession=>!!(getSession()?.permissions?.write||getSession()?.permissions?.manage)&&!getSession()?.rolePreview?.active;
+const visible=getSession=>write(getSession);
+const submit=(db,path,body,signal)=>db.request('/api/job-payments'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal});
+const safeId=(value,esc)=>esc(value||'');
+const text=(value,esc)=>'<span data-no-i18n>'+esc(value||'—')+'</span>';
+const company=r=>companies[r.discipline]||'—';
+const dateInput=(value,esc)=>'<input type="date" name="date" value="'+esc(value)+'" required>';
+const table=(headers,rows,esc)=>'<div class="office-table-scroll office-responsive-records"><table class="office-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+ (rows.length?rows.map(cells=>'<tr>'+cells.map((value,i)=>'<td data-label="'+esc(headers[i])+'">'+value+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+headers.length+'" class="office-empty">Žádné záznamy.</td></tr>')+'</tbody></table></div>';
+
+export function paymentAmountMinor(value,{allowZero=false}={}){
+ const s=String(value??'').trim().replace(',','.');
+ if(!/^\d+(\.\d{1,2})?$/.test(s))throw Error('Částku zadejte nejvýše se dvěma desetinnými místy.');
+ const [whole,fraction='']=s.split('.'),minor=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ if(!Number.isSafeInteger(minor)||minor>1e12||minor<0||(!allowZero&&minor===0))throw Error('Zadejte platnou částku.');
+ return minor;
+}
+
+export function jobPaymentsMarkup(data,esc,{canWrite=false,canManage=false}={}){
+ const summary=data.summary||{},invoices=data.invoices||[],items=data.items||[];
+ return '<div class="finance-document-totals"><p>Sjednaná cena<strong>'+money(summary.priceMinor)+'</strong></p><p>Skutečně přijato<strong>'+money(summary.paidMinor)+'</strong></p><p>Zbývá zaplatit<strong>'+money(summary.remainingMinor)+'</strong></p></div>'+
+ '<p class="office-explanation">Platby evidujte až po skutečném přijetí. Faktura představuje očekávanou úhradu, ne přijaté peníze.</p>'+
+ (summary.unbilledMinor==null?'':'<p>Čeká na fakturaci: <strong>'+money(summary.unbilledMinor)+'</strong></p>')+
+ (summary.invoiceOutstandingMinor==null?'':'<p>Neuhrazené faktury: <strong>'+money(summary.invoiceOutstandingMinor)+'</strong></p>')+
+ (canWrite?'<div class="actions"><button class="btn primary" type="button" data-job-payments-new>Zapsat přijatou platbu</button><button class="btn small" type="button" data-job-payments-refresh>Obnovit platby</button></div>':'')+
+ '<h3>Historie přijatých plateb</h3>'+table(['Datum přijetí','Zapsáno','Způsob','Technik','Částka','Terminál','Akce'],items.map((row,i)=>[text(row.date,esc),text(timestamp(row.receivedAt),esc),esc(methods[row.method]||'—'),text(row.ownerName,esc),money(row.amountMinor),text(row.terminalId,esc),canManage&&!row.financeId&&invoices.some(r=>r.remainingMinor>=row.amountMinor)?'<button type="button" class="btn small" data-job-payment-link="'+i+'">Přiřadit platbu k faktuře</button>':'—']),esc)+
+ '<h3>Očekávané úhrady faktur</h3>'+table(['Faktura','Celkem','Uhrazeno','Zbývá'],invoices.map(row=>[text(row.title,esc),money(row.amountMinor),money(row.paidMinor),money(row.remainingMinor)]),esc)+'<div data-job-payments-editor></div>';
+}
+
+export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChanged=()=>{},signal}){
+ if(!root)return;
+ root.classList?.add('job-payments-panel');
+ const who=scope(getSession);
+ let data=null,generation=0,loading=false;
+ const live=()=>{if(scope(getSession)!==who||!visible(getSession)){if(root.isConnected)root.replaceChildren();return false;}return root.isConnected&&!signal?.aborted;};
+ if(!live())return;
+ const render=()=>{
+  if(!live())return;
+  root.innerHTML=data?jobPaymentsMarkup(data,esc,{canWrite:write(getSession),canManage:manage(getSession)&&data.canManage}):'<p role="status">Načítám platby zakázky…</p>';
+  root.querySelector('[data-job-payments-new]')?.addEventListener('click',editor);
+  root.querySelector('[data-job-payments-refresh]')?.addEventListener('click',load);
+  root.querySelectorAll('[data-job-payment-link]').forEach(button=>button.onclick=()=>linkInvoice(data.items[Number(button.dataset.jobPaymentLink)]));
+ };
+ async function load(){
+  if(!live()||loading)return;const ticket=++generation;loading=true;data=null;render();
+  try{const result=await db.request('/api/job-payments?jobId='+encodeURIComponent(job.id),{signal});if(!live()||ticket!==generation)return;data=result;render();}
+  catch(e){if(live()&&ticket===generation){root.innerHTML='<p class="office-error" role="alert">'+esc(e.message)+'</p><button type="button" class="btn" data-job-payments-retry>Obnovit platby</button>';root.querySelector('[data-job-payments-retry]').onclick=load;}}
+  finally{if(ticket===generation)loading=false;}
+ }
+ function editor(){
+  if(!live()||!data||!write(getSession))return;
+  const slot=root.querySelector('[data-job-payments-editor]');if(!slot)return;
+  const invoices=manage(getSession)&&data.canManage?(data.invoices||[]).filter(r=>r.remainingMinor>0):[],forms=data.forms||[];
+  slot.innerHTML='<form class="office-form"><h3>Nová přijatá platba</h3><p>Kombinovanou platbu rozdělte do více řádků. Samotné vystavení faktury zde nezapisujte.</p><label class="field">Datum přijetí'+dateInput(today(),esc)+'</label><label class="field">Pracovní výkaz<select name="formId"><option value="">Bez výkazu</option>'+forms.map(r=>'<option value="'+safeId(r.id,esc)+'" data-no-i18n>'+esc(r.title)+'</option>').join('')+'</select></label><div data-job-payment-lines></div><button class="btn" type="button" data-job-payment-add>Přidat další způsob platby</button><label><input type="checkbox" name="confirmed" required>Potvrzuji skutečné přijetí uvedených plateb.</label><p role="alert" class="office-error"></p><div class="actions"><button type="submit" class="btn primary">Uložit přijaté platby</button><button type="button" class="btn" data-job-payment-cancel>Zrušit</button></div></form>';
+  const form=slot.querySelector('form'),list=form.querySelector('[data-job-payment-lines]'),operationId=crypto.randomUUID();let busy=false,sent=null;
+  const add=()=>{
+   if(list.children.length>=12)return;
+   const row=document.createElement('fieldset');
+   row.innerHTML='<legend>Část platby</legend><label class="field">Způsob platby<select data-payment-method>'+Object.entries(methods).filter(([id])=>id!=='bank'||manage(getSession)).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label><label class="field">Částka (Kč)<input data-payment-amount inputmode="decimal" required></label><label class="field" data-payment-terminal-field hidden>Terminál<input data-payment-terminal maxlength="80"></label>'+ (invoices.length?'<label class="field">Úhrada existující faktury<select data-payment-invoice><option value="">Bez faktury</option>'+invoices.map(r=>'<option value="'+safeId(r.id,esc)+'" data-no-i18n>'+esc(r.title)+' · '+money(r.remainingMinor)+'</option>').join('')+'</select></label>':'')+'<button type="button" class="btn small" data-payment-remove>Odebrat část platby</button>';
+   list.append(row);const method=row.querySelector('[data-payment-method]'),terminal=row.querySelector('[data-payment-terminal]');
+   method.onchange=()=>{const card=method.value==='card';row.querySelector('[data-payment-terminal-field]').hidden=!card;terminal.required=card;};
+   row.querySelector('[data-payment-remove]').onclick=()=>{if(list.children.length>1)row.remove();};method.onchange();
+  };
+  add();
+  form.querySelector('[data-job-payment-add]').onclick=add;
+  form.querySelector('[data-job-payment-cancel]').onclick=()=>{if(!busy)slot.replaceChildren();};
+  form.onsubmit=async event=>{
+   event.preventDefault();if(busy||!live()||!write(getSession))return;
+   const alert=form.querySelector('[role=alert]'),button=form.querySelector('[type=submit]');
+   try{
+    const rows=[...list.children],date=form.elements.date.value,formId=form.elements.formId.value;
+    const payments=rows.map(row=>({method:row.querySelector('[data-payment-method]').value,amountMinor:paymentAmountMinor(row.querySelector('[data-payment-amount]').value),date,...(formId?{formId}:{}),...(row.querySelector('[data-payment-invoice]')?.value?{invoiceId:row.querySelector('[data-payment-invoice]').value}:{}),...(row.querySelector('[data-payment-method]').value==='card'?{terminalId:row.querySelector('[data-payment-terminal]').value.trim()}: {})}));
+    if(!form.elements.confirmed.checked||!payments.length||payments.some(p=>p.method==='card'&&!p.terminalId))throw Error('Potvrďte přijetí plateb a u karty vyplňte terminál.');
+    const payload={operationId,jobId:job.id,payments};
+    if(sent&&JSON.stringify(sent)!==JSON.stringify(payload))throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');
+    sent=payload;busy=true;button.disabled=true;alert.textContent='';
+    await submit(db,'',payload,signal);if(!live())return;toast('Přijaté platby uloženy.');await load();await onChanged();
+   }catch(e){if(live()&&form.isConnected){alert.textContent=e.message;if(e.status>=400&&e.status<500&&e.status!==409)sent=null;}}
+   finally{busy=false;if(button.isConnected)button.disabled=false;}
+  };
+ }
+ function linkInvoice(row){
+  if(!row||row.financeId||!manage(getSession)||!data.canManage||!live())return;
+  const invoices=(data.invoices||[]).filter(r=>r.remainingMinor>=row.amountMinor),slot=root.querySelector('[data-job-payments-editor]');
+  if(!invoices.length||!slot)return;
+  slot.innerHTML='<form class="office-form"><h3>Přiřadit uloženou platbu k faktuře</h3><p>Platba již byla přijata. Přiřazení k faktuře nevytvoří další příjem.</p><p>'+money(row.amountMinor)+'</p><label class="field">Faktura<select name="invoiceId" required>'+invoices.map(i=>'<option value="'+safeId(i.id,esc)+'" data-no-i18n>'+esc(i.title)+' · '+money(i.remainingMinor)+'</option>').join('')+'</select></label><p role="alert" class="office-error"></p><div class="actions"><button type="submit" class="btn primary">Přiřadit platbu</button><button type="button" class="btn" data-payment-link-cancel>Zrušit</button></div></form>';
+  const form=slot.querySelector('form'),operationId=crypto.randomUUID();let linked=null,busy=false;
+  form.querySelector('[data-payment-link-cancel]').onclick=()=>{if(!busy)slot.replaceChildren();};
+  form.onsubmit=async e=>{e.preventDefault();if(!live()||busy||!manage(getSession))return;const button=form.querySelector('[type=submit]');try{const invoice=invoices.find(i=>i.id===form.elements.invoiceId.value);if(!invoice)throw Error('Vyberte fakturu.');if(linked&&linked!==invoice.id)throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');linked=invoice.id;busy=true;button.disabled=true;await db.request('/api/office-finance/'+encodeURIComponent(invoice.id)+'/action',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'pay',paymentId:row.id,version:invoice.version,operationId}),signal});if(!live())return;toast('Platba přiřazena k faktuře.');await load();await onChanged();}catch(error){if(live()&&form.isConnected){form.querySelector('[role=alert]').textContent=error.message;if(error.status>=400&&error.status<500&&error.status!==409)linked=null;}}finally{busy=false;if(button.isConnected)button.disabled=false;}};
+ }
+ load();return {refresh:load};
+}
+
+export function cashPaymentsMarkup(data,esc,{canManage=false}={}){
+ const balances=data.balances||[],handover=data.handover||[];
+ return '<p class="office-explanation">Hotovost u techniků jsou přijaté peníze zákazníků. Předání firmě je interní přesun a nezvyšuje příjmy.</p>'+
+ '<h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>[text(r.ownerName,esc),company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
+ '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Datum převzetí','Poznámka','Akce'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':'Čeká na převzetí',r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc),canManage&&r.status==='pending'?'<button type="button" class="btn small" data-cash-confirm="'+i+'">Potvrdit převzetí</button>':'—']),esc)+'<div data-cash-editor></div>';
+}
+export function terminalPaymentsMarkup(data,esc,{canManage=false}={}){
+ const groups=data.groups||[],history=data.history||[];
+ return '<p class="office-explanation">Porovnejte evidované platby kartou se skutečnou denní uzávěrkou terminálu. Aplikace karetní transakce nezpracovává.</p>'+
+ '<h3>Platby terminálem za zvolený den</h3>'+table(['Technik','Firma','Terminál','Evidováno','Skutečně','Rozdíl','Stav','Akce'],groups.map((r,i)=>[text(r.ownerName,esc),company(r),text(r.terminalId,esc),money(r.expectedMinor),money(r.actualMinor),money(r.differenceMinor),r.status==='confirmed'?'Potvrzeno':'Neuzavřeno',canManage&&r.status!=='confirmed'?'<button type="button" class="btn small" data-terminal-confirm="'+i+'">Potvrdit uzávěrku</button>':'—']),esc)+
+ '<h3>Historie uzávěrek terminálů</h3>'+table(['Datum','Technik','Firma','Terminál','Evidováno','Skutečně','Rozdíl','Poznámka'],history.map(r=>[text(r.date,esc),text(r.ownerName,esc),company(r),text(r.terminalId,esc),money(r.expectedMinor),money(r.actualMinor),money(r.differenceMinor),text(r.note,esc)]),esc)+'<div data-terminal-editor></div>';
+}
+
+// This view uses the server's assigned-user and company scopes. Switching account,
+// workspace or role discards the asynchronous result before it can reveal balances.
+export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMonth=()=>today().slice(0,7),onChanged=()=>{},signal,personal=false}){
+ if(!root)return;
+ const who=scope(getSession),canManage=()=>manage(getSession)&&!personal;
+ const live=()=>{if(who!==scope(getSession)||!visible(getSession)||(!personal&&!canManage())){if(root.isConnected)root.replaceChildren();return false;}return root.isConnected&&!signal?.aborted;};
+ if(!live())return;
+ const permittedDisciplines=new Set(getSession()?.workspace?.disciplines||[]);
+ let cash=null,terminal=null,generation=0,selectedCompany='all',date=getMonth()===today().slice(0,7)?today():getMonth()+'-01';
+ root.innerHTML='<section><h2>Pokladna technika</h2><p role="status" data-cash-note></p><div data-cash-body></div></section>'+ (canManage()?'<section><h2>Uzávěrka platebního terminálu</h2><label class="field">Den uzávěrky'+dateInput(date,esc)+'</label><p role="status" data-terminal-note></p><div data-terminal-body></div></section>':'')+
+ '<button class="btn small" type="button" data-payments-reload>Obnovit pokladnu</button>';
+ if(canManage()){
+  const selected=getSession()?.workspace?.selectedDiscipline;
+  const choices=Object.entries(companies).filter(([d])=>(!selected||selected==='all'||selected===d)&&(!permittedDisciplines.size||permittedDisciplines.has(d)));
+  if(choices.length>1){const filter=document.createElement('label');filter.className='field';filter.innerHTML='Firma<select data-payments-company><option value="all">Obě firmy</option>'+choices.map(([d,label])=>'<option value="'+d+'">'+label+'</option>').join('')+'</select>';root.prepend(filter);filter.querySelector('select').onchange=e=>{selectedCompany=e.target.value;paintCash();paintTerminals();};}
+ }
+ const cashHost=root.querySelector('[data-cash-body]'),terminalHost=root.querySelector('[data-terminal-body]');
+ const filterRows=rows=>(rows||[]).filter(r=>(!personal||r.ownerId===getSession()?.user?.id)&&(selectedCompany==='all'||r.discipline===selectedCompany));
+ const paintCash=()=>{
+  if(!live()||!cash)return;
+  const data={...cash,balances:filterRows(cash.balances),handover:filterRows(cash.handover)};cashHost.innerHTML=cashPaymentsMarkup(data,esc,{canManage:canManage()&&cash.canManage});
+  cashHost.querySelectorAll('[data-cash-handover]').forEach(b=>b.onclick=()=>cashEditor(data.balances[Number(b.dataset.cashHandover)]));
+  cashHost.querySelectorAll('[data-cash-confirm]').forEach(b=>b.onclick=()=>confirmCash(data.handover[Number(b.dataset.cashConfirm)]));
+ };
+ const paintTerminals=()=>{
+  if(!live()||!terminalHost||!terminal)return;
+  const data={...terminal,groups:filterRows(terminal.groups),history:filterRows(terminal.history)};terminalHost.innerHTML=terminalPaymentsMarkup(data,esc,{canManage:canManage()&&terminal.canManage});
+  terminalHost.querySelectorAll('[data-terminal-confirm]').forEach(b=>b.onclick=()=>terminalEditor(data.groups[Number(b.dataset.terminalConfirm)]));
+ };
+ async function load(){
+  if(!live())return;const ticket=++generation,cashNote=root.querySelector('[data-cash-note]'),terminalNote=root.querySelector('[data-terminal-note]');
+  cashNote.textContent='Načítám pokladnu…';cashHost.replaceChildren();if(terminalNote){terminalNote.textContent='Načítám uzávěrku…';terminalHost.replaceChildren();}
+  cash=null;terminal=null;
+  const result=await Promise.allSettled([db.request('/api/job-payments/cash',{signal}),...(canManage()?[db.request('/api/job-payments/terminals?date='+encodeURIComponent(date),{signal})]:[])]);
+  if(!live()||ticket!==generation)return;
+  if(result[0].status==='fulfilled'){cash=result[0].value;cashNote.textContent='';paintCash();}else cashNote.textContent=result[0].reason.message||'Pokladna není dostupná.';
+  if(terminalNote){if(result[1]?.status==='fulfilled'){terminal=result[1].value;terminalNote.textContent='';paintTerminals();}else terminalNote.textContent=result[1]?.reason?.message||'Uzávěrka není dostupná.';}
+ }
+ function actionEditor(slot,markup,path,body,success){
+  if(!slot||!live())return;const operationId=crypto.randomUUID();slot.innerHTML='<form class="office-form">'+markup+'<p class="office-error" role="alert"></p><div class="actions"><button class="btn primary" type="submit">Potvrdit</button><button class="btn" type="button" data-cash-editor-close>Zrušit</button></div></form>';
+  const form=slot.querySelector('form');let busy=false,sent=null;
+  form.querySelector('[data-cash-editor-close]').onclick=()=>{if(!busy)slot.replaceChildren();};
+  form.onsubmit=async e=>{e.preventDefault();if(!live()||busy)return;const button=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]');try{const payload={operationId,...body(form)};if(sent&&JSON.stringify(sent)!==JSON.stringify(payload))throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');sent=payload;busy=true;button.disabled=true;await submit(db,path,payload,signal);if(!live())return;toast(success);await load();await onChanged();}catch(error){if(live()&&form.isConnected){alert.textContent=error.message;if(error.status>=400&&error.status<500&&error.status!==409)sent=null;}}finally{busy=false;if(button.isConnected)button.disabled=false;}};
+ }
+ function cashEditor(row){
+  if(!row)return;actionEditor(cashHost.querySelector('[data-cash-editor]'),'<h3>Zapsat předání hotovosti</h3><p>Technik: '+text(row.ownerName,esc)+'</p><p>Hotovost k předání: '+money(row.availableMinor)+'</p><label class="field">Částka (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Poznámka<textarea name="note" maxlength="500"></textarea></label><p>Převzetí musí potvrdit vedení.</p>','/cash',form=>{const amountMinor=paymentAmountMinor(form.elements.amount.value);if(amountMinor>row.availableMinor)throw Error('Částka přesahuje hotovost k předání.');return {ownerId:row.ownerId,discipline:row.discipline,amountMinor,note:form.elements.note.value.trim()};},'Předání hotovosti zapsáno.');
+ }
+ function confirmCash(row){
+  if(!row||!canManage())return;actionEditor(cashHost.querySelector('[data-cash-editor]'),'<h3>Potvrdit převzetí hotovosti</h3><p>'+text(row.ownerName,esc)+' · '+money(row.amountMinor)+'</p><p>Potvrďte pouze skutečně převzaté peníze.</p><label><input type="checkbox" required>Hotovost jsem převzal/a.</label>','/cash/'+encodeURIComponent(row.id)+'/confirm',()=>({}),'Převzetí hotovosti potvrzeno.');
+ }
+ function terminalEditor(row){
+  if(!row||!canManage())return;actionEditor(terminalHost.querySelector('[data-terminal-editor]'),'<h3>Uzávěrka terminálu</h3><p>'+text(row.ownerName,esc)+' · '+text(row.terminalId,esc)+'</p><p>Evidovaná částka: '+money(row.expectedMinor)+'</p><label class="field">Skutečná částka uzávěrky (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Poznámka k rozdílu<textarea name="note" maxlength="500"></textarea></label><label><input type="checkbox" required>Zkontroloval/a jsem uzávěrku terminálu.</label>','/terminals',form=>{const actualMinor=paymentAmountMinor(form.elements.amount.value,{allowZero:true}),note=form.elements.note.value.trim();if(actualMinor!==row.expectedMinor&&!note)throw Error('Uveďte důvod rozdílu v uzávěrce.');return {ownerId:row.ownerId,discipline:row.discipline,terminalId:row.terminalId,date,actualMinor,note};},'Uzávěrka terminálu potvrzena.');
+ }
+ root.querySelector('[name=date]')?.addEventListener('change',e=>{if(e.target.value){date=e.target.value;load();}});
+ root.querySelector('[data-payments-reload]').onclick=load;
+ load();return {refresh:load};
+}

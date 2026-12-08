@@ -319,3 +319,14 @@ dialog:has([data-document-archive]){width:min(1400px,calc(100vw - 32px));max-wid
 [data-form-document] canvas[data-signature]{touch-action:none}
 [data-wizard-summary] .note-box{padding:12px;margin:8px 0}
 [data-wizard-summary] p{margin:6px 0 0}
+
+/* Job payment history remains readable without horizontal scrolling on a phone. */
+@media(max-width:640px){
+ .job-payments-panel .office-responsive-records table,.job-payments-panel .office-responsive-records tbody{display:block;width:100%;min-width:0}
+ .job-payments-panel .office-responsive-records thead{display:none}
+ .job-payments-panel .office-responsive-records tr{display:block;padding:.35rem .7rem;border-bottom:1px solid var(--pd-border,#dbe5de)}
+ .job-payments-panel .office-responsive-records td{display:flex;justify-content:space-between;gap:.75rem;align-items:center;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .job-payments-panel .office-responsive-records td[data-label]::before{content:attr(data-label);font-size:.8rem;opacity:.8;font-weight:600}
+ .job-payments-panel .office-responsive-records td.office-empty{display:block;text-align:center}
+ .job-payments-panel fieldset{border:1px solid var(--pd-border,#dbe5de);border-radius:12px;padding:.8rem}
+}

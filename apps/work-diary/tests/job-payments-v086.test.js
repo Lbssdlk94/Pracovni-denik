@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {environment} from './fixtures.mjs';
+import {handleJobPayments} from '../worker/job-payments.js';
+import {handleOfficeFinance} from '../worker/office-finance.js';
+
+const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
+const h={fail,json:x=>x,body:r=>r.json(),validId:v=>{if(typeof v!=='string'||!/^[-\w]{1,100}$/.test(v))fail(400,'bad id');return v;},cleanText:(x,max,required)=>{if(typeof x!=='string'||x.length>max||required&&!x.trim())fail(400,'bad text');return x.trim();}};
+const actor=(id,role)=>({user_id:id,role,name:id});
+const owner=actor('manager','owner'),tech=actor('tech','worker'),other=actor('other','worker'),reader=actor('reader','reader');
+const date=new Date(Date.now()-86400000).toISOString().slice(0,10),req=(path,method='GET',b)=>new Request('https://test.invalid'+path,{method,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined});
+function setup(){
+ const env=environment(),db=env.sqlite,now=Date.now();
+ for(const m of [owner,tech,other,reader])db.prepare('INSERT INTO members(user_id,email,name,role,created_at) VALUES(?,?,?,?,?)').run(m.user_id,m.user_id+'@example.test',m.name,m.role,now);
+ for(const [id,who,discipline] of [['job','tech','garden'],['else','other','irrigation']])db.prepare("INSERT INTO jobs(id,title,description,address,assigned_to,assigned_name,assigned_users,due_date,status,service_approval,discipline,created_at,updated_at,created_by,updated_by) VALUES(?,?, '', '', ?, ?, ?, '', 'planned','confirmed',?,?,?,'manager','manager')").run(id,id,who,who,JSON.stringify([who]),discipline,now,now);
+ const contract={title:'Cena',note:'',priceMinor:100000,depositMinor:0,extras:[]};
+ const bill={title:'Faktura',direction:'income',amountMinor:60000,paidMinor:0,dueDate:date,counterparty:'Test',reference:'F1'};
+ for(const [id,kind,status,d] of [['contract','contract','active',contract],['bill','bill','open',bill]])db.prepare("INSERT INTO office_finance(id,kind,owner_id,discipline,job_id,status,data,operation_id,created_at,updated_at) VALUES(?,?,'manager','garden','job',?,?,?,?,?)").run(id,kind,status,JSON.stringify(d),'seed-'+id,now,now);
+ db.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1)').run('job-form:job:report',JSON.stringify({id:'report',jobId:'job',template:{kind:'working',name:'Pracovní výkaz',questions:[]},answers:{},reviewState:'approved'}));
+ const call=(p,m=owner,method='GET',b)=>handleJobPayments(req('/api/job-payments'+p,method,b),env,m,h);
+ const finance=(p,m=owner,method='GET',b)=>handleOfficeFinance(req('/api/office-finance'+p,method,b),env,m,h);
+ return {env,db,call,finance};
+}
+test('Combined job payments are canonical ledger entries once, invoices expected until linked, role scope and replay intact',async()=>{
+ const f=setup();try{
+  const before=await f.call('?jobId=job');assert.equal(before.summary.priceMinor,100000);assert.equal(before.summary.paidMinor,0);assert.equal(before.summary.invoiceOutstandingMinor,60000);
+  await assert.rejects(f.call('?jobId=job',other),{status:404});
+  await assert.rejects(f.call('?jobId=job',reader),{status:403});
+  const payload={jobId:'job',operationId:'pay1',payments:[{method:'cash',amountMinor:10000,date,formId:'report'},{method:'card',amountMinor:20000,date,terminalId:'T1',formId:'report'}]};
+  let r=await f.call('',tech,'POST',payload);assert.equal(r.items.length,2);assert.equal(r.summary.paidMinor,30000);assert.equal(r.summary.priceMinor,null);assert.deepEqual(r.invoices,[]);
+  r=await f.call('',tech,'POST',payload);assert.equal(r.replayed,true);assert.equal(r.items.length,2);
+  await assert.rejects(f.call('',tech,'POST',{...payload,payments:[{...payload.payments[0],amountMinor:10001}]}),{status:409});
+  await assert.rejects(f.call('',tech,'POST',{...payload,operationId:'bad-invoice',payments:[{...payload.payments[0],invoiceId:'bill'}]}),{status:403});
+  await assert.rejects(f.call('',tech,'POST',{...payload,operationId:'bad-form',payments:[{...payload.payments[0],formId:'not-existing'}]}),{status:404});
+  r=await f.call('',owner,'POST',{jobId:'job',operationId:'pay2',payments:[{method:'bank',amountMinor:20000,date,invoiceId:'bill'},{method:'cash',amountMinor:10000,date,invoiceId:'bill'}]});
+  assert.equal(r.summary.paidMinor,60000);assert.equal(r.summary.remainingMinor,40000);assert.equal(r.summary.invoiceOutstandingMinor,30000);assert.equal(r.summary.unbilledMinor,10000);assert.equal(r.invoices[0].paidMinor,30000);
+  const id=r.items.find(p=>p.ownerId==='tech'&&p.method==='card').id;
+  await f.finance('/bill/action',owner,'POST',{operationId:'associate-card',action:'pay',paymentId:id,version:r.invoices[0].version});
+  r=await f.call('?jobId=job');assert.equal(r.summary.paidMinor,60000);assert.equal(r.summary.invoiceOutstandingMinor,10000);assert.equal(r.items.find(p=>p.id===id).financeId,'bill');
+  await assert.rejects(f.call('',owner,'POST',{jobId:'job',operationId:'over',payments:[{method:'bank',amountMinor:10001,date,invoiceId:'bill'}]}),{status:400});
+  assert.equal(f.db.prepare("SELECT COUNT(*) n FROM office_records WHERE kind='money'").get().n,4);
+  assert.equal((await f.finance('?month='+date.slice(0,7))).report.monthly[date.slice(0,7)].income,60000);
+ }finally{f.db.close();}
+});
+test('Cash handovers reserve and reduce custody but never duplicate revenue; confirmation is management-only and idempotent',async()=>{
+ const f=setup();try{
+  await f.call('',tech,'POST',{jobId:'job',operationId:'cash',payments:[{method:'cash',amountMinor:50000,date}]});
+  let r=await f.call('/cash',tech);assert.equal(r.balances[0].balanceMinor,50000);
+  assert.equal((await f.call('/cash',other)).balances.length,0);
+  const input={operationId:'hand',discipline:'garden',amountMinor:30000,note:'Předání pokladny'};
+  r=await f.call('/cash',tech,'POST',input);assert.equal(r.balances[0].balanceMinor,50000);assert.equal(r.balances[0].availableMinor,20000);assert.equal(r.balances[0].pendingMinor,30000);
+  assert.equal((await f.call('/cash',tech,'POST',input)).replayed,true);
+  await assert.rejects(f.call('/cash',tech,'POST',{...input,operationId:'too-much',amountMinor:20001}),{status:409});
+  await assert.rejects(f.call('/cash/hand/confirm',tech,'POST',{operationId:'bad-confirm'}),{status:403});
+  r=await f.call('/cash/hand/confirm',owner,'POST',{operationId:'confirm'});assert.equal(r.balances[0].balanceMinor,20000);assert.equal(r.balances[0].availableMinor,20000);assert.equal(r.balances[0].confirmedMinor,30000);assert.equal(r.handover[0].confirmedBy,'manager');
+  assert.equal((await f.call('/cash/hand/confirm',owner,'POST',{operationId:'confirm'})).replayed,true);
+  await assert.rejects(f.call('/cash/hand/confirm',owner,'POST',{operationId:'again'}),{status:409});
+  assert.equal((await f.call('?jobId=job')).summary.paidMinor,50000);
+  assert.throws(()=>f.db.prepare("UPDATE office_records SET status='void' WHERE kind='money'").run(),/job payment ledger immutable/);
+ }finally{f.db.close();}
+});
+test('Daily terminal closure captures difference, refuses late duplicate card records, and preserves canonical revenue',async()=>{
+ const f=setup();try{
+  await f.call('',tech,'POST',{jobId:'job',operationId:'card',payments:[{method:'card',amountMinor:30000,date,terminalId:'T1'}]});
+  const p={operationId:'close',ownerId:'tech',discipline:'garden',terminalId:'T1',date,actualMinor:29990};
+  assert.equal((await f.call('/terminals?date='+date,tech)).groups[0].expectedMinor,30000);
+  assert.equal((await f.call('/terminals?date='+date,other)).groups.length,0);
+  await assert.rejects(f.call('/terminals',tech,'POST',{...p,note:'Rozdíl'}),{status:403});
+  await assert.rejects(f.call('/terminals',owner,'POST',p),{status:400});
+  const r=await f.call('/terminals',owner,'POST',{...p,note:'Rozdíl 0,10 Kč'});assert.equal(r.groups[0].differenceMinor,-10);assert.equal(r.history[0].date,date);
+  assert.equal((await f.call('/terminals',owner,'POST',{...p,note:'Rozdíl 0,10 Kč'})).replayed,true);
+  await assert.rejects(f.call('/terminals',owner,'POST',{...p,operationId:'again',note:'Rozdíl'}),{status:409});
+  await assert.rejects(f.call('',tech,'POST',{jobId:'job',operationId:'late',payments:[{method:'card',amountMinor:1,date,terminalId:'T1'}]}),{status:409});
+  assert.equal((await f.call('?jobId=job')).summary.paidMinor,30000);
+ }finally{f.db.close();}
+});
+test('Actual authenticated worker route records payments without permitting anonymous or reader access',async()=>{
+ const {api}=await import('../worker/api.js'),{people,request}=await import('./fixtures.mjs'),env=environment(),ctx={waitUntil:p=>p.catch(()=>{})};
+ const fetchOriginal=globalThis.fetch;globalThis.fetch=async()=>{throw Error('External network disabled in local payment test');};
+ const call=(path,actor=people.owner,method='GET',body)=>api(request(path,actor,method,body),env,ctx);
+ try{
+  const good=async p=>{const r=await p;assert.equal(r.status,200,await r.clone().text());return r.json();};
+  await good(call('/api/me'));for(const role of ['worker','reader']){await good(call('/api/invitations',people.owner,'POST',{email:people[role].email,role}));await good(call('/api/me',people[role]));}
+  await good(call('/api/jobs/pay-job',people.owner,'PUT',{version:0,title:'Test evidence',assignedTo:people.worker.id,status:'planned'}));
+  const p={operationId:'route-payment',jobId:'pay-job',payments:[{method:'cash',amountMinor:15000,date}]};
+  const r=await good(call('/api/job-payments',people.worker,'POST',p));assert.equal(r.summary.paidMinor,15000);assert.equal(r.items[0].method,'cash');
+  assert.equal((await call('/api/job-payments?jobId=pay-job',people.reader)).status,403);
+  assert.equal((await call('/api/job-payments?jobId=pay-job',null)).status,401);
+ }finally{env.sqlite.close();globalThis.fetch=fetchOriginal;}
+});
+
+test('Approved work report without a contract appears in the invoice queue',async()=>{
+ const f=setup();try{
+  const report={id:'ready',jobId:'else',reviewState:'approved',template:{kind:'working',name:'QA report',questions:[{id:'labor',type:'labor'}]},answers:{labor:[{name:'QA work',quantity:2,priceMinor:10000,unit:'hod'}]}};
+  f.env.sqlite.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1)').run('job-form:else:ready',JSON.stringify(report));
+  const view=await handleOfficeFinance(req('/api/office-finance?month='+date.slice(0,7)),f.env,owner,h);
+  assert.equal(view.report.reportInvoiceQueue.find(r=>r.jobId==='else').unbilledMinor,20000);
+  await f.call('',other,'POST',{jobId:'else',operationId:'report-cash',payments:[{method:'cash',amountMinor:5000,date}]});
+  const next=await handleOfficeFinance(req('/api/office-finance?month='+date.slice(0,7)),f.env,owner,h);
+  assert.equal(next.report.reportInvoiceQueue.find(r=>r.jobId==='else').unbilledMinor,15000);
+ }finally{f.env.sqlite.close();}
+});
