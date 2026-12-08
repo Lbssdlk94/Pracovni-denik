@@ -45,7 +45,7 @@ export async function handleJobCloseout(request,env,m,id,h){
  const hash=await subHash(JSON.stringify(b)),old=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
  if(old){const saved=JSON.parse(old.value);if(saved.authorId!==m.user_id||saved.hash!==hash)fail(409,'Tento požadavek již patří jinému výkazu.');return json({entries:await read(),replayed:true});}
  if(version!==job.version)fail(409,'Zakázku mezitím změnil kolega. Obnovte detail; rozepsaný výkaz zůstane v zařízení.');
- const missing=await formRequiredPending(env,job);if(missing.length)fail(409,'Nejdříve vyplňte povinné formuláře: '+missing.join(', '),{code:'required_forms'});
+ const missing=b.outcome==='finished'?await formRequiredPending(env,job):[];if(missing.length)fail(409,'Nejdříve vyplňte povinné formuláře: '+missing.join(', '),{code:'required_forms'});
  if(job.service_approval!=='confirmed'||['done','incomplete'].includes(job.status))fail(409,'Výkaz lze předat u potvrzené otevřené zakázky.');
  if(!['finished','continue','blocked'].includes(b.outcome))fail(400,'Vyberte výsledek dnešní práce.');
  const entry={id:op,authorId:m.user_id,authorName:m.name,at:now,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(now)),state:'pending',outcome:b.outcome,work:cleanText(b.work||'',8000),material:cleanText(b.material||'',4000),extra:cleanText(b.extra||'',3000),remaining:cleanText(b.remaining||'',3000),photoIds:[],hash};

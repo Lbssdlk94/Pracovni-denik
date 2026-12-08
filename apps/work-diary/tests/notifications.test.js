@@ -68,3 +68,18 @@ test('Service worker displays only a generic message and notification clicks sta
  handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.equal(messages.at(-1).type,'notifications-open');assert.equal(opened.length,0);
  self.clients.matchAll=async()=>[];handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.deepEqual(opened,['/?notifications=1']);
 });
+
+test('Checklist reminder uses existing job notification scope and cannot remain after final completion',async()=>{
+ const env=await setup();try{
+  assert.equal((await call(env,'/api/jobs/qa-checklist',people.owner,'PUT',job({title:'QA checklist',address:'',dueDate:''}))).status,200);
+  const id='qa-checklist-reminder',event='checklist:qa-checklist:2026-12-08',now=Date.now();
+  const insert=env.sqlite.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) VALUES(?,?,?,'job_checklist','qa-checklist','QA checklist','QA evidence',?)");
+  insert.run(id,event,people.worker.id,now);insert.run(id+'2',event,people.worker.id,now);
+  assert.equal((await inbox(env,people.worker)).notifications.filter(n=>n.kind==='job_checklist').length,1);
+  assert.equal((await inbox(env,people.reader)).notifications.filter(n=>n.kind==='job_checklist').length,0);
+  env.sqlite.prepare("UPDATE jobs SET assigned_to=?,assigned_users='[]' WHERE id='qa-checklist'").run(people.admin.id);
+  assert.equal((await inbox(env,people.worker)).notifications.filter(n=>n.kind==='job_checklist').length,0);
+  env.sqlite.prepare("UPDATE jobs SET assigned_to=?,status='done' WHERE id='qa-checklist'").run(people.worker.id);
+  assert.equal((await inbox(env,people.worker)).notifications.filter(n=>n.kind==='job_checklist').length,0);
+ }finally{env.sqlite.close();}
+});

@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=attendance-v087';
+import {getLocale} from './i18n.js?v=checklists-v088';
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
 import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=workspace-roles-v1';

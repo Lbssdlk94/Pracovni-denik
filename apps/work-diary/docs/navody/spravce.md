@@ -80,3 +80,7 @@ Finance → Pokladna a platby: potvrďte skutečné převzetí hotovosti, zkontr
 ## Web 0.8.7 – měsíční docházka a odměny
 
 V Docházce zkontrolujte celý měsíc, vyřešte chybějící záznamy a opravy, nastavte pravidla a uzavřete měsíc. Znovuotevření má audit. Osobní sazby a bonusy nastavujte pouze podle skutečných údajů; export je podkladem pro mzdy. [Návod verze](../RELEASE-WEB-0.8.7.md).
+
+## Web 0.8.8 – checklisty
+
+Ve správě formulářů nastavte povinnosti podle firmy a typu zakázky. Konečné dokončení vyžaduje skutečný důkaz nebo výjimku s důvodem. [Návod verze](../RELEASE-WEB-0.8.8.md).

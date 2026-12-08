@@ -1,3 +1,4 @@
+import {checklistFinishPlan,checklistFinishFailure} from './checklist-completion.js';
 import {formRequiredPending} from './forms.js';
 import {normalizeRequestedWindows} from '../web/job-request-model.js';
 import {runAttendanceRules} from './attendance-policy.js';
@@ -168,7 +169,8 @@ export async function handleJobs(request,env,m,h){
   const gate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND (actor.role IN ('owner','administrator','admin') OR ((jobs.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(jobs.assigned_users) selected WHERE selected.value=actor.user_id)) AND jobs.service_approval='confirmed')))";
   if(old.version!==version)fail(409,'Zakázku mezitím změnil kolega. Obnovte ji.');
   const timeKind=status==='in_progress'?'work':['done','incomplete'].includes(status)?'stop':null,time=timeKind&&(timeKind==='stop'||h.timeTracking&&h.features?.attendance!==false)?await timeLegacyStatements(env,m,old,timeKind,fail):[];
-  const result=(await timeBatch(env,[...time,env.DB.prepare('UPDATE jobs SET status=?,incomplete_reason=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND '+gate).bind(status,reason,Date.now(),m.user_id,id,version,m.user_id)],fail)).at(-1);if(time.length)myTime=await timeState(env,m.user_id,m);
+  const finishToken=crypto.randomUUID(),finish=status==='done'&&old.status!=='done'?await checklistFinishPlan(env,m,old,fail,{token:finishToken,targetVersion:version+1}):{before:[],after:[]};
+  let result;try{result=(await timeBatch(env,[...finish.before,...time,env.DB.prepare('UPDATE jobs SET status=?,incomplete_reason=?,version=version+1,updated_at=?,updated_by=?,service_operation=CASE WHEN ? THEN ? ELSE service_operation END WHERE id=? AND version=? AND deleted=0 AND '+gate).bind(status,reason,Date.now(),m.user_id,finish.before.length?1:0,finishToken,id,version,m.user_id),...finish.after],fail))[finish.before.length+time.length];}catch(e){checklistFinishFailure(e,fail);}if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku mezitím změnil správce nebo kolega. Obnovte seznam.');const row=await find();if(!row)fail(404,'Zakázka už vám není přiřazená.');return json({job:record(row)});
  }
  if(!statusOnly&&!departure&&['PUT','DELETE'].includes(method)){
@@ -267,7 +269,8 @@ export async function handleJobs(request,env,m,h){
   }
   if(requestedWindows!==undefined)jobStatements.push(env.DB.prepare("INSERT INTO settings(key,value,version) SELECT ?,?,1 WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=settings.version+1").bind('job-requested:'+id,JSON.stringify(requestedWindows),id,linkOperation));
   const kind=old&&old.status!==status?(status==='in_progress'?'work':['done','incomplete'].includes(status)?'stop':null):null,time=kind&&(kind==='stop'||h.timeTracking&&h.features?.attendance!==false)?await timeLegacyStatements(env,m,old,kind,fail):[];
-  result=(await timeBatch(env,[...time,...jobStatements,...(time.length?[timeAssertApplied(env,id,m.user_id,linkOperation)]:[])],fail))[time.length];if(time.length)myTime=await timeState(env,m.user_id,m);
+  const finish=status==='done'&&old?.status!=='done'?await checklistFinishPlan(env,m,{...old,id,discipline,job_type:jobType,version:old?.version||0},fail,{token:linkOperation,targetVersion:version+1,creation:!old,sourceVersion:old?.version||0}):{before:[],after:[]};
+  try{result=(await timeBatch(env,[...finish.before,...time,...jobStatements,...(time.length?[timeAssertApplied(env,id,m.user_id,linkOperation)]:[]),...finish.after],fail))[finish.before.length+time.length];}catch(e){checklistFinishFailure(e,fail);}if(time.length)myTime=await timeState(env,m.user_id,m);
   if(!result.meta.changes)fail(409,'Zakázku nebo její přiřazení mezitím někdo změnil. Obnovte seznam a ověřte oprávnění.');
   const row=await find();if(!row)fail(404,'Zakázka už není dostupná.');return json({job:record(row)});
  }

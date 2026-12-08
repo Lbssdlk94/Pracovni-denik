@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=attendance-v087';
+import {getLocale} from './i18n.js?v=checklists-v088';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
