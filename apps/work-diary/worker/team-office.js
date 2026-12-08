@@ -34,7 +34,7 @@ export async function officeJob(env,m,id,discipline,fail){
  const r=await officeOne(env,'SELECT j.* FROM jobs j WHERE j.id=? AND j.deleted=0 AND '+workspaceJobScope('j'),id,m.user_id);
  if(!r||m._workspace&&r.discipline!==discipline)fail(403,'Zakázka není dostupná ve vybraném oboru.');return r;
 }
-function officeSnapshot(row){return JSON.stringify({status:row.status,data:JSON.parse(row.data)});}
+function officeSnapshot(row){return JSON.stringify({status:row.status,jobId:row.job_id,data:JSON.parse(row.data)});}
 function officeEvent(env,row,actor,action,operation,before=null){return env.DB.prepare('INSERT OR IGNORE INTO office_events(id,record_id,actor_id,action,at,before_data,after_data) SELECT ?,id,?,?,?, ?,? FROM office_records WHERE id=? AND operation_id=?').bind(operation,actor,action,Date.now(),before,officeSnapshot(row),row.id,operation);}
 async function officeInsert(env,m,row,operation,fail){
  const now=Date.now();const r=await env.DB.batch([
@@ -46,11 +46,11 @@ async function officeInsert(env,m,row,operation,fail){
  if(!r[0].meta.changes&&(saved.owner_id!==m.user_id||saved.kind!==row.kind||saved.data!==row.data||saved.job_id!==row.job_id||saved.discipline!==row.discipline))fail(409,'Toto označení už patří jinému záznamu.');
  return saved;
 }
-async function officeUpdate(env,m,row,status,data,version,operation,action,fail,extra=[]){
+async function officeUpdate(env,m,row,status,data,version,operation,action,fail,extra=[],jobId=row.job_id){
  if(row.operation_id===operation)return row;
  if(version!==row.version)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
- const next={...row,status,data:JSON.stringify(data)};let result;try{result=await env.DB.batch([
-  env.DB.prepare('UPDATE office_records SET status=?,data=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(status,next.data,Date.now(),m.user_id,operation,row.id,version,row.status,operation),
+ const next={...row,status,job_id:jobId,data:JSON.stringify(data)};let result;try{result=await env.DB.batch([
+  env.DB.prepare('UPDATE office_records SET status=?,data=?,job_id=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(status,next.data,jobId,Date.now(),m.user_id,operation,row.id,version,row.status,operation),
   officeEvent(env,next,m.user_id,action,operation,officeSnapshot(row)),...extra,env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);}catch(error){if(extra.length&&/office_finance_events|office_advance_purchases/.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a schválení zopakujte.');throw error;}
  if(!result[0].meta.changes)fail(409,'Záznam se změnil. Nic se nepřepsalo.');
@@ -65,6 +65,17 @@ async function officeExpenseAdvance(env,m,id,fail){
  const s=officeScope({...m,role:'admin'});
  const row=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND r.status='active' AND r.beneficiary_id=? AND "+s.sql,id,m.user_id,...s.args);
  if(!row)fail(403,'Výdaj lze hlásit pouze k vlastní aktivní záloze v dostupném oboru.');return row;
+}
+// Metadata belongs to the existing purchase, not a second financial record.
+export const receiptPaymentMethods=['cash','card','bank_transfer','advance','other','unknown'];
+export const paperReceiptStatuses=['pending','handed_over','electronic_only','unknown'];
+function receiptDetails(next,input,m,fail,initial=false){
+ if(Object.hasOwn(input,'paymentMethod')){if(!receiptPaymentMethods.includes(input.paymentMethod))fail(400,'Vyberte platný způsob platby.');next.paymentMethod=input.paymentMethod;}
+ if(Object.hasOwn(input,'paperReceiptStatus')){
+  if(!paperReceiptStatuses.includes(input.paperReceiptStatus))fail(400,'Vyberte stav papírové účtenky.');
+  if(input.paperReceiptStatus!==next.paperReceiptStatus){next.paperReceiptStatus=input.paperReceiptStatus;if(input.paperReceiptStatus==='handed_over'){if(!initial)next.paperReceiptAt=Date.now();next.paperReceiptBy=m.user_id;}else{delete next.paperReceiptAt;delete next.paperReceiptBy;}}
+ }
+ return next;
 }
 function officePurchaseLedger(env,m,row,data,operation){
  const value=JSON.stringify({title:data.title,direction:'expense',amountMinor:data.actualMinor,date:data.paidOn,category:data.category,supplier:data.supplier,purchaseId:row.id,note:'Schválený nákup'});
@@ -112,7 +123,7 @@ export async function handleTeamOffice(request,env,m,h){
   if(id.length>80||operation.length>60)fail(400,'Neplatná operace.');
   const advance=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND "+s.sql,advanceId,...s.args);
   if(!advance)fail(403,'Záloha není dostupná.');
-  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};
+  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};receiptDetails(data,b,m,fail,true);
   const row={id,kind:'purchase',owner_id:advance.beneficiary_id,discipline:advance.discipline,job_id:advance.job_id,status:'bought',data:JSON.stringify(data)};
   const same=r=>r&&r.operation_id===operation&&r.updated_by===m.user_id&&r.owner_id===row.owner_id&&r.kind===row.kind&&r.status==='bought'&&r.data===row.data&&r.discipline===row.discipline&&r.job_id===row.job_id;
   const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);
@@ -131,13 +142,20 @@ export async function handleTeamOffice(request,env,m,h){
   const b=await body(request,16000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Zkontrolujte formulář výdaje.');
   const advance=await officeExpenseAdvance(env,m,validId(b.advanceId),fail),id=validId(b.id),op=validId(b.operationId);if(id.length>80)fail(400,'Neplatné označení výdaje.');
   const jobId=b.jobId?validId(b.jobId):advance.job_id;if(b.jobId)await officeJob(env,m,jobId,advance.discipline,fail);
-  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};
+  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};receiptDetails(data,b,m,fail,true);
   return json({record:officeDTO(await officeInsert(env,m,{id,kind:'purchase',discipline:advance.discipline,job_id:jobId,status:'expense_pending',data:JSON.stringify(data)},op,fail))});
  }
  if(path==='/api/team-office/options'&&method==='GET'){
   const jobs=await officeAll(env,"SELECT j.id,j.title,j.discipline FROM jobs j WHERE COALESCE((SELECT json_extract(value,'$.jobs') FROM settings WHERE key='features'),1)=1 AND j.deleted=0 AND "+workspaceJobScope('j')+' ORDER BY j.updated_at DESC LIMIT 500',m.user_id);
   const members=manager?await officeAll(env,'SELECT user_id id,name,role FROM members ORDER BY name'):[];
   return json({manager,financial:manager,jobs,members,currency:'CZK',disciplineChoices:m._workspace?.disciplines||['irrigation','garden']});
+ }
+ if(path==='/api/team-office/missing-receipts'&&method==='GET'){
+  if(m.role==='reader')fail(403,'Evidence účtenek není dostupná.');
+  const month=url.searchParams.get('month')||officeToday().slice(0,7);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))fail(400,'Vyberte měsíc.');
+  const records=await officeAll(env,"SELECT r.*,m.name owner_name,(SELECT COUNT(*) FROM office_receipts f WHERE f.record_id=r.id) receipt_count FROM office_records r JOIN members m ON m.user_id=r.owner_id WHERE r.kind='purchase' AND r.status IN ('bought','expense_pending') AND substr(json_extract(r.data,'$.paidOn'),1,7)=? AND "+s.sql+" ORDER BY json_extract(r.data,'$.paidOn') DESC,r.id",month,...s.args);
+  const missing=records.filter(r=>['pending','unknown'].includes(JSON.parse(r.data).paperReceiptStatus||'unknown'));
+  return json({month,records:missing.map(officeDTO),pendingCount:missing.filter(r=>JSON.parse(r.data).paperReceiptStatus==='pending').length,unknownCount:missing.filter(r=>!JSON.parse(r.data).paperReceiptStatus||JSON.parse(r.data).paperReceiptStatus==='unknown').length});
  }
  if(path==='/api/team-office/summary'&&method==='GET'){
   if(!manager)fail(403,'Souhrn financí je dostupný pouze správci.');
@@ -169,7 +187,7 @@ export async function handleTeamOffice(request,env,m,h){
    discipline=await officeDiscipline(env,m,b,fail);jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,discipline,fail);
    data.title=cleanText(b.title,200,true);if(!data.title)fail(400,'Doplňte název.');data.category=officeCategories.includes(b.category)?b.category:'other';data.note=cleanText(b.note||'',2000);
    if(kind==='purchase'){
-    if(typeof b.quantity!=='number'||!Number.isFinite(b.quantity)||b.quantity<=0||b.quantity>1000000)fail(400,'Doplňte kladné množství.');data.quantity=b.quantity;data.unit=cleanText(b.unit||'ks',30);data.supplier=cleanText(b.supplier||'',160);data.estimatedMinor=b.estimatedMinor?officeMoney(b.estimatedMinor,fail):null;data.neededOn=b.neededOn?officeDate(b.neededOn,fail):'';status='proposed';
+    if(typeof b.quantity!=='number'||!Number.isFinite(b.quantity)||b.quantity<=0||b.quantity>1000000)fail(400,'Doplňte kladné množství.');data.quantity=b.quantity;data.unit=cleanText(b.unit||'ks',30);data.supplier=cleanText(b.supplier||'',160);data.estimatedMinor=b.estimatedMinor?officeMoney(b.estimatedMinor,fail):null;data.neededOn=b.neededOn?officeDate(b.neededOn,fail):'';receiptDetails(data,b,m,fail,true);status='proposed';
    }else{
     if(!['income','expense'].includes(b.direction)||!['paid','expected'].includes(b.status))fail(400,'Vyberte příjem nebo výdaj a stav platby.');data.direction=b.direction;data.amountMinor=officeMoney(b.amountMinor,fail);data.date=officeDate(b.date,fail);data.reference=cleanText(b.reference||'',100);status=b.status;
    }
@@ -199,7 +217,7 @@ export async function handleTeamOffice(request,env,m,h){
   return json({record:officeDTO(row),receipts,history,conflicts:row.kind==='leave'&&manager?await officeConflicts(env,m,row.owner_id,data):[]});
  }
  if(part!=='action'||method!=='POST')fail(405,'Nepodporovaná operace.');
- const b=await body(request,12000),op=validId(b.operationId);if(row.operation_id===op)return json({record:officeDTO(row),replayed:true});let status=row.status;const next={...data},extra=[];
+ const b=await body(request,12000),op=validId(b.operationId);if(row.operation_id===op)return json({record:officeDTO(row),replayed:true});let status=row.status,jobId=row.job_id;const next={...data},extra=[];
  if(row.kind==='leave'){
   if(b.action==='withdraw'&&row.owner_id===m.user_id&&row.status==='pending')status='withdrawn';
   else{if(!manager)fail(403,'Volno schvaluje správce.');if(!['approve','reject','revoke'].includes(b.action))fail(400,'Neplatná akce.');if(b.action==='revoke'?row.status!=='approved':row.status!=='pending')fail(409,'Tuto žádost již nelze takto změnit.');
@@ -207,25 +225,31 @@ export async function handleTeamOffice(request,env,m,h){
    if(['reject','revoke'].includes(b.action)&&!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod rozhodnutí.');status={approve:'approved',reject:'rejected',revoke:'revoked'}[b.action];next.decisionReason=cleanText(b.reason||'',1000);
   }
  }else if(row.kind==='purchase'){
-  if(b.action==='withdraw'&&row.owner_id===m.user_id&&row.status==='proposed')status='withdrawn';
-  else if(b.action==='submit_expense'&&row.owner_id===m.user_id&&['approved','ordered'].includes(row.status)){next.actualMinor=officeMoney(b.actualMinor,fail);next.paidOn=officeDate(b.date||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);status='expense_pending';}
+  if(b.action==='receipt_details'){
+   if(m.role==='reader'||(!manager&&row.owner_id!==m.user_id))fail(403,'Údaje účtenky upravuje autor nákupu nebo správce.');
+   if(['withdrawn','rejected'].includes(row.status))fail(409,'Údaje účtenky nelze upravit u zrušeného nákupu.');
+   receiptDetails(next,b,m,fail);
+  }
+  else if(b.action==='withdraw'&&row.owner_id===m.user_id&&row.status==='proposed')status='withdrawn';
+  else if(b.action==='submit_expense'&&row.owner_id===m.user_id&&['approved','ordered'].includes(row.status)){next.actualMinor=officeMoney(b.actualMinor,fail);next.paidOn=officeDate(b.date||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='expense_pending';}
   else{
    if(!manager)fail(403,'Nákupy schvaluje správce.');
    if(b.action==='approve'&&row.status==='proposed')status='approved';
    else if(b.action==='order'&&row.status==='approved')status='ordered';
    else if(b.action==='reject'&&['proposed','approved','ordered','expense_pending'].includes(row.status)){if(!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod zamítnutí.');next.decisionReason=cleanText(b.reason,1000);status='rejected';}
    else if(b.action==='buy'&&['approved','ordered','expense_pending'].includes(row.status)){
-    next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);status='bought';
+    next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='bought';
     extra.push(officePurchaseLedger(env,m,row,next,op));
     extra.push(...await officeAdvanceApproval(env,m,row,next.actualMinor,op,fail));
    }else fail(409,'Tuto změnu stav nákupu neumožňuje.');
   }
  }else{
   if(!manager)fail(403,'Finance spravuje správce.');
+  if(data.jobPayment)fail(409,'Platbu zakázky nelze stornovat bez kontrolované opravy.');
   if(data.financeId)fail(400,'Tato platba je propojená s pohledávkou nebo závazkem. Otevřete původní doklad; jeho úhrady nelze měnit samostatně.');
   if(b.action==='pay'&&row.status==='expected'){status='paid';next.date=officeDate(b.date||officeToday(),fail);next.expectedDate=data.date;}
   else if(b.action==='void'&&row.status!=='void'){if(data.purchaseId)fail(400,'Výdaj vznikl schválením nákupu. Opravu zaznamenejte samostatným příjmem s odkazem na nákup.');if(!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod storna.');status='void';next.voidReason=cleanText(b.reason,1000);}
   else fail(409,'Tato změna platby není dostupná.');
  }
- const saved=await officeUpdate(env,m,row,status,next,b.version,op,b.action,fail,extra);return json({record:officeDTO(saved)});
+ const saved=await officeUpdate(env,m,row,status,next,b.version,op,b.action,fail,extra,jobId);return json({record:officeDTO(saved)});
 }

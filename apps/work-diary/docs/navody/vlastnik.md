@@ -72,3 +72,7 @@ Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
 Po schválení otevřete náhled zákaznického dokumentu. Odeslání e-mailem vyžaduje samostatné potvrzení příjemce a konkrétního PDF. Interní výkaz nelze touto cestou odeslat zákazníkovi. Nastavte logo a firemní údaje, šablony a hodinovou sazbu; žádné výchozí skutečné ceny se nevytvářejí.
 
 [Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).
+
+## Web 0.8.6 – pokladna a platby
+
+Finance → Pokladna a platby: potvrďte skutečné převzetí hotovosti, zkontrolujte uzávěrky terminálů a neuhrazené faktury. Interní předání se nezapočítává do příjmů. Detaily a omezení v [návodu verze](../RELEASE-WEB-0.8.6.md).

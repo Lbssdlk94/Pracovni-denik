@@ -3,7 +3,7 @@ test('Finance starts with four summaries and separate workspaces, and never offe
  let session={permissions:{manage:true},user:{id:'owner',role:'owner'}};
  const data={items:[],records:[],report:{monthly:{'2026-12':{income:100000,expense:50000}},receivables:30000,payables:40000,forecast:{},byDiscipline:{},jobResults:[]}};
  const ui=createOfficeFinanceUI({db:{},getSession:()=>session,getData:()=>data,getOptions:()=>({}),getMonth:()=>'2026-12',onPaint(){},esc:v=>String(v??'')});
- const html=ui.markup();assert.match(html,/Přijato v měsíci/);assert.match(html,/Zaplaceno v měsíci/);assert.match(html,/Zákazníci mají zaplatit/);assert.match(html,/Firma má zaplatit/);assert.equal((html.match(/data-finance-view=/g)||[]).length,6);
+ const html=ui.markup();assert.match(html,/Přijato v měsíci/);assert.match(html,/Zaplaceno v měsíci/);assert.match(html,/Zákazníci mají zaplatit/);assert.match(html,/Firma má zaplatit/);assert.equal((html.match(/data-finance-view=/g)||[]).length,7);assert.match(html,/Pokladna a platby/);
  session={permissions:{manage:false},user:{id:'worker',role:'worker'}};assert.equal(ui.markup(),'');data.items=[{id:'own-advance',kind:'advance',status:'active',data:{title:'Moje záloha',givenMinor:10000,spentMinor:0,returnedMinor:0}}];data.pendingExpenses=[{id:'my-expense',title:'Koupené ventily',actualMinor:5000,paidOn:'2026-12-02'}];const personal=ui.markup({personal:true});assert.match(personal,/data-finance-report="own-advance"/);assert.match(personal,/Koupené ventily/);assert.match(personal,/Čeká na schválení/);assert.doesNotMatch(personal,/data-finance-action=/);assert.match(personal,/Moje nákupní zálohy/);assert.doesNotMatch(personal,/data-finance-new|data-finance-export|Zákazníci mají zaplatit/);
 });
 

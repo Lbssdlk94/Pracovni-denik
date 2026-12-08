@@ -1,4 +1,4 @@
-import {createDocumentUI} from './document-ui.js?v=documents-v085';
+import {createDocumentUI} from './document-ui.js?v=finance-v086';
 import {DOCUMENT_STATES,DOCUMENT_TYPES,documentSignatureHash} from './document-model.js?v=documents-v085';
 import {createFormChargePicker} from './form-charge-picker.js?v=pricing-v084';
 import {normalizeChargeCatalog,chargeMoney,chargeTotal} from './form-charge-model.js?v=pricing-v084';
@@ -6,7 +6,7 @@ import {FORM_FIELD_TYPES,FORM_KINDS,normalizeFormTemplate,formQuestionVisible,va
 import {createMaterialPicker} from './material-picker.js?v=stock-v083';
 import {attachFormDraft} from './form-drafts.js?v=draft-recovery-v1';
 import {bindDialogBack} from './view-back-stack.js';
-import {downloadFormPDF} from './forms-pdf.js?v=documents-v085';
+import {downloadFormPDF} from './forms-pdf.js?v=finance-v086';
 export function createFormsUI({db,esc,getSession,showModal,modal,toast,onMaterials=()=>{},onCompanies=()=>{},onPhotos=null}){
  let templates=[],epoch=0;const documentsUI=createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument:async record=>{const data=await db.jobForms(record.jobId);await openDocument(data.documents.find(d=>d.id===record.id),data,async()=>{modal.close();await bind();});}});
  const manager=()=>!!getSession()?.permissions.manage;

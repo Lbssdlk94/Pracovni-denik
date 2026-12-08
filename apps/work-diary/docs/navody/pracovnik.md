@@ -60,3 +60,7 @@ Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
 Otevřete zakázku → Formuláře a protokoly. Zkontrolujte skutečný čas, materiál a sklad, doplňte práci, fotografie a podpis podle šablony. Uložení uchová koncept; předání požádá o schválení. Offline stav označuje čekající synchronizaci, ceny nejsou konečné do potvrzení serverem. Podpis po změně obsahu zopakujte.
 
 [Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).
+
+## Web 0.8.6 – platby a účtenky
+
+V detailu přidělené zakázky evidujte pouze skutečně přijatou hotovost či platbu kartou. U nákupu vyplňte stav papírové účtenky a přiložte fotku. Předání hotovosti potvrzuje vedení. [Návod verze](../RELEASE-WEB-0.8.6.md).

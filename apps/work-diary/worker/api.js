@@ -10,6 +10,7 @@ import {handleForms} from './forms.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {handleOffice} from './office.js';
 import {handleOfficeFinance} from './office-finance.js';
+import {handleJobPayments} from './job-payments.js';
 import {handleTeamOffice} from './team-office.js';
 import {handleDashboard} from './dashboard.js';
 import {validateRolePreviewRequest,denyRolePreviewMutation} from './role-preview.js';
@@ -312,6 +313,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path.startsWith('/api/subscriptions')||path.startsWith('/api/tariffs')){const {features}=await featureSettingsOnce();if(!features.subscriptions||!features.jobs||!features.customers)fail(403,'Předplatné, zákazníci nebo zakázky jsou v nastavení vypnuté.',{code:'subscriptions_disabled'});const response=await handleSubscriptions(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});if(method!=='GET')deliver();return response;}
     if(path==='/api/notifications'||path.startsWith('/api/notifications/')){const {features}=await featureSettingsOnce();if(!features.notifications&&!(method==='GET'&&['/api/notifications/subscription','/api/notifications/preferences','/api/notifications/native/config','/api/notifications/native'].includes(path))&&!(method==='DELETE'&&['/api/notifications/subscription','/api/notifications/native'].includes(path)))fail(403,'Upozornění jsou v nastavení týmu vypnutá.');const response=await handleNotifications(request,env,m,{body,fail,json,one,all,execute,features});if(method==='GET'&&path==='/api/notifications'&&!request.headers.get('x-work-diary-preview-role'))deliver();return response;}
     if(path==='/api/customers'||path.startsWith('/api/customers/')){const {features}=await featureSettingsOnce();if(!features.customers)fail(403,'Seznam zákazníků je v nastavení týmu vypnutý.');const response=await handleCustomers(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,features,checkGeocodeRate,boundedBytes});if(!['GET','HEAD'].includes(method))deliver();return response;}
+    if(path==='/api/job-payments'||path.startsWith('/api/job-payments/')){const {features}=await featureSettingsOnce();if(features.jobs===false||features.finances===false)fail(403,'Finanční evidence není dostupná.');return await handleJobPayments(request,env,m,{body,fail,json,validId,cleanText,boundedBytes,features});}
     if(path==='/api/office-finance'||path.startsWith('/api/office-finance/'))return await handleOfficeFinance(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
     if(path==='/api/team-office'||path.startsWith('/api/team-office/'))return await handleTeamOffice(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
     const officeRequest=async()=>handleOffice(request,env,m,{fail,json,body,cleanText,validId,boundedBytes,features:(await featureSettingsOnce()).features});

@@ -1,6 +1,13 @@
 # Změny webové aplikace
 
-## 0.8.5 – Výkazy, formuláře a protokoly (připraveno k revizi, nenasazeno)
+## 0.8.6 – Finance, platby, pokladna a účtenky (k revizi, nenasazeno)
+
+- Evidence přijatých plateb s historií, kombinovanou a částečnou úhradou a vazbou na existující výkaz/fakturu.
+- Hotovost techniků, potvrzené předání vedení a denní uzávěrky terminálů bez dvojího příjmu.
+- Lokální úprava fotografií účtenek, způsoby plateb a stav papírových dokladů.
+- [Dokumentace a ověření](docs/RELEASE-WEB-0.8.6.md).
+
+## 0.8.5 – Výkazy, formuláře a protokoly (PR #54 sloučen, nenasazeno)
 
 - Sedm šablon pro každý obor, společný podklad materiálu a archiv dokumentů.
 - Skutečný a účtovaný čas jednotlivých techniků, nastavitelné zaokrouhlení a serverové ceny.

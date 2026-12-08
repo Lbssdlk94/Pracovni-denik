@@ -72,3 +72,7 @@ Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
 Spravujte firemní šablony a sazbu práce ve Výkazy a protokoly. Přidělte odpovědného správce, zkontrolujte čas, materiál a podpis před schválením. Historické revize zůstanou dostupné. E-mailové odeslání zůstává vyhrazeno vlastníkovi.
 
 [Podrobný postup a omezení](../RELEASE-WEB-0.8.5.md).
+
+## Web 0.8.6 – pokladna a platby
+
+Finance → Pokladna a platby: potvrďte skutečné převzetí hotovosti, zkontrolujte uzávěrky terminálů a neuhrazené faktury. Interní předání se nezapočítává do příjmů. Detaily a omezení v [návodu verze](../RELEASE-WEB-0.8.6.md).
