@@ -45,7 +45,8 @@
 .inquiry-table th{color:var(--pd-forest);background:var(--pd-sage-soft)}
 .inquiry-table button.linkish{color:var(--pd-forest)}
 .inquiry-filters :is(input,select){background:var(--pd-surface);color:var(--pd-text);border-color:var(--pd-gray);border-radius:12px}
-@media(prefers-color-scheme:dark){.inquiry-cards .inquiry-badge.is-new{background:var(--pd-warning-soft);color:var(--pd-warning)}}
+@media not all /* 0.8.0: dark paused; restore (prefers-color-scheme:dark) */{.inquiry-cards .inquiry-badge.is-new{background:var(--pd-warning-soft);color:var(--pd-warning)}}
+
 
 
 /* Compact inquiry directory; public inquiry form and dashboard alert unchanged. */

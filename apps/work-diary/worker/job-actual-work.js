@@ -1,20 +1,17 @@
 import {jobAssignedIds} from './assignments.js';
 import {attendanceInstant,attendanceLocal} from '../web/attendance-model.js';
+import {handleJobTime} from './job-time.js';
 const actualWorkManager=m=>['owner','administrator','admin'].includes(m.role);
+// Compatibility API for assistant 0.6: the existing time ledger remains authoritative.
 export async function handleJobActualWork(request,env,m,h,job){
  const {json,body,fail}=h;
  if(!job)fail(404,'Zakázka nebyla nalezena.');
  if(h.features?.attendance===false)fail(403,'Docházka je vypnutá.');
- if(request.method==='GET'){
-   const rows=JSON.parse(job.actual_work||'[]').filter(r=>actualWorkManager(m)||r.userId===m.user_id);
-   const records=[];
-   for(const row of rows){
-     const shift=await env.DB.prepare('SELECT id,user_name,start_at,end_at,deleted_at FROM attendance_shifts WHERE id=? AND user_id=?').bind(row.shiftId,row.userId).first();
-     const valid=!!shift&&shift.deleted_at==null&&shift.end_at!=null&&shift.start_at<=row.startAt&&shift.end_at>=row.endAt;
-     records.push({...row,userName:shift?.user_name||row.userName,valid});
-   }
-   return json({records,version:job.version});
- }
+ const records=async()=>{
+  const rows=(await env.DB.prepare("SELECT i.*,s.end_at AS shift_end,s.start_at AS shift_start,s.deleted_at AS shift_deleted FROM job_time_intervals i LEFT JOIN attendance_shifts s ON s.id=i.shift_id AND s.user_id=i.user_id WHERE i.job_id=? AND i.kind='work' AND (?=1 OR i.user_id=?) ORDER BY i.start_at").bind(job.id,actualWorkManager(m)?1:0,m.user_id).all()).results;
+  return rows.map(r=>({id:r.id,userId:r.user_id,userName:r.user_name,shiftId:r.shift_id,startAt:r.start_at,endAt:r.end_at,date:attendanceLocal(r.start_at).slice(0,10),recordedBy:r.created_by,recordedAt:r.created_at,valid:r.end_at!=null&&r.shift_deleted==null&&r.shift_end!=null&&r.shift_start<=r.start_at&&r.shift_end>=r.end_at}));
+ };
+ if(request.method==='GET')return json({records:await records(),version:job.version});
  if(request.method!=='POST')fail(405,'Nepodporovaná operace.');
  if(!actualWorkManager(m))fail(403,'Skutečnou práci přiřazuje k zakázce správce.');
  const input=await body(request,4000);
@@ -22,16 +19,16 @@ export async function handleJobActualWork(request,env,m,h,job){
  let startAt,endAt;
  try{startAt=attendanceInstant(input.start);endAt=attendanceInstant(input.end);}catch(e){fail(400,e.message);}
  if(endAt<=startAt||endAt>Date.now()||input.start.slice(0,10)!==input.end.slice(0,10))fail(400,'Zadejte skutečný ukončený úsek práce v jednom dni.');
- const shift=await env.DB.prepare('SELECT * FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND end_at IS NOT NULL AND start_at<=? AND end_at>=? LIMIT 1').bind(input.userId,startAt,endAt).first();
+ const shift=await env.DB.prepare('SELECT id FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND end_at IS NOT NULL AND start_at<=? AND end_at>=? LIMIT 1').bind(input.userId,startAt,endAt).first();
  if(!shift)fail(400,'Úsek musí ležet v uzavřené docházkové směně pracovníka.');
- const records=JSON.parse(job.actual_work||'[]');
- if(records.length>=300)fail(400,'Byl dosažen limit záznamů práce.');
- const record={id:crypto.randomUUID(),userId:input.userId,userName:shift.user_name,shiftId:shift.id,startAt,endAt,date:attendanceLocal(startAt).slice(0,10),recordedBy:m.user_id,recordedAt:Date.now()};
- const result=await env.DB.prepare(`UPDATE jobs SET actual_work=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0
- AND EXISTS(SELECT 1 FROM attendance_shifts WHERE id=? AND user_id=? AND deleted_at IS NULL AND start_at<=? AND end_at>=?)
- AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))
- AND NOT EXISTS(SELECT 1 FROM jobs j,json_each(j.actual_work) r WHERE j.deleted=0 AND json_extract(r.value,'$.userId')=? AND json_extract(r.value,'$.startAt')<? AND json_extract(r.value,'$.endAt')>?)`)
- .bind(JSON.stringify([...records,record]),Date.now(),m.user_id,job.id,job.version,shift.id,input.userId,startAt,endAt,m.user_id,input.userId,endAt,startAt).run();
- if(!result.meta.changes)fail(409,'Úsek se překrývá s již zapsanou prací, nebo se změnila zakázka či docházka.');
- return json({record,version:job.version+1});
+ const overlap=await env.DB.prepare('SELECT id FROM job_time_intervals WHERE user_id=? AND start_at<? AND COALESCE(end_at,suspended_at,9223372036854775807)>? LIMIT 1').bind(input.userId,endAt,startAt).first();
+ if(overlap)fail(409,'Úsek se překrývá s již evidovanou pracovní dobou.');
+ const id=crypto.randomUUID(),proposal=crypto.randomUUID();
+ const call=async(path,value)=>{
+  const req=new Request(new URL('/api/jobs/'+encodeURIComponent(job.id)+'/time/'+path,request.url),{method:'POST',headers:request.headers,body:JSON.stringify(value)});
+  const result=await handleJobTime(req,env,m,h);if(!result.ok){const data=await result.json();fail(result.status,data.error||'Pracovní dobu nelze uložit.');}
+ };
+ await call('proposals',{operationId:proposal,intervalId:id,userId:input.userId,version:0,kind:'work',startAt,endAt,reason:'Ruční přiřazení práce z uzavřené docházkové směny správcem'});
+ await call('reviews/'+proposal,{operationId:crypto.randomUUID(),decision:'approve',note:'Potvrzeno správcem při přiřazení úseku práce'});
+ return json({record:(await records()).find(r=>r.id===id),version:job.version});
 }

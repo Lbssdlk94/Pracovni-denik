@@ -16,6 +16,7 @@
 @media(max-width:760px){.fleet-workspace .fleet-card{padding:14px}}
 
 
+
 /* Fleet overview: identity, key metrics and quick actions. */
 #vehicles .fleet-directory-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 #vehicles .fleet-directory-title h1{font-size:30px;letter-spacing:-.8px;color:var(--pd-forest);margin:0}
@@ -38,4 +39,4 @@
 #vehicles .fleet-vehicle-photo img{height:clamp(140px,30vw,250px)}
 #vehicles .fleet-entries .fleet-entry{padding:10px 0}
 @media(min-width:900px){#vehicles .fleet-selection{max-width:760px}#vehicles .fleet-quick-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(prefers-color-scheme:dark){#vehicles .fleet-directory-title .primary,#vehicles .fleet-quick-actions .primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}}
+@media not all /* 0.8.0: dark paused; restore (prefers-color-scheme:dark) */{#vehicles .fleet-directory-title .primary,#vehicles .fleet-quick-actions .primary{background:#b5dec9;color:#102b22;border-color:#b5dec9}}

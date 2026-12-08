@@ -1,6 +1,6 @@
 // One job can keep several work days. A missing schedule stays a normal single-day job.
 import {durationLabel, termSpan} from './planning-model.js?v=workspace-roles-v1';
-import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=workspace-roles-v1';
+import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 const WEEKDAYS = ['neděle','pondělí','úterý','středa','čtvrtek','pátek','sobota'];
 
 export function shiftDate(iso, days){
@@ -40,7 +40,7 @@ function rowMarkup(term, index, people, esc){
       <label class="field">Stav<select data-term-status><option value="planned" ${(term.status||'planned')==='planned'?'selected':''}>Naplánováno</option><option value="done" ${term.status==='done'?'selected':''}>Dokončeno</option></select></label>
     </div>
     ${durationPickerMarkup({prefix:'term-'+index, start:term.start||'07:00', end:term.end||'15:00', esc, term:true})}
-    <label class="field">Pracovníci<select data-term-people multiple size="${Math.min(4, Math.max(people.length, 1))}">${people.map(person=>`<option value="${esc(person.id)}" ${selected.has(person.id)?'selected':''}>${esc(person.name)}</option>`).join('')}</select></label>
+    <label class="field">Pracovníci<select data-term-people multiple size="${Math.min(4, Math.max(people.length, 1))}">${people.map(person=>`<option value="${esc(person.id)}" ${selected.has(person.id)?'selected':''} data-no-i18n>${esc(person.name)}</option>`).join('')}</select></label>
     <label class="field">Poznámka<input data-term-note maxlength="300" value="${esc(term.note||'')}" placeholder="Např. jiná zakázka, kratší den"></label>
     <button class="btn ghost" type="button" data-term-remove>Odebrat den</button>
   </div>`;

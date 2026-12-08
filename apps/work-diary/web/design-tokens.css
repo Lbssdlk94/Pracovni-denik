@@ -58,7 +58,7 @@
 }
 
 /* Shared system dark appearance, including browser-native form controls. */
-@media(prefers-color-scheme:dark){
+@media not all /* 0.8.0: dark paused; restore (prefers-color-scheme:dark) */{
  :root{
  color-scheme:dark;
  --pd-background:#101b18;

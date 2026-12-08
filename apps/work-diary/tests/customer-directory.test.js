@@ -19,15 +19,15 @@ test('Explicit source IDs keep same-name people separate; conflicting group data
  const conflict=readImportSheet('ID zákazníka;Jméno;Adresa;Fakturační adresa\nA;Novák;Lipová 1;Fakturační 1\nA;Novák;Lesní 2;Fakturační 2');assert.match(conflict.error,/fakturační/);
  const raw=readImportSheet('ID mWork;Zákazník;Telefon;Další kontakty;Adresa;Další adresy;Kategorie\nid-1;Novák;+420 000000001\u202c;Paní Nováková +420 777111222 (Manželka);Lesní 1;Lipová 2 [Chata];Dodavatel');assert.equal(raw.records[0].phone,'+420 000000001');assert.equal(raw.records[0].contacts[1].note,'Manželka');assert.equal(raw.records[0].addresses[1].label,'Chata');assert.deepEqual(raw.records[0].disciplines,[]);
 });
-test('Supplier contacts use the shared customer API and do not create gardens',async()=>{
+test('Rich import uses current shared customer API and supplier contacts do not create gardens',async()=>{
  const env=await ready();try{
-  const created=await call(env,'/api/customers/dodavatel',people.owner,'PUT',{version:0,name:'Dodavatel Novák',phones:[{id:'p1',number:'777111222'}],addresses:[{id:'a1',address:'Lesní 1',city:'Plzeň'}],contacts:[{id:'c1',name:'Majitel',email:'majitel@example.cz'},{id:'c2',name:'Správce',email:'spravce@example.cz'}],contactKind:'supplier',discipline:'garden'});assert.equal(created.status,200,JSON.stringify(created.body));
-  assert.equal(created.body.customer.contactKind,'supplier');assert.equal(created.body.customer.contacts.length,2);
-  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM gardens').get().n,0);
-  env.sqlite.prepare("INSERT OR IGNORE INTO customer_disciplines VALUES('dodavatel','garden')").run();
-  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM customer_disciplines WHERE customer_id=?').get('dodavatel').n,1);
-  assert.equal((await call(env,'/api/customers?contactKind=supplier&discipline=garden')).body.customers.length,1);
-  assert.equal((await call(env,'/api/customers?contactKind=customer')).body.customers.length,0);
+  const p=await call(env,'/api/assistant',people.owner,'POST',{file:{name:'z.csv',text:richCSV(10)}});assert.ok(p.body.confirm,JSON.stringify(p.body));
+  let r=await call(env,'/api/assistant',people.owner,'POST',{confirmId:p.body.confirm.id});while(r.body.continueImport)r=await call(env,'/api/assistant',people.owner,'POST',{confirmId:r.body.confirm.id});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.importProgress.saved,10);
+  const rows=env.sqlite.prepare('SELECT * FROM customers').all();assert.equal(rows.length,10);assert.equal(JSON.parse(rows[0].contacts).length,2);assert.equal(JSON.parse(rows[0].addresses).length,2);assert.equal(env.sqlite.prepare('SELECT count(*) n FROM gardens').get().n,5);
+  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM customer_disciplines').get().n,20);
+  assert.equal((await call(env,'/api/customers?contactKind=supplier&discipline=both')).body.customers.length,5);
+  const again=await call(env,'/api/assistant',people.owner,'POST',{file:{name:'z.csv',text:richCSV(10)}});assert.equal(again.body.confirm,null);
  }finally{env.sqlite.close();}
 });
 test('Archiving affects only directory listings; direct/job links remain, and old clients retain extra fields',async()=>{

@@ -32,3 +32,17 @@ zajistit soukromé úložiště, oprávnění a dohledatelný stav nahrávání.
 
 Nasazení je samostatný krok. Nejsou nutné migrace dat. Návrat celé změny
 lze provést revertem tohoto commitu a znovunasazením předchozí verze.
+
+## Provozní větev Cloudflare
+
+Přenos do `migration/cloudflare-test-9e80f6c` zachovává provozní funkce,
+vícedenní termíny, připojení DB/R2, Access i sestavovací postup. Rozsah zakázky
+je v kroku Naplánování. Odložené plánování přepne rozsah na jednodenní, aby
+se rozpracovaný harmonogram omylem neodeslal.
+
+Prošla prohlížečová zkouška v šířkách 1440 a 390 px: validace zákazníka,
+ruční i známý zákazník, předvyplněná jediná adresa a kontakt, další adresa,
+návrat mezi kroky, přepnutí formuláře, vícedenní termíny a odložení plánování,
+kontrola a skutečné uložení do izolované testovací DB. Prošlo 12 cílených
+testů zakázek, adres, typů a offline souborů. Sestavení pro Cloudflare bylo
+ověřeno v izolované DB/R2.

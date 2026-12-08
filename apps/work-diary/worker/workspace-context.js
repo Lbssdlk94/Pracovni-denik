@@ -1,3 +1,4 @@
+import {localCompanyContext} from './companies.js';
 import {driveOpen} from './drive-core.js';
 import {normalizeFeatures} from '../web/features.js';
 import {tenantFeaturePolicy} from './tenant-platform.js';
@@ -8,6 +9,11 @@ export function workspacePreferenceKey(env,key){return env.WORKSPACE_SETTINGS_PR
 // Only licensing settings change by organization. DB/R2/auth/encryption stay canonical.
 export async function workspaceRequestContext(env,request,member,all=false){
  const workspace=await env.DB.prepare("SELECT id FROM workspaces WHERE state IN ('active','read_only') LIMIT 1").first();if(!workspace)return env;
+ const local=await localCompanyContext(env,request,member);if(local){
+  const policy=await tenantFeaturePolicy(env,normalizeFeatures(JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key='features'").first())?.value||'null')));
+  for(const context of local.contexts){context._workspaceLicenseActive=policy.license?.active??true;await env.DB.prepare('UPDATE workspace_organization_policies SET active=?,expires_at=?,features=?,max_users=?,checked_at=? WHERE organization_id=?').bind(Number(policy.license?.active??true),policy.license?.expiresAt||Date.now()+300000,JSON.stringify(policy.features),policy.license?.maxUsers||100,Date.now(),context.WORKSPACE_ORGANIZATION_ID).run();}
+  return all?local.contexts:local.selected;
+ }
  const physical=(await env.DB.prepare("SELECT instance_id FROM installation_state WHERE singleton='primary'").first()).instance_id;
  const organizations=(await env.DB.prepare('SELECT * FROM workspace_organizations WHERE workspace_id=? ORDER BY discipline').bind(workspace.id).all()).results;
  const ingress=env.WORKSPACE_ENTRY_ID||physical;let selected=organizations.find(org=>org.installation_id===ingress);

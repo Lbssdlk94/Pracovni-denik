@@ -14,7 +14,7 @@ INSTALLATION_ID = "inst-workdiary-cf-test-20261127"
 binding = "DB"
 database_name = "work-diary-test-db"
 database_id = "ad96137f-8be3-4450-92b5-95f7ba5bfb3c"
-migrations_dir = "drizzle"
+migrations_dir = "cloudflare-migrations"
 
 [[r2_buckets]]
 binding = "BUCKET"
@@ -24,3 +24,6 @@ bucket_name = "work-diary-test-files"
 
 [triggers]
 crons = ["* * * * *"]
+
+[ai]
+binding = "AI"

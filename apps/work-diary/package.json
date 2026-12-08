@@ -17,22 +17,25 @@
     "test:operations-worker": "node scripts/test-operations-worker.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "test:administrator-worker": "node scripts/test-administrator-worker.mjs",
-    "test:dispatch-worker": "node scripts/test-dispatch-worker.mjs"
+    "test:dispatch-worker": "node scripts/test-dispatch-worker.mjs",
+    "check:i18n": "node scripts/check-ui-translations.mjs"
   },
   "devDependencies": {
+    "acorn": "^8.15.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "^0.45.2",
-    "miniflare": "^4.20260730.0",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "miniflare": "^4.20260730.0"
   },
   "dependencies": {
-    "leaflet": "1.9.4",
+    "@noble/hashes": "2.4.0",
     "jspdf": "4.2.1",
-    "@noble/hashes": "2.4.0"
+    "leaflet": "1.9.4"
   },
   "overrides": {
     "undici": "7.29.1",
     "sharp": "0.35.5",
     "esbuild": "0.25.12"
-  }
+  },
+  "version": "0.8.0"
 }

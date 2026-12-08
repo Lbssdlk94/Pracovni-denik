@@ -12,3 +12,9 @@ test('Job finances list invoices even when their job has no financial card',()=>
  const ui=createOfficeFinanceUI({db:{},getSession:()=>({permissions:{manage:true},user:{id:'owner',role:'owner'}}),getData:()=>data,getOptions:()=>({}),getMonth:()=>'2026-12',onPaint(){},esc:v=>String(v??'')});
  const tab={dataset:{financeView:'contracts'}};ui.bind({querySelector(){return null;},querySelectorAll(selector){return selector==='[data-finance-view]'?[tab]:[];}});tab.onclick();const html=ui.markup();assert.match(html,/FV-1/);assert.match(html,/Zahrada Novák/);assert.match(html,/data-finance-invoices="job-without-card"/);assert.match(html,/PDF chybí/);
 });
+
+test('Manager can add a purchase only to active advances, retaining assignment of recorded purchases',()=>{
+ const data={items:[{id:'active-advance',kind:'advance',status:'active',beneficiaryName:'Petr',data:{title:'Materiál',givenMinor:100000,spentMinor:0,returnedMinor:0}},{id:'closed-advance',kind:'advance',status:'closed',data:{title:'Uzavřeno'}}],records:[],report:{}};
+ const ui=createOfficeFinanceUI({db:{},getSession:()=>({permissions:{manage:true},user:{id:'owner',role:'owner'}}),getData:()=>data,getOptions:()=>({}),getMonth:()=>'2026-12',onPaint(){},esc:v=>String(v??'')});
+ const tab={dataset:{financeView:'advances'}};ui.bind({querySelector(){return null;},querySelectorAll:s=>s==='[data-finance-view]'?[tab]:[]});tab.onclick();const html=ui.markup();assert.match(html,/data-finance-report="active-advance"/);assert.match(html,/Přidat nákup/);assert.match(html,/Přiřadit nákup/);assert.doesNotMatch(html,/data-finance-report="closed-advance"/);
+});

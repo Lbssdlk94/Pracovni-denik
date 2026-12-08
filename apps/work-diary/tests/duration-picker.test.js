@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {extname, join} from 'node:path';
 import {createRequire} from 'node:module';
 import {durationChoiceResult, durationFromParts, durationLabel, plannedEnd, termSpan} from '../web/planning-model.js';
@@ -68,9 +68,10 @@ test('Job and multi-day forms offer hour choices and keep the minute field hidde
   ]}, people, esc);
   assert.match(schedule, /Celková plánovaná délka: 10 hodin 30 minut/);
   assert.match(schedule, /Odpracováno:/);
-  const planner = readFileSync('web/planning-fields.js', 'utf8');
-  assert.match(planner, /durationPickerMarkup/);
-  assert.match(planner, /data-duration-total/);
+  const assistant = readFileSync('web/assistant-ui.js', 'utf8');
+  assert.match(assistant, /durationPickerMarkup/);
+  assert.match(assistant, /data-duration-total/);
+  assert.doesNotMatch(assistant, /aria-label="Do"/);
 });
 
 test('Picker clicks store minutes and rewrite each day end without touching worked time', async t=>{
@@ -107,7 +108,7 @@ test('Picker clicks store minutes and rewrite each day end without touching work
   await new Promise(resolve=>server.listen(0, '127.0.0.1', resolve));
   let browser;
   try{
-    browser = await chromium.launch({args:['--no-sandbox']});
+    browser = await chromium.launch({executablePath:existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined,args:['--no-sandbox']});
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error=>errors.push(String(error)));

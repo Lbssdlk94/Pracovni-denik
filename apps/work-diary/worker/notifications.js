@@ -1,3 +1,4 @@
+import {runAttendanceRules} from './attendance-policy.js';
 import {workspaceTransferFrozen} from './workspace-transfer-control.js';
 import {apnsConfiguration,apnsDeviceToken,sendAPNs} from './apns.js';
 import {workspacePreferenceKey,workspaceScheduledContexts} from './workspace-context.js';
@@ -8,9 +9,13 @@ import {pushBytes,pushEndpoint,sendWebPush,pushDiagnostic} from './web-push.js';
 import {dispatchScope,dispatchScheduledMessages} from './dispatch.js';
 // Recheck access on every inbox read, mark-read and delivery, including assignment/role changes.
 const notificationDispatchAccess=`EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=n.resource_id AND msg.author_id<>actor.user_id AND ${dispatchScope('actor')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
+const manualInquiryAccess="(n.kind='inquiry_new' AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM work_inquiries r WHERE r.id=n.resource_id AND "+workspaceDisciplineSql('r.discipline','actor','notifications')+"))";
 const notificationAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=n.user_id AND (
- (n.kind='dispatch_message' AND ${notificationDispatchAccess}) OR
- (n.kind='job_break_reminder' AND actor.role IN ('owner','administrator','admin','worker') AND EXISTS(SELECT 1 FROM job_time_intervals i JOIN jobs j ON j.id=i.job_id JOIN attendance_shifts shift ON shift.id=i.shift_id WHERE i.user_id=actor.user_id AND i.job_id=n.resource_id AND n.event_key='job-break:'||i.id AND i.kind='break' AND i.end_at IS NULL AND shift.end_at IS NULL AND shift.deleted_at IS NULL AND j.deleted=0 AND j.service_approval='confirmed' AND j.status NOT IN ('done','incomplete') AND ${workspaceDisciplineSql('j.discipline','actor','jobs')} AND (j.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=actor.user_id) OR actor.role IN ('owner','administrator','admin')))) OR
+ ${manualInquiryAccess} OR (n.kind='dispatch_message' AND ${notificationDispatchAccess}) OR
+ (n.kind='attendance_start_reminder' AND n.resource_id=actor.user_id AND NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=actor.user_id AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL)) OR
+ (n.kind='attendance_end_reminder' AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.id=n.resource_id AND s.user_id=actor.user_id AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL)) OR
+ (n.kind='attendance_missing_departure' AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.id=n.resource_id AND s.deleted_at IS NULL AND s.review_state='pending' AND (s.user_id=actor.user_id OR actor.role IN ('owner','administrator','admin')))) OR
+ (n.kind='job_break_reminder' AND actor.role IN ('owner','administrator','admin','worker') AND EXISTS(SELECT 1 FROM job_time_intervals i JOIN jobs j ON j.id=i.job_id JOIN attendance_shifts shift ON shift.id=i.shift_id WHERE i.user_id=actor.user_id AND i.job_id=n.resource_id AND n.event_key='job-break:'||i.id AND i.kind='break' AND i.end_at IS NULL AND i.suspended_at IS NULL AND shift.end_at IS NULL AND shift.suspended_at IS NULL AND shift.deleted_at IS NULL AND j.deleted=0 AND j.service_approval='confirmed' AND j.status NOT IN ('done','incomplete') AND ${workspaceDisciplineSql('j.discipline','actor','jobs')} AND (j.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=actor.user_id) OR actor.role IN ('owner','administrator','admin')))) OR
  (n.kind IN ('job_assigned','job_reminder','job_handoff','job_closeout_review') AND EXISTS(SELECT 1 FROM jobs j WHERE j.id=n.resource_id AND ${workspaceDisciplineSql('j.discipline','actor','jobs')} AND j.deleted=0 AND j.service_approval='confirmed' AND (n.kind<>'job_reminder' OR (j.job_type='installation' AND j.status<>'done' AND n.event_key='service-reminder:'||j.id||':'||j.due_date||':'||n.user_id)) AND ((j.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=actor.user_id)) OR actor.role IN ('owner','administrator','admin')))) OR
  (n.kind IN ('job_status','job_material') AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM jobs j WHERE j.id=n.resource_id AND ${workspaceDisciplineSql('j.discipline','actor','jobs')} AND j.deleted=0)) OR
  (n.kind IN ('job_time_request','job_time_review') AND EXISTS(SELECT 1 FROM jobs j WHERE j.id=n.resource_id AND j.deleted=0 AND ${workspaceDisciplineSql('j.discipline','actor','jobs')} AND ((n.kind='job_time_request' AND actor.role IN ('owner','administrator','admin')) OR (n.kind='job_time_review' AND (actor.role IN ('owner','administrator','admin') OR ((j.assigned_to=actor.user_id OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) selected WHERE selected.value=actor.user_id)) AND j.service_approval='confirmed')))))) OR
@@ -32,7 +37,7 @@ export async function runJobBreakReminders(env,{now=Date.now()}={}){
  const scope=env.WORKSPACE_ORGANIZATION_DISCIPLINE||null;
  const result=await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
  SELECT lower(hex(randomblob(16))),n.event_key,n.user_id,n.kind,n.resource_id,'Pauza trvá déle než 30 minut','Nezapomněli jste znovu spustit práci? Otevřete zakázku a stiskněte Pokračovat.',?
- FROM (SELECT i.user_id,i.job_id resource_id,'job-break:'||i.id event_key,'job_break_reminder' kind FROM job_time_intervals i JOIN jobs job ON job.id=i.job_id WHERE i.kind='break' AND i.end_at IS NULL AND i.start_at<=? AND (? IS NULL OR job.discipline=?)) n
+ FROM (SELECT i.user_id,i.job_id resource_id,'job-break:'||i.id event_key,'job_break_reminder' kind FROM job_time_intervals i JOIN jobs job ON job.id=i.job_id WHERE i.kind='break' AND i.end_at IS NULL AND i.suspended_at IS NULL AND i.start_at<=? AND (? IS NULL OR job.discipline=?)) n
  LEFT JOIN notification_preferences p ON p.user_id=n.user_id
  WHERE ${notificationAccess} AND ${notificationGate(flags)} AND ${notificationPreferenceGate}`).bind(now,now-30*60000,scope,scope).run();
  return {created:result.meta.changes};
@@ -40,7 +45,7 @@ export async function runJobBreakReminders(env,{now=Date.now()}={}){
 export async function runScheduledBreakReminders(env){
  if(await workspaceTransferFrozen(env))return;
  if(!(await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first()))await dispatchScheduledMessages(env);
- for(const context of await workspaceScheduledContexts(env)){await runJobBreakReminders(context);await dispatchNotifications(context);}
+ for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await dispatchNotifications(context);}
 }
 export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){const policy=await tenantPolicy(env);if(!policy.active||!policy.modules.notifications)return {sent:0,skipped:'license'};}
  const flags=(await tenantFeaturePolicy(env,normalizeFeatures(JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(workspacePreferenceKey(env,'features')).first())?.value||'{}')))).features,notificationFeatureGate=notificationGate(flags)+(env.PLATFORM_CONTROL_URL&&!flags.dispatch?" AND n.kind<>'dispatch_message'":"");

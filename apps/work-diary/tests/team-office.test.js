@@ -28,7 +28,7 @@ test('Personal leave stays private, readers can submit their own leave, and only
  const approved=(await ok(await action(e,r,'approve',people.admin))).record;
  assert.equal(approved.status,'approved');
  const availability=await ok(await call(e,'/availability?from=2026-12-01&to=2026-12-02'));
- assert.equal(availability.absences.length,1);assert.equal(JSON.stringify(availability).includes('Soukromá informace'),false);
+ assert.equal(availability.absences.length,2);assert.equal(JSON.stringify(availability).includes('Soukromá informace'),false);
  assert.equal((await call(e,'/availability',people.worker)).status,403);
  assert.equal((await action(e,r,'reject',people.owner,{reason:'Stará verze'})).status,409);
  assert.equal((await call(e,'',people.worker,'POST',{...leave(),endAt:1})).status,400);

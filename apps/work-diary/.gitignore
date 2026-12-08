@@ -6,3 +6,6 @@ node_modules/
 .env.*
 !.env.example
 .dev.vars
+
+# Generated deployment package; rebuilt from additive source migrations.
+cloudflare-migrations/

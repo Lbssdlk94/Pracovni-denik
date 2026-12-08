@@ -1,3 +1,4 @@
+import {attendanceInstant} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {jobAssignedIds} from './assignments.js';
 
@@ -38,7 +39,7 @@ function officeEvent(env,row,actor,action,operation,before=null){return env.DB.p
 async function officeInsert(env,m,row,operation,fail){
  const now=Date.now();const r=await env.DB.batch([
   env.DB.prepare('INSERT OR IGNORE INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(row.id,row.kind,m.user_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation),
-  officeEvent(env,row,m.user_id,'created',operation)
+  officeEvent(env,row,m.user_id,'created',operation),env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);
  const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',row.id);
  if(!saved)fail(409,'Operace již byla použita u jiného záznamu.');
@@ -50,7 +51,7 @@ async function officeUpdate(env,m,row,status,data,version,operation,action,fail,
  if(version!==row.version)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
  const next={...row,status,data:JSON.stringify(data)};let result;try{result=await env.DB.batch([
   env.DB.prepare('UPDATE office_records SET status=?,data=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(status,next.data,Date.now(),m.user_id,operation,row.id,version,row.status,operation),
-  officeEvent(env,next,m.user_id,action,operation,officeSnapshot(row)),...extra
+  officeEvent(env,next,m.user_id,action,operation,officeSnapshot(row)),...extra,env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);}catch(error){if(extra.length&&/office_finance_events|office_advance_purchases/.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a schválení zopakujte.');throw error;}
  if(!result[0].meta.changes)fail(409,'Záznam se změnil. Nic se nepřepsalo.');
  return officeOne(env,'SELECT * FROM office_records WHERE id=?',row.id);
@@ -64,6 +65,10 @@ async function officeExpenseAdvance(env,m,id,fail){
  const s=officeScope({...m,role:'admin'});
  const row=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND r.status='active' AND r.beneficiary_id=? AND "+s.sql,id,m.user_id,...s.args);
  if(!row)fail(403,'Výdaj lze hlásit pouze k vlastní aktivní záloze v dostupném oboru.');return row;
+}
+function officePurchaseLedger(env,m,row,data,operation){
+ const value=JSON.stringify({title:data.title,direction:'expense',amountMinor:data.actualMinor,date:data.paidOn,category:data.category,supplier:data.supplier,purchaseId:row.id,note:'Schválený nákup'});
+ return env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,'money',owner_id,discipline,job_id,'paid',?,1,?,?,?,? FROM office_records WHERE id=? AND operation_id=?").bind('expense-'+row.id,value,Date.now(),Date.now(),m.user_id,operation,row.id,operation);
 }
 async function officeAdvanceApproval(env,m,purchase,amount,operation,fail){
  const advanceId=JSON.parse(purchase.data).advanceId;if(!advanceId)return [];
@@ -92,13 +97,35 @@ async function officeConflicts(env,m,userId,data){
 export async function officeAbsencesForPlan(env,proposals){
  const exists=await officeOne(env,"SELECT 1 ok FROM sqlite_master WHERE type='table' AND name='office_records'");if(!exists)return [];
  const leaves=await officeAll(env,"SELECT owner_id,data FROM office_records WHERE kind='leave' AND status='approved'");const conflicts=[];
- for(const p of proposals){if(!p.dueDate)continue;for(const r of leaves){if(!(p.assignedTos||[]).includes(r.owner_id))continue;const d=JSON.parse(r.data),from=new Date(d.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}),to=new Date(d.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'});if(p.dueDate>=from&&p.dueDate<=to)conflicts.push({jobId:p.id,title:p.title,userId:r.owner_id,date:p.dueDate,message:'Pracovník má v tento den schválenou nepřítomnost. Zkontrolujte konkrétní hodiny.'});}}
+ for(const p of proposals){if(!p.dueDate)continue;for(const r of leaves){if(!(p.assignedTos||[]).includes(r.owner_id))continue;const d=JSON.parse(r.data),from=attendanceInstant(p.dueDate+'T'+(p.plannedStart||'00:00')),to=p.plannedStart&&p.estimatedMinutes?from+p.estimatedMinutes*60000:attendanceInstant(new Date(Date.parse(p.dueDate+'T12:00Z')+86400000).toISOString().slice(0,10)+'T00:00');if(from<d.endAt&&to>d.startAt)conflicts.push({jobId:p.id,title:p.title,userId:r.owner_id,date:p.dueDate,message:'Pracovník má v plánovaném čase schválenou nepřítomnost.'});}}
+
  return conflicts;
 }
 export async function handleTeamOffice(request,env,m,h){
  const {fail,json,body,validId,cleanText,boundedBytes}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(request.headers.get('x-work-diary-preview-role'))fail(403,'Tým a finance nejsou dostupné v náhledu role.');
  const manager=officeManager(m),s=officeScope(m);
+ if(path==='/api/team-office/advance-purchase'&&method==='POST'){
+  if(!manager)fail(403,'Nákup za pracovníka může zapsat pouze správce.');
+  const b=await body(request,16000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Zkontrolujte formulář výdaje.');
+  const id=validId(b.id),operation=validId(b.operationId),advanceId=validId(b.advanceId);
+  if(id.length>80||operation.length>60)fail(400,'Neplatná operace.');
+  const advance=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND "+s.sql,advanceId,...s.args);
+  if(!advance)fail(403,'Záloha není dostupná.');
+  const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};
+  const row={id,kind:'purchase',owner_id:advance.beneficiary_id,discipline:advance.discipline,job_id:advance.job_id,status:'bought',data:JSON.stringify(data)};
+  const same=r=>r&&r.operation_id===operation&&r.updated_by===m.user_id&&r.owner_id===row.owner_id&&r.kind===row.kind&&r.status==='bought'&&r.data===row.data&&r.discipline===row.discipline&&r.job_id===row.job_id;
+  const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);
+  if(existing){if(same(existing))return json({record:officeDTO(existing),replayed:true});fail(409,'Toto označení už patří jinému záznamu.');}
+  if(advance.status!=='active')fail(409,'Vyúčtování zálohy je uzavřené.');
+  const allocation=await officeAdvanceApproval(env,m,row,data.actualMinor,operation,fail),now=Date.now();
+  try{await env.DB.batch([
+   env.DB.prepare('INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(id,row.kind,row.owner_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation),
+   officeEvent(env,row,m.user_id,'buy',operation),officePurchaseLedger(env,m,row,data,operation),...allocation
+  ]);}catch(error){const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(same(saved))return json({record:officeDTO(saved),replayed:true});if(/constraint|office_finance_events|office_advance_purchases/i.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a nákup zopakujte.');throw error;}
+  const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(!same(saved))fail(409,'Operace již byla použita u jiného záznamu.');
+  return json({record:officeDTO(saved)});
+ }
  if(path==='/api/team-office/report-expense'&&method==='POST'){
   if(m.role==='reader')fail(403,'Výdaje mohou hlásit pracovníci, nikoli čtenář.');
   const b=await body(request,16000);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Zkontrolujte formulář výdaje.');
@@ -124,8 +151,8 @@ export async function handleTeamOffice(request,env,m,h){
  if(path==='/api/team-office/availability'&&method==='GET'){
   if(!manager)fail(403,'Dostupnost týmu spravuje správce.');
   const from=officeDate(url.searchParams.get('from')||officeToday(),fail),to=officeDate(url.searchParams.get('to')||from,fail);if(to<from||Date.parse(to)-Date.parse(from)>92*86400000)fail(400,'Vyberte nejvýše tři měsíce.');
-  const rows=await officeAll(env,"SELECT r.*,m.name owner_name FROM office_records r JOIN members m ON m.user_id=r.owner_id WHERE r.kind='leave' AND r.status='approved'");
-  return json({absences:rows.filter(r=>{const d=JSON.parse(r.data);return new Date(d.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})<=to&&new Date(d.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})>=from;}).map(r=>({id:r.id,userId:r.owner_id,name:r.owner_name,...officeInterval(JSON.parse(r.data),fail),label:'Nedostupný'}))});
+  const access=officeScope(m);const rows=await officeAll(env,"SELECT r.*,m.name owner_name FROM office_records r JOIN members m ON m.user_id=r.owner_id WHERE r.kind='leave' AND r.status IN ('approved','pending') AND "+access.sql,...access.args);
+  return json({absences:rows.filter(r=>{const d=JSON.parse(r.data);return new Date(d.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})<=to&&new Date(d.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})>=from;}).map(r=>({id:r.id,userId:r.owner_id,name:r.owner_name,...officeInterval(JSON.parse(r.data),fail),status:r.status,type:JSON.parse(r.data).type,label:({holiday:'Dovolená',doctor:'Lékař',personal:'Osobní volno',other:'Nepřítomnost'})[JSON.parse(r.data).type]||'Nepřítomnost'}))});
  }
  if(path==='/api/team-office'&&method==='GET'){
   const kind=url.searchParams.get('kind');if(!officeKinds.includes(kind))fail(400,'Vyberte volno, nákupy nebo finance.');if(kind==='money'&&!manager)fail(403,'Finance spravuje správce.');
@@ -189,8 +216,7 @@ export async function handleTeamOffice(request,env,m,h){
    else if(b.action==='reject'&&['proposed','approved','ordered','expense_pending'].includes(row.status)){if(!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod zamítnutí.');next.decisionReason=cleanText(b.reason,1000);status='rejected';}
    else if(b.action==='buy'&&['approved','ordered','expense_pending'].includes(row.status)){
     next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);status='bought';
-    const moneyId='expense-'+row.id,moneyData=JSON.stringify({title:data.title,direction:'expense',amountMinor:next.actualMinor,date:next.paidOn,category:data.category,supplier:next.supplier,purchaseId:row.id,note:'Schválený nákup'});
-    extra.push(env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,'money',owner_id,discipline,job_id,'paid',?,1,?,?,?,? FROM office_records WHERE id=? AND operation_id=?").bind(moneyId,moneyData,Date.now(),Date.now(),m.user_id,op,row.id,op));
+    extra.push(officePurchaseLedger(env,m,row,next,op));
     extra.push(...await officeAdvanceApproval(env,m,row,next.actualMinor,op,fail));
    }else fail(409,'Tuto změnu stav nákupu neumožňuje.');
   }

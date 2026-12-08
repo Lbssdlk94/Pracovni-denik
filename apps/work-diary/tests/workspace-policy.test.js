@@ -559,3 +559,14 @@ test('irrigation OAuth top navigation keeps its own session and state checks wit
   assert.equal(response.status,303,await response.clone().text());assert.ok(response.headers.get('location').startsWith('/?drive='));
  }finally{e.sqlite.close();}
 });
+
+test('Google contacts browser callback needs no client header but retains owner and OAuth state checks',async()=>{
+ const e=await setup();try{
+  e.GOOGLE_CONTACTS_TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,9).toString('base64url');
+  const callback=request('/api/google-contacts/oauth/callback?state=missing&code=invalid',people.owner);callback.headers.delete('x-workspace-client-version');
+  const response=await api(callback,e,context);assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/?contacts=error');
+  const worker=request('/api/google-contacts/oauth/callback?state=missing&code=invalid',people.worker);worker.headers.delete('x-workspace-client-version');assert.equal((await api(worker,e,context)).status,403);
+  const ordinary=request('/api/google-contacts/status',people.owner);ordinary.headers.delete('x-workspace-client-version');assert.equal((await api(ordinary,e,context)).status,403);
+  const preview=request('/api/google-contacts/oauth/callback?state=missing&code=invalid',people.owner);preview.headers.set('x-work-diary-preview-role','worker');assert.equal((await api(preview,e,context)).status,403);
+ }finally{e.sqlite.close();}
+});

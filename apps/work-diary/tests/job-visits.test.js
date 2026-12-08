@@ -49,6 +49,7 @@ test('Actual work is explicitly linked to closed attendance, not inferred from v
  const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
  try{
   await ok(await call('/api/me'));
+  env.sqlite.prepare('UPDATE members SET name=? WHERE user_id=?').run('Marek',people.owner.id);
   const {attendanceInstant}=await import('../web/attendance-model.js');
   const start=attendanceInstant('2026-12-01T07:00'),end=attendanceInstant('2026-12-01T16:00');
   env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES(?,?,?,?,?,'manual','manual',1,?,?)").run('shift',people.owner.id,'Marek',start,end,start,end);
@@ -63,7 +64,26 @@ test('Actual work is explicitly linked to closed attendance, not inferred from v
   assert.equal((await call('/api/jobs/actual/actual-work','POST',{...value,version:2})).status,409);
   const answer=await ok(await call('/api/assistant','POST',{text:'Kolik hodin strávil Marek na zakázce Alfa?'}));
   assert.match(answer.reply,/3 h 00 min/);
-  env.sqlite.prepare('UPDATE attendance_shifts SET end_at=? WHERE id=?').run(start+3600000,'shift');
-  assert.equal((await ok(await call('/api/jobs/actual/actual-work'))).records[0].valid,false);
+  assert.throws(()=>env.sqlite.prepare('UPDATE attendance_shifts SET end_at=? WHERE id=?').run(start+3600000,'shift'),/job_time_attendance_has_allocations/);
+  assert.equal((await ok(await call('/api/jobs/actual/actual-work'))).records[0].valid,true);
+ }finally{env.sqlite.close();}
+});
+
+test('Visit-aware calendar retains legacy multi-day jobs and denies worker planning',async()=>{
+ const env=environment(),ctx={waitUntil:p=>p.catch(()=>{})};
+ const call=(path,method='GET',value,person=people.owner)=>api(request(path,person,method,value),env,ctx);
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call('/api/me'));
+  await ok(await call('/api/invitations','POST',{email:people.worker.email,role:'worker'}));
+  await ok(await call('/api/me','GET',undefined,people.worker));
+  await ok(await call('/api/jobs/legacy-days','PUT',{version:0,title:'Původní vícedenní plán',jobType:'installation',status:'planned',dueDate:'2026-12-14',dueEndDate:'2026-12-16',plannedStart:'08:00',estimatedMinutes:60,assignedTo:people.worker.id}));
+  const calendar=await ok(await call('/api/jobs?state=all&order=schedule&month=2026-12&day=2026-12-15&includeVisits=1'));
+  assert.ok(calendar.jobs.some(j=>j.id==='legacy-days'));
+  assert.ok(calendar.calendar.days.some(d=>d.date==='2026-12-15'&&d.count===1));
+  const visits=[{date:'2026-12-15',start:'08:00',end:'09:00',userId:people.worker.id}];
+  assert.equal((await call('/api/jobs/legacy-days/visits','PUT',{version:1,visits},people.worker)).status,403);
+  await ok(await call('/api/jobs/other-visit','PUT',{version:0,title:'Jiná návštěva',jobType:'installation',status:'planned',dueDate:'2026-12-18',assignedTo:people.worker.id}));
+  assert.equal((await call('/api/jobs/other-visit/visits','PUT',{version:1,visits})).status,409);
  }finally{env.sqlite.close();}
 });
