@@ -34,7 +34,8 @@ for (const [source, installation, migration, when] of [
   ['0078_finance_receipts', '0007_finance_receipts', '0013_finance_receipts', 1796425200006],
   ['0079_finance_settlements', '0008_finance_settlements', '0014_finance_settlements', 1796425200007],
   ['0080_job_visits', '0009_job_visits', '0015_job_visits', 1796425200008],
-  ['0081_local_companies_materials', '0010_local_companies_materials', '0016_local_companies_materials', 1796620000000]
+  ['0081_local_companies_materials', '0010_local_companies_materials', '0016_local_companies_materials', 1796620000000],
+  ['0082_inquiry_workflow', '0011_inquiry_workflow', '0017_inquiry_workflow', 1796750000000]
 ]) {
   const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
   await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);

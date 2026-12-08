@@ -2,7 +2,7 @@ import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-
 import {workspaceFilterMarkup} from './workspace-ui.js?v=company-reports-v41';
 import {ownCloseoutPending} from './job-travel.js?v=editable-forms-v28';
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
-import {inquiryAlertMarkup} from './inquiry-alert.js?v=inquiry-card-v1';
+import {inquiryAlertMarkup} from './inquiry-alert.js?v=contacts-v081';
 import {interfaceIcon as icon} from './interface-icons.js?v=close-controls-v57';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
 import {pragueToday,jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
@@ -99,6 +99,7 @@ export function createOverviewUI({db,esc,getSession,enabled,getGardenCount,onTod
    const data=await db.request('/api/inquiries/summary');
    if(!node.isConnected||ticket!==epoch||who!==scope()||!online())return;
    node.innerHTML=inquiryAlertMarkup(data);node.hidden=!node.innerHTML;
+   node.querySelector('[data-overview-inquiry-claim]')?.addEventListener('click',async event=>{if(!getSession()?.permissions?.manage||who!==scope())return;const button=event.currentTarget;button.disabled=true;try{await db.request('/api/inquiries/'+encodeURIComponent(button.dataset.overviewInquiryClaim)+'/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({version:Number(button.dataset.version)})});node.hidden=true;node.innerHTML='';toast('Poptávka převzata.');await refresh();}catch(error){toast(error.message,true);if(button.isConnected)button.disabled=false;}});
    node.querySelector('[data-overview-inquiry-list]')?.addEventListener('click',()=>{if(getSession()?.permissions?.manage&&who===scope())onInquiries?.();});
    node.querySelector('[data-overview-inquiry]')?.addEventListener('click',event=>{
     if(!getSession()?.permissions?.manage||who!==scope())return;

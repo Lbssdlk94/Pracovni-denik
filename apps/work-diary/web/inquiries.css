@@ -69,3 +69,15 @@
 #inquiries .inquiry-row-side .inquiry-badge{margin:0;white-space:normal}
 @media(min-width:900px){#inquiries .inquiry-cards{display:none}}
 @media(max-width:500px){#inquiries .inquiry-directory-title .btn,#inquiries .inquiry-search-row .btn{font-size:12px;padding:8px}}
+
+/* 0.8.1 keeps the established light surfaces and responsive directory. */
+.inquiry-directory-title{flex-wrap:wrap;gap:8px}.inquiry-directory-title>div{flex:1;min-width:180px}
+.inquiry-statistics{margin:12px 0;padding:16px;background:var(--pd-surface);border-radius:18px}.inquiry-statistics h2{font-size:18px;margin:0 0 8px}
+.inquiry-stat-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:12px 0}.inquiry-stat-grid>div{display:grid;gap:6px;padding:12px;background:var(--pd-background);border-radius:12px}.inquiry-stat-grid span{font-size:12px;color:var(--pd-muted)}.inquiry-stat-grid strong{font-size:22px;color:var(--pd-forest)}
+.inquiry-quick-actions{display:flex;gap:8px;flex-wrap:wrap}.inquiry-quick-actions .btn{min-height:44px;text-decoration:none}.inquiry-mobile-card{background:var(--pd-surface);border-radius:16px;margin-bottom:10px;overflow:hidden}.inquiry-mobile-card>.inquiry-card{width:100%;margin:0}.inquiry-mobile-card>.inquiry-quick-actions{padding:0 14px 14px}.inquiry-overdue{box-shadow:inset 4px 0 var(--pd-forest);background:var(--pd-sage-soft)}.inquiry-overdue-label{display:block;color:var(--pd-forest);font-size:12px}.inquiry-table{table-layout:fixed}.inquiry-table td{overflow-wrap:anywhere}.inquiry-table .btn{padding:8px;font-size:12px}
+@media(max-width:1050px){.inquiry-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.inquiry-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inquiry-split{display:block}.inquiry-statistics{padding:12px}}
+
+.inquiry-alert-footer{flex-wrap:wrap;gap:8px}.inquiry-alert-footer .btn{min-height:44px}
+
+@media(max-width:899px){#inquiries{display:flex;flex-direction:column}#inquiries>.inquiry-statistics{order:5}#inquiries>.inquiry-cards{margin-bottom:14px}}

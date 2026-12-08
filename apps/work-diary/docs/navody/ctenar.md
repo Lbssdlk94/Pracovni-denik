@@ -21,3 +21,8 @@ Dr. Závlaha a Dr. Garden používají společný web. Výběr firmy a povolené
 Web 0.8.0 používá světlý vzhled i na zařízení v tmavém režimu. V horní liště jsou vedle sebe Dispečink a zvoneček podle dostupných funkcí. Kulatý křížek zavírá aktuální panel; centrum upozornění nemá druhý zvoneček. Osobní volba zobrazení výběru jazyka zůstává v nastavení.
 
 Na iPhonu push vyžaduje web přidaný na plochu, podporovaný iOS a povolení oznámení. Zapnutí a zkušební oznámení jsou ve zvonečku → Nastavení oznámení. Registrace zařízení ani potvrzení o předání službě samy nepotvrzují zobrazení oznámení na telefonu.
+
+
+## Web 0.8.1
+
+Správa poptávek, jejich statistiky, převzetí a soukromé hodnocení zákazníků zůstávají dostupné pouze oprávněným správcům. Vaše dosavadní oprávnění k zakázkám a kontaktům se nemění. Pokud potřebujete předat novou poptávku nebo opravit kontakt, obraťte se na správce. Oznámení na iPhonu vyžadují web přidaný na plochu, iOS 16.4 nebo novější a povolení oznámení. Zvuk a čas doručení ovlivňuje nastavení telefonu; aplikace je nemůže zaručit.

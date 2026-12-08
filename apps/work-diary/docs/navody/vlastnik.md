@@ -21,3 +21,14 @@ Dr. Závlaha a Dr. Garden používají společný web. Výběr firmy a povolené
 Web 0.8.0 používá světlý vzhled i na zařízení v tmavém režimu. V horní liště jsou vedle sebe Dispečink a zvoneček podle dostupných funkcí. Kulatý křížek zavírá aktuální panel; centrum upozornění nemá druhý zvoneček. Osobní volba zobrazení výběru jazyka zůstává v nastavení.
 
 Na iPhonu push vyžaduje web přidaný na plochu, podporovaný iOS a povolení oznámení. Zapnutí a zkušební oznámení jsou ve zvonečku → Nastavení oznámení. Registrace zařízení ani potvrzení o předání službě samy nepotvrzují zobrazení oznámení na telefonu.
+
+
+## Web 0.8.1 – Kontakty a poptávky
+
+V Poptávkách použijte **Převzít poptávku**. Uvidíte odpovědnou osobu a dobu od přijetí. Pokud ji převzal kolega, obnovte detail; nepřepisujte jeho práci. Odpovědnou osobu může oprávněný správce změnit v detailu. Zaznamenejte Zavoláno, Zaměření nebo Nabídku; pro Nevhodná vyplňte důvod. Získaná zakázka se nastaví existujícím převodem, nikoli ručním obcházením vazby.
+
+U nalezených shod telefonu/e-mailu vyberte správného zákazníka. Shodné číslo samo neznamená stejnou osobu. Převod zachová vazby i Google identitu. Staré údaje bez oboru nejsou automaticky Závlaha.
+
+Připomínky nastavíte tlačítkem **Připomínky** v Poptávkách. Po převzetí se zastaví. Eskalace míří na vlastníka a administrátora. Telefon může zvuk nebo push zpozdit či potlačit; kontrolujte i dashboard. Statistiky filtrujte podle firmy, data přijetí a odpovědné osoby; období používá UTC. Staré chybějící časy převzetí se do průměru nepočítají.
+
+Hodnocení spolehlivosti zůstává v detailu zákazníka v Interním hodnocení. Je soukromé; nezapisujte je do Google názvu kontaktu ani veřejné poznámky. Pro serverové napojení webu je připraven [návod pro Zdeňka](napojeni-drzavlaha-zdenek.md). Verze není tímto návodem nasazena.

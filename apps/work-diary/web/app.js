@@ -1,57 +1,57 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=stability-v080';
+import {createReleaseNotes} from './release-notes.js?v=contacts-v081';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=stability-v080';
+import {getLocale} from './i18n.js?v=contacts-v081';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=stability-v080';
-import {createCompaniesUI} from './companies-ui.js?v=stability-v080';
+import {mountLanguageControls} from './i18n.js?v=contacts-v081';
+import {createCompaniesUI} from './companies-ui.js?v=contacts-v081';
 import {createFormsUI} from './forms-ui.js?v=romanian-v47';
-import {createDispatchUI} from './dispatch-ui.js?v=stability-v080';
+import {createDispatchUI} from './dispatch-ui.js?v=contacts-v081';
 import {navigationPolicy} from './navigation-policy.js';
-import {createTeamOfficeUI} from './team-office-ui.js?v=stability-v080';
+import {createTeamOfficeUI} from './team-office-ui.js?v=contacts-v081';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=stability-v080';
-import {createAccountUI} from './local-auth-ui.js?v=stability-v080';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=contacts-v081';
+import {createAccountUI} from './local-auth-ui.js?v=contacts-v081';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=stability-v080';
-import {createOverviewUI} from './overview-ui.js?v=close-controls-v57';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=contacts-v081';
+import {createOverviewUI} from './overview-ui.js?v=contacts-v081';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createVehiclesUI} from './vehicles-ui.js?v=stability-v080';
+import {createVehiclesUI} from './vehicles-ui.js?v=contacts-v081';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
 import {appDisplayName} from './app-brand.js?v=app-brand-v2';
 import {TEAM_ROLE_NAMES,assignableTeamRoles,canAssignTeamRole,canEditTeamMember} from './team-roles.js?v=workspace-roles-v1';
-import {createOperationsUI} from './operations-ui.js?v=stability-v080';
+import {createOperationsUI} from './operations-ui.js?v=contacts-v081';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {createRecordLinksUI} from './record-links-ui.js?v=romanian-v47';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {createGardenHistoryUI} from './garden-history-ui.js?v=stability-v080';
-import {createDevicePermissionsUI} from './device-permissions-ui.js?v=stability-v080';
+import {createGardenHistoryUI} from './garden-history-ui.js?v=contacts-v081';
+import {createDevicePermissionsUI} from './device-permissions-ui.js?v=contacts-v081';
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=header-language-v51';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=header-language-v51';
 import {createMaterialsUI} from './materials-ui.js?v=redesign-v55';
-import {createReminderSettingsUI} from './reminder-settings-ui.js?v=stability-v080';
+import {createReminderSettingsUI} from './reminder-settings-ui.js?v=contacts-v081';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
-import {createSubscriptionsUI} from './subscriptions-ui.js?v=stability-v080';
-import {createServiceWorkUI} from './service-work-ui.js?v=stability-v080';
+import {createSubscriptionsUI} from './subscriptions-ui.js?v=contacts-v081';
+import {createServiceWorkUI} from './service-work-ui.js?v=contacts-v081';
 import {createCustomersUI} from './customers-ui.js?v=redesign-v55';
-import {createNotificationsUI} from './notifications-ui.js?v=stability-v080';
-import {createInquiriesUI} from './inquiries-ui.js?v=stability-v080';
+import {createNotificationsUI} from './notifications-ui.js?v=contacts-v081';
+import {createInquiriesUI} from './inquiries-ui.js?v=contacts-v081';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=stability-v080';
+import {createJobsUI} from './jobs-ui.js?v=contacts-v081';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=stability-v080';
-import {createAccessUI} from './access-ui.js?v=stability-v080';
+import {createAttendanceUI} from './attendance-ui.js?v=contacts-v081';
+import {createAccessUI} from './access-ui.js?v=contacts-v081';
 import {createPlanUI} from './plan-ui.js?v=romanian-v47';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
 import {gardenAddressLocation} from './nearby.js?v=workspace-roles-v1';
 import {appleMapLink} from './map-links.js?v=workspace-roles-v1';
-import {createNearbyUI} from './nearby-ui.js?v=stability-v080';
+import {createNearbyUI} from './nearby-ui.js?v=contacts-v081';
 import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1';
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsPage,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=header-language-v51';
@@ -88,7 +88,7 @@ const workspaceUI=createWorkspaceUI({db,esc:v=>esc(v),getSession:()=>sessionInfo
 const operationsUI=createOperationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,toast});
 const reminderSettingsUI=createReminderSettingsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast});
 const dispatchUI=createDispatchUI({db,getSession:()=>sessionInfo,esc:v=>esc(v),onOpenJob:async id=>{if(!leaveDraft())return;try{navigate('jobs');await jobsUI.open(id);}catch(e){report(e);}}});
-const notificationsUI=createNotificationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast,onOpenTarget:async n=>{if(!leaveDraft())return;for(const d of [...document.querySelectorAll('dialog[open]')].reverse()){const close=d.querySelector('[data-close]')||d.querySelector('[data-photo-viewer-close]')||d.querySelector('header .pd-icon-button:not([data-notifications-open])');if(close){close.click();if(d.open)return;}else return;}if(n.kind==='dispatch_message'){document.querySelector('[data-dispatch-open]')?.click();}else if(n.kind.startsWith('job_')){await openLinkedJob(n.resourceId);}else if(n.kind==='vehicle_deadline'){navigate('vehicles');await vehiclesUI.open(n.resourceId);}else if(n.kind==='inquiry_new'||n.kind==='inquiry_status'){navigate('inquiries');await inquiriesUI.open(n.resourceId);}else navigate('attendance');}});
+const notificationsUI=createNotificationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast,onOpenTarget:async n=>{if(!leaveDraft())return;for(const d of [...document.querySelectorAll('dialog[open]')].reverse()){const close=d.querySelector('[data-close]')||d.querySelector('[data-photo-viewer-close]')||d.querySelector('header .pd-icon-button:not([data-notifications-open])');if(close){close.click();if(d.open)return;}else return;}if(n.kind==='dispatch_message'){document.querySelector('[data-dispatch-open]')?.click();}else if(n.kind.startsWith('job_')){await openLinkedJob(n.resourceId);}else if(n.kind==='vehicle_deadline'){navigate('vehicles');await vehiclesUI.open(n.resourceId);}else if(n.kind==='inquiry_new'||n.kind==='inquiry_status'||n.kind==='inquiry_reminder'){navigate('inquiries');await inquiriesUI.open(n.resourceId);}else navigate('attendance');}});
 const devicePermissionsUI=createDevicePermissionsUI({db,getSession:()=>sessionInfo,notifications:notificationsUI,esc:v=>esc(v)});
 const releaseNotes=createReleaseNotes({getSession:()=>sessionInfo,canAutoOpen:()=>['overview','home'].includes(page)&&!dirty&&!busy&&!document.querySelector('#assistant-root.is-open,#dispatch-center[open]'),esc:v=>esc(v)});
 const jobsUI=createJobsUI({onChanged:()=>page==='overview'?overviewUI.refresh():undefined,onOpenGarden:async(id,tab)=>{if(!gardens.some(g=>g.id===id))throw Error('Zahrada už není dostupná.');activeGarden=id;gardenTabs.set(id,tab);navigate('home');},gardenHistory:()=>enabled('defects')?gardenHistoryUI:null,onOpenDrive:async()=>{await closeDialog(modal);navigate('settings');document.querySelector('#google-drive-settings')?.scrollIntoView({block:'start'});},onOpenWork:(id,options)=>serviceWorkUI.open(id,options),db,esc:v=>esc(v),getSession:()=>sessionInfo,getGardens:()=>gardens,showModal,modal,toast,isOnline:()=>mapOnline()});
@@ -537,7 +537,7 @@ async function start(){
   }catch(storageError){startupError(storageError);return;}
  }
  nearby.restore().catch(report);
- if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=stability-v080').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=contacts-v081').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
  const linkedJob=new URLSearchParams(location.search).get('job');if(linkedJob){history.replaceState(null,'',location.pathname);openLinkedJob(linkedJob).catch(report);}
  releaseNotes.schedule();
  connectionRecovery.start();
@@ -620,3 +620,6 @@ async function changeRolePreview(role){
 }
 app.addEventListener('change',async event=>{if(!event.target.matches('[data-role-preview]'))return;const select=event.target;select.disabled=true;try{if(!await changeRolePreview(select.value))select.value=sessionInfo?.rolePreview?.selectedRole||'';}finally{select.disabled=false;}});
 app.addEventListener('click',event=>{if(event.target.closest('[data-role-preview-exit]'))changeRolePreview(null);});
+
+// Refresh inquiry alerts without replacing any open or edited form.
+window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBadge();if(!modal.open&&!dirty){if(page==='overview')overviewUI.refresh();if(page==='inquiries'&&!document.querySelector('#inquiries input:focus,#inquiries select:focus'))inquiriesUI.refresh();}});

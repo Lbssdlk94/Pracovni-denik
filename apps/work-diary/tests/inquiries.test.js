@@ -227,3 +227,56 @@ test('Převod při oboru Vše vezme jednoznačný obor a u Obojí nabídne výb�
  assert.equal(inquiryWriteDiscipline({}, {category:'irrigation'},'all',fail),'irrigation');
 });
 
+
+
+test('0.8.1 atomic claim, reminders and scoped statistics',async()=>{
+ const {runInquiryReminders}=await import('../worker/inquiries.js');
+ const env=await setup(),created=await ok((await submit(env)).response);
+ // SQLite fixture has one connection; serialize batches as D1 does.
+ const batch=env.DB.batch.bind(env.DB);let queue=Promise.resolve();env.DB.batch=items=>{const task=queue.then(()=>batch(items));queue=task.catch(()=>{});return task;};
+ const now=Date.now();env.sqlite.prepare('UPDATE inquiries SET created_at=? WHERE id=?').run(now-20*60000,created.id);
+ assert.ok((await runInquiryReminders(env,{now})).created>0);
+ assert.equal((await runInquiryReminders(env,{now})).created,0);
+ const results=await Promise.all([call(env,'/api/inquiries/'+created.id+'/claim',people.owner,'POST',{version:1}),call(env,'/api/inquiries/'+created.id+'/claim',people.admin,'POST',{version:1})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await runInquiryReminders(env,{now:now+3600000})).created,0);
+ const detail=(await ok(await call(env,'/api/inquiries/'+created.id))).inquiry;
+ assert.equal(detail.status,'claimed');assert.ok(detail.claimedAt);assert.equal(detail.events.filter(e=>e.kind==='claim').length,1);
+ assert.equal((await call(env,'/api/inquiries/'+created.id,people.owner,'PATCH',{version:detail.version,status:'rejected'})).status,400);
+ const stats=await ok(await call(env,'/api/inquiries/stats'));assert.equal(stats.stats.active,1);assert.equal(stats.stats.unclaimed,0);assert.ok(stats.stats.averageClaimMs>=20*60000);
+ assert.equal((await call(env,'/api/inquiries/stats',people.reader)).status,403);
+ assert.equal((await ok(await call(env,'/api/inquiries/stats?category=garden'))).stats.total,0);
+});
+test('0.8.1 secure ingress retries without duplicating and logs no personal payload',async()=>{
+ const env=await setup();env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
+ const token=crypto.randomUUID(),data={...payload(token),source:'drzavlaha.cz'};
+ const headers={'authorization':'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
+ assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',data)).status,401);
+ const first=await ok(await call(env,'/api/inquiries/ingress',null,'POST',data,headers));
+ const again=await ok(await call(env,'/api/inquiries/ingress',null,'POST',data,headers));assert.equal(again.id,first.id);assert.equal(again.replayed,true);assert.equal(first.uploadToken,undefined);
+ assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',{...data,firstName:'Changed'},headers)).status,409);
+ assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
+ const errors=await ok(await call(env,'/api/inquiries/ingress-errors'));assert.ok(errors.errors.length>=2);assert.equal(JSON.stringify(errors).includes(data.email),false);
+});
+test('0.8.1 manual inquiries share claim workflow without copied records',async()=>{
+ const env=await setup();
+ await ok(await call(env,'/api/inquiries/manual-one',people.owner,'PUT',{name:'Ruční kontakt',phone:'777111333',description:'Servis',discipline:'irrigation',version:0}));
+ const list=await ok(await call(env,'/api/inquiries'));const row=list.inquiries.find(r=>r.id==='manual-one');assert.equal(row.origin,'manual');
+ const claimed=await ok(await call(env,'/api/inquiries/manual-one/claim',people.owner,'POST',{version:row.version}));assert.equal(claimed.inquiry.status,'claimed');
+ const detail=await ok(await call(env,'/api/inquiries/manual-one/workflow'));assert.equal(detail.inquiry.events.length,1);
+ assert.equal(env.sqlite.prepare("SELECT COUNT(*) n FROM inquiries WHERE id='manual-one'").get().n,0);
+ const converted=await ok(await call(env,'/api/inquiries/manual-one/convert',people.owner,'POST',{version:claimed.inquiry.version,mode:'new',job:{title:'Ruční poptávka – servis',jobType:'service',assignedTo:people.owner.id}}));assert.equal(converted.inquiry.status,'converted');assert.ok(converted.inquiry.customerId);assert.ok(converted.inquiry.jobId);
+ const retry=await call(env,'/api/inquiries/manual-one/convert',people.owner,'POST',{version:claimed.inquiry.version,mode:'new',job:{title:'Ruční poptávka – servis'}});assert.equal(retry.status,409);assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM jobs WHERE customer_id=?').get(converted.inquiry.customerId).n,1);
+});
+
+test('0.8.1 empty email never suggests unrelated customers; reminders can be disabled',async()=>{
+ const {runInquiryReminders}=await import('../worker/inquiries.js');const env=await setup();
+ await ok(await call(env,'/api/customers/unrelated',people.owner,'PUT',{version:0,name:'Jiná osoba',email:'',phones:[{id:'p',number:'777999111'}],addresses:[]}));
+ await ok(await call(env,'/api/inquiries/no-email',people.owner,'PUT',{name:'Bez emailu',phone:'777111222',description:'Servisní požadavek',version:0}));
+ assert.equal((await ok(await call(env,'/api/inquiries/no-email/workflow'))).duplicates.customers.length,0);
+ const settings={enabled:false,repeatMinutes:5,escalateMinutes:15,escalateRepeatMinutes:5};
+ assert.equal((await call(env,'/api/inquiries/reminders',people.worker,'PUT',{version:0,settings})).status,403);
+ await ok(await call(env,'/api/inquiries/reminders',people.owner,'PUT',{version:0,settings}));
+ assert.equal((await runInquiryReminders(env,{now:Date.now()+3600000})).created,0);
+ assert.equal((await call(env,'/api/inquiries/reminders',people.owner,'PUT',{version:0,settings})).status,409);
+});
