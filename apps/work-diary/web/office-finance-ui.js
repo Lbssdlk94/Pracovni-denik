@@ -1,7 +1,7 @@
 import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=finance-v086';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=finance-v086';
-import {getLocale} from './i18n.js?v=attendance-v087';
-import {mountJobInvoices} from './job-invoices-ui.js?v=attendance-v087';
+import {getLocale} from './i18n.js?v=checklists-v088';
+import {mountJobInvoices} from './job-invoices-ui.js?v=checklists-v088';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);

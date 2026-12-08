@@ -68,3 +68,7 @@ V detailu přidělené zakázky evidujte pouze skutečně přijatou hotovost či
 ## Web 0.8.7
 
 V Docházce vidíte vlastní příchod, odchod, historii a žádosti o opravu. Svoji odměnu vidíte jen při povolení vedením. [Návod verze](../RELEASE-WEB-0.8.7.md).
+
+## Web 0.8.8
+
+V detailu zakázky jsou ověřené povinné kroky. Doplnění otevře příslušnou část; práci lze předat nedokončenou bez označení celé zakázky hotovou. [Návod verze](../RELEASE-WEB-0.8.8.md).

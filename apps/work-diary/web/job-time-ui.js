@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=attendance-v087';
+import {getLocale} from './i18n.js?v=checklists-v088';
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';

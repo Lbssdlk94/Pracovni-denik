@@ -1,24 +1,25 @@
-import {getLocale,translate} from './i18n.js?v=attendance-v087';
-import {showTimeConflict} from './time-conflict-ui.js?v=attendance-v087';
-import {mountJobTranslation} from './job-translation-ui.js?v=attendance-v087';
-import {openJobArrival} from './job-arrival-ui.js?v=attendance-v087';
+import {getLocale,translate} from './i18n.js?v=checklists-v088';
+import {showTimeConflict} from './time-conflict-ui.js?v=checklists-v088';
+import {mountJobTranslation} from './job-translation-ui.js?v=checklists-v088';
+import {openJobArrival} from './job-arrival-ui.js?v=checklists-v088';
 import {mountJobVisits} from './job-visits-ui.js?v=close-controls-v57';
-import {createFormsUI} from './forms-ui.js?v=attendance-v087';
+import {createFormsUI} from './forms-ui.js?v=checklists-v088';
 import {requestedWindowsFields,bindRequestedWindows,readRequestedWindows} from './job-request-ui.js?v=planning-v24';
 import {attendanceBeforeTravel} from './attendance-travel.js?v=attendance-controls-v1';
-import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-planner.js?v=attendance-v087';
+import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-planner.js?v=checklists-v088';
 import {bindDialogBack,pushViewBack} from './view-back-stack.js';
 import {completionMiniMarkup} from './job-completion-model.js?v=completion-v1';
 import {openQuickJobNote} from './job-quick-note-ui.js?v=romanian-v47';
-import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=attendance-v087';
+import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=checklists-v088';
 import {assignmentFiles} from './job-attachments-ui.js?v=romanian-v47';
-import {mountJobInvoices} from './job-invoices-ui.js?v=attendance-v087';
+import {mountJobInvoices} from './job-invoices-ui.js?v=checklists-v088';
 import {mountJobPayments} from './job-payments-ui.js?v=finance-v086';
-import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=attendance-v087';
-import {createJobTimeUI} from './job-time-ui.js?v=attendance-v087';
+import {mountChecklistProgress,checklistMayFinish} from './checklist-progress-ui.js?v=checklists-v088';
+import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=checklists-v088';
+import {createJobTimeUI} from './job-time-ui.js?v=checklists-v088';
 import {jobCacheScope} from './job-list-cache.js?v=completion-v1';
 import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=close-controls-v57';
-import {createJobDiaryUI} from './job-diary-ui.js?v=attendance-v087';
+import {createJobDiaryUI} from './job-diary-ui.js?v=checklists-v088';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {featureEnabled} from './features.js?v=fleet-photo-v1';
@@ -26,21 +27,21 @@ import {compareWorkJobs,INCOMPLETE_REASONS,protocolBadge} from './job-workflow-m
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {jobGardenAddress,jobAddressId} from './job-address-model.js?v=workspace-roles-v1';
 import {backlogMarkup} from './job-backlog-ui.js?v=romanian-v47';
-import {mountJobSideEditor} from './job-side-editor.js?v=attendance-v087';
+import {mountJobSideEditor} from './job-side-editor.js?v=checklists-v088';
 import {enhanceJobComposer} from './job-composer.js?v=romanian-v47';
 import {enhanceJobEntryWizard} from './job-entry-wizard.js?v=planning-v24';
 import {planningFields,readPlanningFields,saveJobWithWarnings,scheduleText} from './planning-fields.js?v=planning-v24';
 import {termEditorMarkup,bindTermEditor,readTermPayload,scheduleBadge,scheduleMarkup} from './job-terms-ui.js?v=romanian-v47';
 import {planClock} from './planning-model.js?v=workspace-roles-v1';
-import {handoffSummary,createJobHandoffsUI} from './job-handoffs-ui.js?v=attendance-v087';
+import {handoffSummary,createJobHandoffsUI} from './job-handoffs-ui.js?v=checklists-v088';
 import {shortJobAddress,moveJobDay,technicianWeekMarkup} from './job-mobile-model.js?v=technician-v26';
 import {addressNavigationLink,jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {jobMapAddress,visibleJobMapJobs} from './job-map-model.js?v=workspace-roles-v1';
-import {createJobMapUI} from './job-map-ui.js?v=attendance-v087';
+import {createJobMapUI} from './job-map-ui.js?v=checklists-v088';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
-import {jobWorkloadMarkup} from './job-workload.js?v=attendance-v087';
+import {jobWorkloadMarkup} from './job-workload.js?v=checklists-v088';
 import {createPlannerActions} from './job-planner-actions.js?v=romanian-v47';
-import {jobWeekDays,jobWeekMarkup} from './job-week-ui.js?v=attendance-v087';
+import {jobWeekDays,jobWeekMarkup} from './job-week-ui.js?v=checklists-v088';
 import {jobTableMarkup,JOB_TABLE_COLUMNS} from './job-table-ui.js?v=workspace-roles-v1';
 import {jobTimelineMarkup,bindTimelineInfo} from './job-timeline-ui.js?v=romanian-v47';
 import {moveTimelineDay} from './job-timeline-model.js?v=workspace-roles-v1';
@@ -49,7 +50,7 @@ import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assign
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=workspace-roles-v1';
 import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=documents-v085';
-import {createJobPhotosUI} from './job-photos-ui.js?v=attendance-v087';
+import {createJobPhotosUI} from './job-photos-ui.js?v=checklists-v088';
 import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));
 const JOB_STATES={planned:'Naplánováno',on_way:'Na cestě',in_progress:'Probíhá',done:'Hotovo',incomplete:'Nedokončeno'};
@@ -69,7 +70,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  let tableOptionsOpen=false,selection=new Set(),tableSort='date',tableDirection=1,tableColumns=['date','time','title','customer','assignee','status'],panel=null,panelJob=null,panelVersion=null,panelController=null;
  let absences=[],absenceError='';let backlogCounts=null,backlog=[],backlogTotal=0,backlogQuery='',backlogCursor=null,backlogOpen=true,backlogError='',reserve={bufferMinutes:0,version:0},backlogToken=0;
  const formsUI=createFormsUI({db,esc,getSession,showModal,modal,toast});
- const closeoutUI=createJobCloseoutUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true),onReturnToJob:id=>details(id,true,'overview'),onForms:async(job,resume)=>formsUI.openJob(job,resume,'finish'),onPhotos:async(job,resume)=>{const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');renderDetails(latest,true,'photos');closeoutPhotoReturn={id:job.id,resume};}});
+ const closeoutUI=createJobCloseoutUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true),onReturnToJob:id=>details(id,true,'overview'),onForms:async(job,resume,step={})=>formsUI.openJob(job,resume,'finish',{templateId:step.templateId}),onChecklistNavigate:(job,step,resume)=>navigateChecklistStep(job,step,resume),onPhotos:async(job,resume)=>{const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');renderDetails(latest,true,'photos');closeoutPhotoReturn={id:job.id,resume};}});
  const handoffsUI=createJobHandoffsUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true)});
  try{const cols=JSON.parse(localStorage.getItem('zavlahy-job-columns')||'null');if(Array.isArray(cols)&&cols.includes('title'))tableColumns=JOB_TABLE_COLUMNS.map(c=>c[0]).filter(k=>cols.includes(k));}catch{}
  let closeoutPhotoReturn=null;
@@ -161,16 +162,42 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  function bindDetailReturn(id,detailView='overview',detailScroll=0,guard=null){const who=actor(),controller=new AbortController();const back=async()=>{if(who!==actor()||!allowed()||guard?.closed())return;try{guard?.setSaving(true);await details(id,true,detailView);modal.scrollTop=detailScroll;}catch(e){toast(e.message,true);if(!guard?.closed())guard?.setSaving(false);}};modal.querySelector('[data-close]').onclick=back;modal.addEventListener('cancel',e=>{if(e.defaultPrevented)return;e.preventDefault();back();},{signal:controller.signal});for(const type of ['close','dialog-view-changing'])modal.addEventListener(type,()=>controller.abort(),{once:true,signal:controller.signal});}
  function statusFields(job={status:'planned',incompleteReason:''}){return `<label class="field">Stav<select name="status" id="job-status">${Object.entries(JOB_STATES).filter(([key])=>key!=='on_way'||job.status==='on_way').map(([key,label])=>`<option value="${key}" ${job.status===key?'selected':''}>${key==='incomplete'?'Nemohu dokončit':label}</option>`).join('')}</select></label><div id="job-reason-field" ${job.status==='incomplete'?'':'hidden'}><label class="field">Důvod<select id="job-reason-preset"><option value="custom">Vlastní důvod</option>${INCOMPLETE_REASONS.map(r=>'<option value="'+esc(r)+'">'+esc(r)+'</option>').join('')}</select></label><label class="field">Proč není zakázka dokončená?<textarea name="incompleteReason" id="job-incomplete-reason" maxlength="2000" ${job.status==='incomplete'?'required':''} placeholder="Uveďte důvod a další potřebný krok.">${esc(job.incompleteReason||'')}</textarea></label><p class="mini-empty">Pokus tím končí. Zakázka zůstane nedokončená a správce ji uvidí k řešení.</p></div>`;}
  function bindReason(form){const select=form.querySelector('#job-status'),field=form.querySelector('#job-reason-field'),input=form.querySelector('#job-incomplete-reason'),preset=form.querySelector('#job-reason-preset');select.onchange=()=>{field.hidden=select.value!=='incomplete';input.required=select.value==='incomplete';};if(preset)preset.onchange=()=>{if(preset.value!=='custom'){input.value=preset.value;input.dispatchEvent(new Event('input',{bubbles:true}));}input.focus();};}
+ async function navigateChecklistStep(job,step,resume=null){
+  const route=step.route||step.id,back=resume||(()=>details(job.id,true,'overview'));
+  if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsané změny a doplnit povinný krok?'))return;
+  if(['forms','checklist','materials'].includes(route)||['report','signature','inspection','cleanup','defects'].includes(step.id))return formsUI.openJob(job,back,'finish',{templateId:step.templateId});
+  if(route==='purchases'||step.id==='receipt'){document.dispatchEvent(new CustomEvent('open-checklist-purchases',{detail:{jobId:job.id,onReturn:back}}));return;}
+  if(route==='photos'&&getSession()?.features?.drivePhotos===false)throw Error('Fotodokumentace není povolená.');
+  const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');
+  renderDetails(latest,true,route==='photos'?'photos':'overview');
+  if(route==='photos'&&resume){closeoutPhotoReturn={id:job.id,resume};return;}
+  if(route==='photos')return;
+  let target=route==='attendance'||step.id==='time'?modal.querySelector('#job-work-time'):
+    route==='payments'||step.id==='payment'?modal.querySelector('[data-job-payments]'):null;
+  if(!target)throw Error('Tento podklad není v aktuálním nastavení dostupný.');
+  const accordion=target.closest('details');if(accordion)accordion.open=true;
+  if(route==='attendance'||step.id==='time')timeUI.open();
+  if(resume){const button=document.createElement('button');button.className='btn';button.type='button';button.textContent='Zpět na dokončení práce';button.onclick=()=>Promise.resolve(back()).catch(e=>toast(e.message,true));(accordion||target).before(button);}
+  (accordion||target).scrollIntoView({block:'start'});
+ }
  async function changeStatus(id,{returnToDetail=false,detailView=null,detailScroll=0,advanceFrom=null}={}){
   const job=await fresh(id);if(!job)throw Error('Zakázka se mezitím změnila. Otevřete její detail znovu.');const ticket=epoch,who=actor();
   const action=advanceFrom?nextAction(job):null;if(action?.kind==='closeout'){await closeoutUI.open(job,{onReturn:returnToDetail?()=>details(id,true,detailView):null});return;}if(action?.kind==='time'){await openJobArrival({job,db,getSession,showModal,modal,esc,guardDialog,onOpenJob:other=>details(other,true,'overview').then(()=>timeUI.open()).catch(error=>toast(error.message,true)),bindBack:guard=>bindDetailReturn(id,detailView||'overview',detailScroll,guard),onStarted:async result=>{toast(result.pending?.length?'Zahájení uložené v telefonu, čeká na připojení.':'Práce zahájena.');await load(false,true);await details(id,true,'overview');}});return;}if(advanceFrom&&(job.status!==advanceFrom||action?.kind!=='status'))throw Error('Stav zakázky se mezitím změnil. Obnovte detail a zkontrolujte další krok.');
-  showModal(action?.status==='in_progress'?'Zahájit práci':action?'Dokončit zakázku':'Stav zakázky',`<form id="job-status-form" data-jobs-dialog><h3>${esc(scheduledJobTitle(job))}</h3>${action?'<p>Označit zakázku jako „'+action.label+'“?</p><input type="hidden" name="status" id="job-status" value="'+action.status+'">':statusFields(job)}<p class="form-message" role="alert"></p><div class="modal-actions"><button class="btn primary" type="submit">${action?'Potvrdit '+(action.status==='in_progress'?'zahájení':'dokončení'):'Uložit stav'}</button></div></form>`);
+  showModal(action?.status==='in_progress'?'Zahájit práci':action?'Dokončit zakázku':'Stav zakázky',`<form id="job-status-form" data-jobs-dialog><h3>${esc(scheduledJobTitle(job))}</h3>${action?'<p>Označit zakázku jako „'+action.label+'“?</p><input type="hidden" name="status" id="job-status" value="'+action.status+'">':statusFields(job)}<div data-status-checklist hidden></div><p class="form-message" role="alert"></p><div class="modal-actions"><button class="btn primary" type="submit">${action?'Potvrdit '+(action.status==='in_progress'?'zahájení':'dokončení'):'Uložit stav'}</button></div></form>`);
   const form=modal.querySelector('form'),guard=guardDialog(form);if(!action)bindReason(form);if(returnToDetail)bindDetailReturn(id,detailView,detailScroll,guard);
+  let progressController=null;
+  const statusChecklist=form.querySelector('[data-status-checklist]'),statusButton=form.querySelector('[type=submit]'),finishSelected=()=>manager()&&form.elements.status.value==='done';
+  const checkFinish=()=>{const finishing=finishSelected();statusChecklist.hidden=!finishing;if(!finishing){statusButton.disabled=false;return;}statusButton.disabled=true;
+   if(!progressController)progressController=mountChecklistProgress(statusChecklist,{job,db,getSession,esc,toast,signal:guard.signal,compact:true,autoRemind:true,onProgress:progress=>{if(form.isConnected)statusButton.disabled=finishSelected()&&!checklistMayFinish(progress);},onNavigate:step=>{guard.saved();return navigateChecklistStep(job,step,()=>changeStatus(id,{returnToDetail,detailView,detailScroll,advanceFrom}));}});
+   else statusButton.disabled=!progressController.mayFinish();
+  };
+  form.elements.status.addEventListener('change',checkFinish);checkFinish();
   form.onsubmit=async e=>{e.preventDefault();guard.setSaving(true);try{
    if(!online())throw new Error('Stav uložte s připojením k internetu.');
    const status=form.elements.status.value,incompleteReason=status==='incomplete'?form.elements.incompleteReason.value.trim():'';
    if(!manager()&&['done','incomplete'].includes(status)){guard.saved();await closeoutUI.open(job,{onReturn:returnToDetail?()=>details(id,true,detailView):null});return;}
    if(status==='incomplete'&&!incompleteReason)throw new Error('Napište důvod nedokončení.');
+   if(status==='done'&&!progressController?.mayFinish())throw Error('Před dokončením ověřte a doplňte povinné kroky.');
    if(job.servicePeriodId&&status==='done'){guard.saved();if(!returnToDetail)await closeDialog(modal);try{await onOpenWork?.(id,{completing:true,...(returnToDetail?{onReturn:async()=>{if(who!==actor()||!allowed())return;await load(false,true);await details(id,true,detailView);modal.scrollTop=detailScroll;}}:{})});}catch(error){toast(error.message,true);}return;}
    await db.request('/api/jobs/'+encodeURIComponent(id)+'/status',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({version:job.version,status,incompleteReason})});
    if(who!==actor()||guard.closed()||!allowed())return;guard.saved();if(!returnToDetail)await closeDialog(modal);toast('Stav zakázky je uložený.');await load(false,true);if(returnToDetail&&who===actor()&&allowed()){await details(id,true,detailView);modal.scrollTop=detailScroll;}
@@ -398,6 +425,8 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   if(!tool('jobHandoffs'))modal.querySelectorAll('[data-job-handoff]').forEach(b=>b.remove());modal.querySelector('[data-job-handoff]')?.addEventListener('click',()=>handoffsUI.open(job.id).catch(e=>toast(e.message,true)));
   const openDetailAction=async(action,label)=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a '+label+'?'))return;try{await action(id);}catch(e){toast(e.message,true);if(modal.open){let message=modal.querySelector('[data-detail-action-error]');if(!message){message=document.createElement('p');message.dataset.detailActionError='';message.className='note-box';message.setAttribute('role','alert');const bar=modal.querySelector('.sticky-action-bar');(bar||modal.querySelector('[data-jobs-dialog]')||modal).prepend(message);}message.textContent=e.message;}}};modal.querySelector('[data-job-progress]')?.addEventListener('click',async e=>{const button=e.currentTarget,previous=button.innerHTML;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Načítám…';try{await openDetailAction(jobId=>changeStatus(jobId,{advanceFrom:job.status,returnToDetail:true,detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop}),'změnit stav');}finally{if(button.isConnected){button.disabled=false;button.removeAttribute('aria-busy');button.innerHTML=previous;}}});modal.querySelector('[data-job-status]')?.addEventListener('click',()=>{const detailView=detailViews.get(id)||'overview',detailScroll=modal.scrollTop;return openDetailAction(jobId=>changeStatus(jobId,{returnToDetail:true,detailView,detailScroll}),'změnit stav');});modal.querySelector('[data-job-edit]')?.addEventListener('click',()=>openDetailAction(jobId=>edit(jobId,null,{detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop}),'upravit zakázku'));modal.querySelector('#job-detail-delete')?.addEventListener('click',e=>run(()=>removeJob(job,e.currentTarget))());modal.classList.add('job-detail-dialog');modal.querySelector('[data-close]').addEventListener('click',e=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Zavřít rozepsanou zakázku? Denní zápis zůstane uložený v tomto zařízení; neodeslaný výběr ostatních fotografií se zahodí.')){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});modal.querySelector('[data-job-depart]')?.addEventListener('click',async()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a zadat příjezd?'))return;try{await depart(id,{inDetail:true,detailView:detailViews.get(id)||'overview',detailScroll:modal.scrollTop});}catch(e){toast(e.message,true);}});modal.querySelector('#job-open-service')?.addEventListener('click',async()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsanou zakázku a otevřít servisní protokol?'))return;try{const detailView=detailViews.get(id)||'overview',detailScroll=modal.scrollTop;await onOpenWork?.(id,{onReturn:async()=>{await load(false,true);await details(id,true,detailView);modal.scrollTop=detailScroll;}});}catch(e){toast(e.message,true);}});
   refineJobDetail(job,{signal:detailSignal});
+  const checklistHost=document.createElement('section');checklistHost.dataset.jobChecklistProgress='';(modal.querySelector('.job-detail-quick-actions')||modal.querySelector('.job-detail-summary')).after(checklistHost);
+  mountChecklistProgress(checklistHost,{job,db,getSession,esc,toast,signal:detailSignal,allowConfigure:true,onNavigate:step=>navigateChecklistStep(job,step)});
   mountJobVisits({root:modal.querySelector('.job-detail-content'),job,db,esc,getSession,modal,showModal,toast,onSaved:async()=>{await load(false,true);await details(job.id,true);},canLeave:()=>!(photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())||confirm('Opustit rozepsané změny a upravit návštěvy?')});
   return modal.querySelector('.job-detail-content');
  }
