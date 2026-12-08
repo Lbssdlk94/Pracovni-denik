@@ -1,6 +1,12 @@
 # Změny webové aplikace
 
-## 0.8.6 – Finance, platby, pokladna a účtenky (k revizi, nenasazeno)
+## 0.8.7 – Docházka a odměny (k revizi, nenasazeno)
+
+- Přehled měsíce, kontrola směn a žádostí, uzavření a řízené znovuotevření měsíce.
+- Historické osobní sazby, odměny, schválené a čekající hodiny, export podkladů.
+- [Dokumentace a ověření](docs/RELEASE-WEB-0.8.7.md).
+
+## 0.8.6 – Finance, platby, pokladna a účtenky (PR #55 sloučen, nenasazeno)
 
 - Evidence přijatých plateb s historií, kombinovanou a částečnou úhradou a vazbou na existující výkaz/fakturu.
 - Hotovost techniků, potvrzené předání vedení a denní uzávěrky terminálů bez dvojího příjmu.

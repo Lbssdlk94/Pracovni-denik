@@ -1,6 +1,6 @@
 import {editReceiptPhoto,receiptMetadataMarkup,receiptPayLabels,receiptPaperLabels} from './receipt-image-ui.js?v=finance-v086';
-import {getLocale} from './i18n.js?v=finance-v086';
-import {createOfficeFinanceUI} from './office-finance-ui.js?v=finance-v086';
+import {getLocale} from './i18n.js?v=attendance-v087';
+import {createOfficeFinanceUI} from './office-finance-ui.js?v=attendance-v087';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const officeLabels={pending:'Čeká na schválení',approved:'Schváleno',rejected:'Zamítnuto',revoked:'Zrušeno správcem',withdrawn:'Staženo',proposed:'Ke schválení',ordered:'Objednáno',expense_pending:'Výdaj ke schválení',bought:'Nakoupeno',paid:'Zaplaceno',expected:'Očekáváno',void:'Stornováno'};
 const officeTypes={holiday:'Dovolená',doctor:'Lékař',personal:'Osobní volno',other:'Jiná nepřítomnost'};

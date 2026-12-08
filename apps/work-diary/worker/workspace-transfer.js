@@ -31,6 +31,7 @@ async function wtInventory(env){
  return env.DB.prepare(sql).first();
 }
 async function wtExport(env,access,h){
+ const payroll=await env.DB.prepare("SELECT 1 present FROM settings WHERE key LIKE 'attendance-rewards:%' OR key='attendance-month-policy' LIMIT 1").first();if(payroll)h.fail(409,'Převod vyžaduje samostatné zachování odměn a historie docházky. Použijte úplnou zálohu.');
  const preferences=await env.DB.prepare("SELECT value FROM settings WHERE key='features'").first(),policy=await tenantFeaturePolicy(env,normalizeFeatures(preferences?JSON.parse(preferences.value):null));
  const before=await wtControl(env),tables={};
  for(const name of wtExportTables){tables[name]=(await env.DB.prepare('SELECT * FROM "'+name+'" ORDER BY '+(name==='members'?'user_id':name==='garden_geocodes'?'garden_id':'id')+' LIMIT 1001').all()).results;if(tables[name].length>1000)h.fail(413,'Tento řízený převod vyžaduje menší datové části.');}

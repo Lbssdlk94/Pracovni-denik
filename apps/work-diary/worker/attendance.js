@@ -1,3 +1,4 @@
+import {handleAttendanceMonthControl,assertAttendanceMonthOpen} from './attendance-month-control.js';
 import {attendanceRepairPreview,attendanceRepairStatements} from './attendance-repair.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {attendanceDetail,attendanceActivity,attendancePublicIntervals} from './attendance-detail.js';
@@ -7,6 +8,7 @@ export async function handleAttendance(request,env,m,helpers,features){
  try {
  const {all,one,execute,body,fail,json,validId,cleanText}=helpers,url=new URL(request.url),path=url.pathname,method=request.method,manager=['owner','administrator','admin'].includes(m.role),now=Date.now();
  await runAttendanceRules(env,{now,reminders:false});
+ if(path==='/api/attendance/month-control')return await handleAttendanceMonthControl(request,env,m,helpers);
  const own=row=>{if(!row)fail(404,'Docházkový záznam nebyl nalezen.');if(!manager&&row.user_id!==m.user_id)fail(403,'Můžete zobrazit pouze vlastní docházku.');return row;};
  const dto=row=>({id:row.id,userId:row.user_id,userName:row.user_name,startAt:row.start_at,endAt:row.end_at,suspendedAt:row.suspended_at,reviewState:row.review_state,reviewReasons:JSON.parse(row.review_reasons||'[]'),reviewedBy:row.reviewed_by,reviewedAt:row.reviewed_at,reviewNote:row.review_note,version:row.version,startGpsStatus:row.start_gps_status,endGpsStatus:row.end_gps_status,corrected:!!row.last_correction_id,...(manager?{startPosition:row.start_position?JSON.parse(row.start_position):null,endPosition:row.end_position?JSON.parse(row.end_position):null,recordedStartAt:row.recorded_start_at,recordedEndAt:row.recorded_end_at}:{})});
  const correction=row=>({id:row.id,kind:row.kind,shiftId:row.shift_id,userId:row.user_id,userName:row.user_name,baseVersion:row.base_version,oldStartAt:row.old_start_at,oldEndAt:row.old_end_at,startAt:row.proposed_start_at,endAt:row.proposed_end_at,reason:row.reason,status:row.status,createdAt:row.created_at,createdBy:row.created_by,reviewedAt:row.reviewed_at,reviewedBy:row.reviewed_by,reviewNote:row.review_note});
@@ -36,12 +38,14 @@ export async function handleAttendance(request,env,m,helpers,features){
   let position=null,status=b.gpsStatus;if(b.position!=null){const p=b.position;if(features.location===false)fail(400,'GPS je v nastavení vypnuté.');if(!Number.isFinite(p.latitude)||p.latitude<-90||p.latitude>90||!Number.isFinite(p.longitude)||p.longitude<-180||p.longitude>180||p.accuracy!=null&&(!Number.isFinite(p.accuracy)||p.accuracy<0||p.accuracy>100000))fail(400,'Neplatná GPS poloha.');position=JSON.stringify({latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy??null});status='captured';}else if(!['denied','unavailable','timeout','disabled'].includes(status))fail(400,'Zkontrolujte stav GPS polohy.');
   if(b.kind==='arrival'){
    const previous=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=?',id);if(previous){if(previous.user_id!==m.user_id||previous.deleted_at!==null)conflict();return json(await punchResult(previous,true));}
+   await assertAttendanceMonthOpen(env,fail,{startAt:at,endAt:null});
    await execute(env.DB,'INSERT OR IGNORE INTO attendance_shifts(id,user_id,user_name,start_at,start_position,start_gps_status,recorded_start_at,version,created_at,updated_at) SELECT ?,?,?,?,?,?,?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND (COALESCE(end_at,suspended_at) IS NULL OR COALESCE(end_at,suspended_at)>?))',id,m.user_id,m.name,at,position,status,now,now,now,m.user_id,at);
    const saved=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND user_id=? AND deleted_at IS NULL',id,m.user_id);if(!saved)fail(409,'Příchod už máte zaznamenaný. Nejdříve zapište odchod nebo navrhněte opravu.');return json(await punchResult(saved));
   }
   const shiftId=validId(b.shiftId),old=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND user_id=? AND deleted_at IS NULL',shiftId,m.user_id);if(!old)fail(404,'Vaše otevřená směna nebyla nalezena.');
   const repeated=await one(env.DB,'SELECT * FROM attendance_shifts WHERE end_mutation_id=? AND user_id=? AND deleted_at IS NULL',id,m.user_id);if(repeated){if(repeated.id!==shiftId)conflict();return json(await punchResult(repeated,true));}
   if(!Number.isInteger(b.version)||b.version<1)fail(400,'Obnovte otevřenou směnu.');
+  await assertAttendanceMonthOpen(env,fail,{startAt:old.start_at,endAt:at});
   await execute(env.DB,'UPDATE OR IGNORE attendance_shifts SET end_at=?,end_position=?,end_gps_status=?,recorded_end_at=?,end_mutation_id=?,version=version+1,updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL AND version=? AND start_at<=?',at,position,status,now,id,now,shiftId,m.user_id,b.version,at);
   const saved=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND deleted_at IS NULL',shiftId);if(!saved||saved.end_mutation_id!==id)conflict();return json(await punchResult(saved));
  }
@@ -50,6 +54,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   if(old){own(old);if(old.deleted_at!==null)conflict();userId=old.user_id;name=old.user_name;if(b.version!==old.version)conflict();}else{if(b.version!==0)conflict();userId=b.userId||m.user_id;if(!manager&&userId!==m.user_id)fail(403,'Opravu můžete navrhnout pouze za sebe.');validId(userId);const member=await one(env.DB,'SELECT * FROM members WHERE user_id=?',userId);if(!member)fail(404,'Kolega už není členem týmu.');name=member.name;}
   const start=kind==='delete'?old.start_at:b.startAt,end=kind==='delete'?old.end_at:(b.endAt??null);if(kind==='edit'&&(!Number.isSafeInteger(start)||start<Date.UTC(2000,0,1)||start>now||end!==null&&(!Number.isSafeInteger(end)||end<=start||end>now)||((end??now)-start)>7*86400000))fail(400,'Zadejte skutečný příchod a pozdější odchod v minulosti. Jedna směna může trvat nejvýše 7 dní.');const labels={forgot:'Zapomněl jsem',no_phone:'Neměl jsem telefon',dead_phone:'Vybitý telefon',other:'Jiný důvod'};if(b.reasonCode&&!labels[b.reasonCode])fail(400,'Vyberte důvod opravy.');const detail=cleanText(b.reason||'',900,!b.reasonCode||b.reasonCode==='other'),reason=b.reasonCode?labels[b.reasonCode]+(detail?' · '+detail:''):detail;
   const existing=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',id);if(existing){if(existing.kind!==kind||existing.created_by!==m.user_id||existing.shift_id!==shiftId||existing.proposed_start_at!==start||existing.proposed_end_at!==end||existing.reason!==reason)conflict();return json({correction:correction(existing),replayed:true});}
+  await assertAttendanceMonthOpen(env,fail,old?{startAt:old.start_at,endAt:old.end_at??old.suspended_at}:null,{startAt:start,endAt:end});
   await execute(env.DB,"INSERT OR IGNORE INTO attendance_corrections(kind,id,shift_id,user_id,user_name,base_version,old_start_at,old_end_at,proposed_start_at,proposed_end_at,reason,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",kind,id,shiftId,userId,name,old?.version||0,old?.start_at??null,old?.end_at??null,start,end,reason,m.user_id,now);
   const saved=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=? AND created_by=?',id,m.user_id);if(!saved)conflict();return json({correction:correction(saved)});
  }
@@ -59,6 +64,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   const b=await body(request,2000),row=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND deleted_at IS NULL',shiftReview[1]);
   if(!row||row.review_state!=='pending'||row.version!==b.version)conflict();
   if(!['approve','reject'].includes(b.decision))fail(400,'Vyberte rozhodnutí.');
+  await assertAttendanceMonthOpen(env,fail,{startAt:row.start_at,endAt:row.end_at??row.suspended_at});
   if(b.decision==='approve'&&row.end_at==null)fail(400,'Nejdříve doplňte a schvalte skutečný odchod prostřednictvím opravy.');
   const note=cleanText(b.note||'',1000,b.decision==='reject'),op=crypto.randomUUID(),state=b.decision==='approve'?'approved':'rejected';
   const result=await env.DB.batch([
@@ -74,6 +80,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   if(b.decision==='withdraw'){if(c.created_by!==m.user_id&&c.user_id!==m.user_id)fail(403,'Stažení žádosti je jen pro jejího autora.');const r=await execute(env.DB,"UPDATE attendance_corrections SET status='withdrawn',reviewed_by=?,reviewed_at=?,review_note=? WHERE id=? AND status='pending'",m.user_id,now,note||'Staženo autorem',c.id);if(!r.meta.changes)conflict();return json({ok:true});}
   if(!manager)fail(403,'Opravu docházky může schválit pouze správce.');
   if(b.decision==='reject'){const r=await execute(env.DB,"UPDATE attendance_corrections SET status='rejected',reviewed_by=?,reviewed_at=?,review_note=? WHERE id=? AND status='pending'",m.user_id,now,note,c.id);if(!r.meta.changes)conflict();return json({ok:true});}
+  await assertAttendanceMonthOpen(env,fail,{startAt:c.old_start_at,endAt:c.old_end_at??(await one(env.DB,'SELECT suspended_at FROM attendance_shifts WHERE id=?',c.shift_id))?.suspended_at},{startAt:c.proposed_start_at,endAt:c.proposed_end_at});
   if(c.kind!=='delete'&&c.proposed_end_at==null&&(await one(env.DB,'SELECT suspended_at FROM attendance_shifts WHERE id=?',c.shift_id))?.suspended_at)fail(400,'Doplňte skutečný odchod. Půlnoc není odchod.');
   if(c.kind==='delete'&&b.kind!=='delete')fail(400,'Toto je žádost o smazání. Obnovte aplikaci a výslovně potvrďte smazání záznamu.');
   if(c.kind==='delete'){const links=await all(env.DB,'SELECT id,job_id AS jobId,user_id AS userId,kind,start_at AS startAt,end_at AS endAt FROM job_time_intervals WHERE shift_id=? ORDER BY start_at',c.shift_id);if(links.length)fail(409,linkMessage(links),{code:'attendance_links',links});}
@@ -92,6 +99,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   if(existing){if(existing.kind==='delete'&&existing.status==='approved'&&existing.shift_id===shiftId&&existing.created_by===m.user_id)return json({ok:true,replayed:true});conflict();}
   if(!shift||shift.deleted_at!==null)fail(404,'Docházkový záznam nebyl nalezen.');
   if(!Number.isInteger(b.version)||b.version!==shift.version)conflict();
+  await assertAttendanceMonthOpen(env,fail,{startAt:shift.start_at,endAt:shift.end_at??shift.suspended_at});
   const links=await all(env.DB,'SELECT id,job_id AS jobId,user_id AS userId,kind,start_at AS startAt,end_at AS endAt FROM job_time_intervals WHERE shift_id=? ORDER BY start_at',shift.id);
   if(links.length)fail(409,linkMessage(links),{code:'attendance_links',links});
   const removal=env.DB.prepare('UPDATE attendance_shifts SET deleted_at=?,start_position=NULL,end_position=NULL,last_correction_id=?,version=version+1,updated_at=? WHERE id=? AND version=? AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM job_time_intervals WHERE shift_id=?)').bind(now,id,now,shift.id,shift.version,shift.id);
@@ -99,5 +107,5 @@ export async function handleAttendance(request,env,m,helpers,features){
   const result=await env.DB.batch([removal,correction]);if(!result[1].meta.changes)conflict();return json({ok:true,deletedAt:now});
  }
  fail(404,'Docházková operace nebyla nalezena.');
- }catch(error){if(String(error.message).includes('job_time_'))helpers.fail(409,'Směna obsahuje pracovní intervaly zakázek. Nejdříve je opravte nebo schvalte odpovídající změnu.');throw error;}
+ }catch(error){if(String(error.message).includes('attendance_month_locked'))helpers.fail(409,'Měsíc docházky je uzavřený. Požádejte správce o znovuotevření.',{code:'attendance_month_locked'});if(String(error.message).includes('job_time_'))helpers.fail(409,'Směna obsahuje pracovní intervaly zakázek. Nejdříve je opravte nebo schvalte odpovídající změnu.');throw error;}
 }

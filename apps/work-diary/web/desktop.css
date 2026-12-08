@@ -119,3 +119,19 @@
 .planner-drag-preview{position:fixed;z-index:80;width:220px;max-width:calc(100vw - 16px);padding:13px 15px;border:2px solid #567f60;border-radius:10px;background:#f3f7ef;color:var(--ink);box-shadow:0 8px 25px #293e3333;white-space:pre-line;overflow-wrap:anywhere;font-size:13px;line-height:1.6;pointer-events:none}
 
 .job-workload{margin-top:24px}.workload-table{min-width:1100px}.workload-table th:first-child{position:sticky;left:0;background:var(--paper);z-index:2;min-width:165px}.workload-cell{border:0;background:transparent;text-align:left;padding:0;min-height:65px;min-width:95px;display:flex;flex-direction:column;gap:7px;color:var(--ink)}.workload-cell small,.workload-table td>small{display:block;font-size:11px}.workload-table td>strong{white-space:nowrap}
+
+/* 0.8.7: monthly attendance uses the full desktop workspace; compact cells retain
+   a horizontal scroll for smaller desktops without squeezing times or names. */
+@media(min-width:1100px){
+ #attendance>.attendance-month-board,#attendance>.attendance-month-controls,#attendance>.attendance-v087-card{grid-column:1/-1;min-width:0;max-width:100%;box-sizing:border-box}
+ #attendance .attendance-matrix-scroll{width:100%;min-width:0;max-width:100%}
+ #attendance .attendance-matrix{min-width:max-content}
+ #attendance .attendance-matrix td button{min-height:88px}
+ #attendance .attendance-matrix tbody th:first-child{min-width:112px;max-width:146px;overflow-wrap:anywhere}
+}
+/* Weekend labels must remain legible in both themes. */
+@media(min-width:1100px){
+ #attendance .attendance-matrix thead th.is-weekend{background:#356859;color:#fff}
+ #attendance .attendance-matrix thead th small{color:inherit;opacity:.85}
+ #attendance .attendance-matrix thead th:first-child{min-width:112px;max-width:146px}
+}

@@ -54,3 +54,7 @@ Výkazy a protokoly zobrazují pouze dokumenty dostupných zakázek. Můžete pr
 ## Web 0.8.6
 
 Čtenář nemá oprávnění evidovat platby nebo potvrzovat hotovost a uzávěrku. [Návod verze](../RELEASE-WEB-0.8.6.md).
+
+## Web 0.8.7
+
+Odměny ostatních a schvalování či uzavírání docházky nejsou pro čtenáře dostupné. [Návod verze](../RELEASE-WEB-0.8.7.md).

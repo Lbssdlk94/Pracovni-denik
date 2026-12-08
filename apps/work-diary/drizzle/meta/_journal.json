@@ -610,6 +610,13 @@
       "when": 1796802000000,
       "tag": "0086_job_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1796803000000,
+      "tag": "0087_attendance_month_control",
+      "breakpoints": true
     }
   ]
 }
