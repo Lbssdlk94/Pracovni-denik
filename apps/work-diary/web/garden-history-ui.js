@@ -1,4 +1,5 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
@@ -10,7 +11,7 @@ export function createGardenHistoryUI({db,esc,getSession,getGardens,toast,onJob,
  const write=()=>getSession()?.permissions.write,manage=()=>getSession()?.permissions.manage;
  const date=v=>v?new Date(v.length===10?v+'T12:00:00Z':v).toLocaleDateString(getLocale(),{timeZone:'Europe/Prague'}):'—';
  const error=(root,e)=>{const el=root.querySelector('[data-defect-error]');if(el)el.textContent=e.message;else toast(e.message,true);};
- function dialog(title,markup){const d=document.createElement('dialog');d.className='garden-history-dialog';d.innerHTML=`<div class="modal-head dialog-toolbar"><h2>${esc(title)}</h2><button type="button" data-defect-close aria-label="Zavřít">×</button></div>${markup}`;document.body.append(d);dialogs.add(d);d.querySelector('[data-defect-close]').onclick=()=>d.close();d.addEventListener('close',()=>{dialogs.delete(d);d.remove();},{once:true});d.showModal();return d;}
+ function dialog(title,markup){const d=document.createElement('dialog');d.className='garden-history-dialog';d.innerHTML=`<div class="modal-head dialog-toolbar"><h2>${esc(title)}</h2><button class="pd-icon-button" type="button" data-defect-close aria-label="Zavřít">${closeInterfaceIcon('close')}</button></div>${markup}`;document.body.append(d);dialogs.add(d);d.querySelector('[data-defect-close]').onclick=()=>d.close();d.addEventListener('close',()=>{dialogs.delete(d);d.remove();},{once:true});d.showModal();return d;}
  const photos=refs=>refs?.length?`<details class="defect-photos"><summary>Fotografie (${refs.length})</summary><div class="actions">${refs.map(p=>`<a class="btn small" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name||'Fotografie')}</a>`).join('')}</div></details>`:'';
  const warning=d=>`<div class="tracked-defect ${d.status==='resolved'?'tracked-defect-resolved':'tracked-defect-open'}" data-tracked-defect="${esc(d.id)}"><span class="defect-status-badge">${d.status==='resolved'?'Vyřešená závada':'Otevřená závada'}</span><button type="button" class="text-link" data-defect-open="${esc(d.id)}">${esc(d.title)}</button><small>${date(d.discoveredOn)} · ${esc(PRIORITIES[d.priority])} priorita · ${esc(DEFECT_STATES[d.status])}</small></div>`;
  const openList=(gardenId,jobId)=>{const d=dialog('Závady zahrady','<div data-defect-list></div>');list(d.querySelector('[data-defect-list]'),{gardenId,jobId});};

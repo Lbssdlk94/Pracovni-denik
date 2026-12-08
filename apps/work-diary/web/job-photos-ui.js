@@ -1,7 +1,8 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {bindDialogBack} from './view-back-stack.js';
-import {openContinuousCamera} from './continuous-camera.js?v=team-upgrades-v46';
+import {openContinuousCamera} from './continuous-camera.js?v=close-controls-v57';
 import {packLocalPhotos,unpackLocalPhotos} from './photo-storage.js?v=workspace-roles-v1';
 import {readFromServer} from './io.js?v=workspace-roles-v1';
 const PHOTO_PHASES={before:'Před realizací',during:'Průběh montáže',after:'Hotová realizace'};
@@ -58,7 +59,7 @@ export function createJobPhotosUI({db,esc,getSession,toast,onOpenDrive}){
  async function photoBlob(p,kind){return readFromServer(path()+'/'+encodeURIComponent(p.id)+'/'+kind,{credentials:'same-origin',cache:'no-store'},async r=>{if(!r.ok){const error=await r.json().catch(()=>({error:'Fotografii nelze načíst.'}));throw new Error(error.error);}return r.blob();},60000);}
  async function openPhoto(p){
   if(viewer||!p)return;const ticket=epoch,who=actor();viewer=document.createElement('dialog');viewer.className='job-photo-viewer';viewer.setAttribute('aria-label','Prohlížení fotografií');
-  viewer.innerHTML=`<header><button class="btn" id="photo-view-close" aria-label="Zavřít fotografii">Zpět</button><span data-photo-category></span></header><nav class="photo-view-navigation" aria-label="Listování fotografiemi"><button class="btn" type="button" data-photo-previous aria-label="Předchozí fotografie">←</button><span data-photo-position aria-live="polite"></span><button class="btn" type="button" data-photo-next aria-label="Další fotografie">→</button></nav><div class="photo-full-content" role="status">Načítám originál…</div><footer><p data-photo-note></p><div class="actions"><button class="btn" id="photo-original-download" disabled>Stáhnout originál</button>${writable()?'<button class="btn" id="photo-note-edit">Upravit poznámku</button>':''}${getSession()?.permissions.manage?'<button class="btn danger" id="photo-drive-trash">Odstranit fotografii</button>':''}</div><p class="form-message" role="alert"></p></footer>`;
+  viewer.innerHTML=`<header><button class="pd-icon-button" id="photo-view-close" aria-label="Zavřít fotografii">${interfaceIcon('close')}</button><span data-photo-category></span></header><nav class="photo-view-navigation" aria-label="Listování fotografiemi"><button class="btn" type="button" data-photo-previous aria-label="Předchozí fotografie">←</button><span data-photo-position aria-live="polite"></span><button class="btn" type="button" data-photo-next aria-label="Další fotografie">→</button></nav><div class="photo-full-content" role="status">Načítám originál…</div><footer><p data-photo-note></p><div class="actions"><button class="btn" id="photo-original-download" disabled>Stáhnout originál</button>${writable()?'<button class="btn" id="photo-note-edit">Upravit poznámku</button>':''}${getSession()?.permissions.manage?'<button class="btn danger" id="photo-drive-trash">Odstranit fotografii</button>':''}</div><p class="form-message" role="alert"></p></footer>`;
   document.body.append(viewer);const current=viewer,content=current.querySelector('.photo-full-content');let selected=p,originalURL=null,requestVersion=0,touch=null;
   const list=()=>Object.keys(PHOTO_PHASES).flatMap(category=>data.photos.filter(photo=>photo.category===category));
   const release=()=>{if(originalURL){URL.revokeObjectURL(originalURL);urls.delete(originalURL);originalURL=null;}};

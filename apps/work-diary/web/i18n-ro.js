@@ -1,6 +1,10 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Výsledek__VAR_18__":"Rezultat__VAR_18__",
+"Jednotné zavírání oken":"Închidere uniformă a ferestrelor",
+"Okna mají dobře viditelný kulatý křížek vedle zvonečku. Upozornění můžete zavřít a vrátit se do původního okna.":"Ferestrele au un buton rotund de închidere, clar vizibil, lângă clopoțel. Puteți închide notificările și reveni la fereastra inițială.",
+
  "Nákup přímo ze zálohy": "Achiziție direct din avans",
  "Správce může u zálohy pracovníka přidat zaplacený nákup i účtenku. Částka se rovnou započítá do zálohy a firemních výdajů.": "Administratorul poate adăuga o achiziție plătită și bonul la avansul angajatului. Suma se înregistrează direct în decontul avansului și în cheltuielile firmei.",
  "Nákup je uložený a započítaný do zálohy.": "Achiziția a fost salvată și inclusă în decontul avansului.",

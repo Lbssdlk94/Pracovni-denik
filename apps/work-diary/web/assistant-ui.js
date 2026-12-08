@@ -1,4 +1,5 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {interpretAssistant} from './assistant-commands.js?v=assistant-update-v40';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
 import {peekCachedJobs} from './cloud.js?v=team-upgrades-v46';
@@ -364,7 +365,7 @@ function page(session, thread, items){
   const fresh = runtime.resultFresh?' is-fresh':'';
   return `<div class="assistant-workspace ${runtime.chatHidden?'chat-hidden':''} ${runtime.mobileTab==='result'?'show-result':''} ${runtime.detail?'detail-open':''}" style="--split:${runtime.split}%">
     <header class="assistant-bar">
-      <button type="button" class="assistant-icon-button" data-close-assistant aria-label="Zavřít asistenta">×</button>
+      <button type="button" class="pd-icon-button assistant-icon-button" data-close-assistant aria-label="Zavřít asistenta">${closeInterfaceIcon('close')}</button>
       <span class="assistant-brand-mark" aria-hidden="true">${spark}</span>
       <div class="assistant-brand"><strong>Pracovní asistent</strong><small><i class="assistant-live"></i>${esc(statusLabel())}</small></div>
       <button type="button" class="assistant-icon-button" data-history aria-pressed="${runtime.historyOpen}" aria-label="Historie konverzací">${clockIcon()}</button>
@@ -545,7 +546,7 @@ function conceptStage(thread){
   const terms = (concept.terms||[]).map((term,index)=>`<article class="assistant-term">
       <label class="assistant-date"><input data-concept-field="term:${index}:date" type="date" value="${esc(term.date||'')}" aria-label="Den"><span>${esc(termDateLabel(term.date))}${chevron()}</span></label>
       <label class="assistant-time">${clockIcon()}<input data-concept-field="term:${index}:start" data-duration-start-input inputmode="numeric" maxlength="5" value="${esc(shortTime(term.start||'07:00'))}" aria-label="Od"></label>
-      <div class="assistant-people">${(term.people||[]).map((person,personIndex)=>`<span class="assistant-chip">${esc(personName(person))}<button type="button" data-drop-person="${index}:${personIndex}" aria-label="Odebrat ${esc(personName(person))}">×</button></span>`).join('')}<input data-add-person="${index}" aria-label="Přidat pracovníka" placeholder="+"></div>
+      <div class="assistant-people">${(term.people||[]).map((person,personIndex)=>`<span class="assistant-chip">${esc(personName(person))}<button class="pd-icon-button" type="button" data-drop-person="${index}:${personIndex}" aria-label="Odebrat ${esc(personName(person))}">${closeInterfaceIcon('close')}</button></span>`).join('')}<input data-add-person="${index}" aria-label="Přidat pracovníka" placeholder="+"></div>
       <button type="button" class="assistant-trash" data-drop-term="${index}" aria-label="Odebrat den">${trash()}</button>
       ${durationPickerMarkup({prefix:'concept-'+index, start:term.start||'07:00', end:term.end||'15:00', esc, term:true, endField:'term:'+index+':end'})}
       <input class="assistant-day-note" data-concept-field="term:${index}:note" value="${esc(term.note||'')}" placeholder="Poznámka k dni" aria-label="Poznámka k dni">
@@ -747,7 +748,7 @@ function statusLabel(){
   return waiting?`Připraven k práci · ${waiting} čeká`:'Připraven k práci';
 }
 function historyPopover(shown, total, thread){
-  return `<div class="assistant-popover assistant-history" aria-label="Historie konverzací"><label class="assistant-search">Hledat<input data-query value="${esc(runtime.query)}" placeholder="Hledat konverzaci"></label><div class="assistant-thread-list">${shown.map(item=>`<div class="assistant-thread ${item.id===thread?.id?'is-current':''}"><button type="button" data-thread="${esc(item.id)}"><span>${esc(item.title)}</span><small>${esc(dayLabel(item.updatedAt))}</small></button><button type="button" data-rename="${esc(item.id)}" aria-label="Přejmenovat">✎</button><button type="button" data-delete="${esc(item.id)}" aria-label="Smazat konverzaci">×</button></div>`).join('')||'<p class="assistant-empty">Zatím tu žádný chat není.</p>'}${total>shown.length?`<p class="assistant-more">Dalších ${total-shown.length} je v zařízení.</p>`:''}</div></div>`;
+  return `<div class="assistant-popover assistant-history" aria-label="Historie konverzací"><label class="assistant-search">Hledat<input data-query value="${esc(runtime.query)}" placeholder="Hledat konverzaci"></label><div class="assistant-thread-list">${shown.map(item=>`<div class="assistant-thread ${item.id===thread?.id?'is-current':''}"><button type="button" data-thread="${esc(item.id)}"><span>${esc(item.title)}</span><small>${esc(dayLabel(item.updatedAt))}</small></button><button type="button" data-rename="${esc(item.id)}" aria-label="Přejmenovat">✎</button><button class="pd-icon-button" type="button" data-delete="${esc(item.id)}" aria-label="Smazat konverzaci">${closeInterfaceIcon('close')}</button></div>`).join('')||'<p class="assistant-empty">Zatím tu žádný chat není.</p>'}${total>shown.length?`<p class="assistant-more">Dalších ${total-shown.length} je v zařízení.</p>`:''}</div></div>`;
 }
 function menuPopover(){
   if(!desktopCanRunMinistral()) return `<div class="assistant-popover assistant-menu" aria-label="Možnosti asistenta"><p>Režim</p><p class="assistant-empty">Na mobilu je Ministral 3B jen v aplikaci. Tady zůstává základní asistent. Data bere z evidence a zápis neuloží bez potvrzení.</p></div>`;
@@ -828,7 +829,7 @@ function detailPanel(){
   const kind = detail.card.type==='job'?'Zakázka':detail.card.type==='material'?'Materiál':'Zákazník';
   const body = detail.loading?'<p>Načítám údaje z evidence…</p>':detail.error?`<p>${esc(detail.error)}</p>`:detailBody(detail);
   return `<aside class="assistant-detail" aria-label="Detail záznamu">
-    <header><span class="assistant-card-mark">${spark}</span><div><strong>${esc(detail.card.title||kind)}</strong><p>${kind}</p></div>${current()?.draftConcept?'<button type="button" data-back-result>Zpět ke konceptu</button>':''}<button type="button" data-close-detail aria-label="Zavřít panel">×</button></header>
+    <header><span class="assistant-card-mark">${spark}</span><div><strong>${esc(detail.card.title||kind)}</strong><p>${kind}</p></div>${current()?.draftConcept?'<button type="button" data-back-result>Zpět ke konceptu</button>':''}<button class="pd-icon-button" type="button" data-close-detail aria-label="Zavřít panel">${closeInterfaceIcon('close')}</button></header>
     ${body}
     <button type="button" class="assistant-profile" data-full-profile>Otevřít celý profil</button>
   </aside>`;

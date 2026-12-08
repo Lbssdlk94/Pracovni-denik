@@ -410,7 +410,9 @@ test('Job search understands last week, Wednesday, declined names, and a 30 hour
   }finally{env.sqlite.close();}
 });
 
-test('Separate weekdays become one unsent concept and save only after people are confirmed', async()=>{
+test('Separate weekdays become one unsent concept and save only after people are confirmed', async t=>{
+  // The assertions intentionally order Monday before Wednesday, regardless of the run date.
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-07T10:00:00Z')});
   const env = environment();
   try{
     await ready(env);

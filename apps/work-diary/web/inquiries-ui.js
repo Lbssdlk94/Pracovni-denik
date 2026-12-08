@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {INQUIRY_CATEGORIES,INQUIRY_STATUSES,inquiryClosed} from './inquiry-catalog.js?v=inquiries-v1';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 export function createInquiriesUI({db,esc,getSession,toast,showModal,modal}){

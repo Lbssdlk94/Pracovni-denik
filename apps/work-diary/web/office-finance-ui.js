@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
-import {mountJobInvoices} from './job-invoices-ui.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
+import {mountJobInvoices} from './job-invoices-ui.js?v=close-controls-v57';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);

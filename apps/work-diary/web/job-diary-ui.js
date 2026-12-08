@@ -1,7 +1,7 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {pragueToday,jobDayLabel} from './job-schedule.js?v=workspace-roles-v1';
-import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
+import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 export function createJobDiaryUI({db,esc,getSession,toast}){
  let job=null,root=null,data=null,epoch=0,dirty=false,busy=false,editor=null,photos=[],timer=null;const mediaUrls=new Map(),previewQueues=new Map();
  const releasePhotos=id=>{for(const [key,queue]of previewQueues)if(id===undefined||key===id){queue.dispose();previewQueues.delete(key);}for(const [key,urls]of mediaUrls)if(id===undefined||key===id){urls.forEach(url=>URL.revokeObjectURL(url));mediaUrls.delete(key);}};

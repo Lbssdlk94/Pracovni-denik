@@ -1,8 +1,7 @@
+import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={id:'2026-12-07-advance-purchase',date:'7. 12. 2026',items:[
- {title:"Nákup přímo ze zálohy",text:"Správce může u zálohy pracovníka přidat zaplacený nákup i účtenku. Částka se rovnou započítá do zálohy a firemních výdajů."}
-]};
+export const CURRENT_RELEASE={id:'2026-12-08-close-controls',date:'8. 12. 2026',items:[{title:"Jednotné zavírání oken",text:"Okna mají dobře viditelný kulatý křížek vedle zvonečku. Upozornění můžete zavřít a vrátit se do původního okna."}]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}
 export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)},release=CURRENT_RELEASE}){
@@ -15,7 +14,7 @@ export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:
   const actor=key();if(!actor||dialog?.open||document.querySelector('dialog[open]'))return false;
   clearTimeout(timer);timer=null;
   const node=document.createElement('dialog');dialog=node;dialogActor=actor;node.id='release-notes';node.setAttribute('aria-labelledby','release-notes-title');
-  node.innerHTML=`<header><div><span class="eyebrow">Novinky v aplikaci</span><h2 id="release-notes-title">Co je nového</h2><time data-no-i18n>${esc(release.date)}</time></div><button type="button" class="release-notes-close" data-release-close aria-label="Zavřít">×</button></header><div class="release-notes-items">${release.items.map((item,i)=>`<article><span class="release-notes-number" aria-hidden="true">${i+1}</span><div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div></article>`).join('')}</div><footer><button type="button" class="btn primary" data-release-close autofocus>Rozumím</button></footer>`;
+  node.innerHTML=`<header><div><span class="eyebrow">Novinky v aplikaci</span><h2 id="release-notes-title">Co je nového</h2><time data-no-i18n>${esc(release.date)}</time></div><button type="button" class="pd-icon-button release-notes-close" data-release-close aria-label="Zavřít">${closeInterfaceIcon('close')}</button></header><div class="release-notes-items">${release.items.map((item,i)=>`<article><span class="release-notes-number" aria-hidden="true">${i+1}</span><div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div></article>`).join('')}</div><footer><button type="button" class="btn primary" data-release-close autofocus>Rozumím</button></footer>`;
   node.addEventListener('close',()=>{if(dialog!==node)return;acknowledge(actor);dialog=null;dialogActor=null;node.remove();});
   node.addEventListener('cancel',()=>acknowledge(actor));
   for(const button of node.querySelectorAll('[data-release-close]'))button.onclick=()=>{acknowledge(actor);node.close();};

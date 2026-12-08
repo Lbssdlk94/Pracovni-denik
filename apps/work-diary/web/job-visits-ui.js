@@ -1,4 +1,4 @@
-import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
+import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {bindDialogBack} from './view-back-stack.js';
 export function mountJobVisits({root,job,db,esc,getSession,modal,showModal,toast,onSaved,canLeave}){
  if(job.jobType!=='installation')return;

@@ -1,8 +1,8 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
-import {closeDialog} from './dialog.js?v=workspace-roles-v1';
+import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {SUB_STATES,SUB_PAYMENTS,SUB_FREQUENCIES,subMoney,subToday,subAddDays,subPeriodEnd} from './subscription-model.js?v=workspace-roles-v1';
 const KIND_NAMES={service:'Servis závlahy',blowout:'Vyfouknutí',spring:'Jarní spuštění',other:'Vlastní služba'};
 const displayDate=d=>d?d.split('-').reverse().join('. '):'Bez termínu';

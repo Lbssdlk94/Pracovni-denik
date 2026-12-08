@@ -1,13 +1,14 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=customer-signature-v1';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=advance-purchase-v56';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=close-controls-v57';
 import {createWorkChargesUI} from './work-charges-ui.js?v=workspace-roles-v1';
 import {materialMoney} from './material-model.js?v=workspace-roles-v1';
 import {createMaterialPicker} from './material-picker.js?v=romanian-v47';
-import {closeDialog} from './dialog.js?v=workspace-roles-v1';
+import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){
  const ctx=canvas.getContext('2d');ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#243b32';
@@ -61,7 +62,7 @@ export function createServiceWorkUI({gardenHistory,onTrackDefect,onCompleted,onC
   const ticket=token,who=getSession()?.user.id,controller=new AbortController(),previewUrls=[];pdfController=controller;
   const markup=`<div data-service-dialog class="protocol-export"><p class="mini-empty" role="status" id="protocol-progress">Připravuji PDF…</p><div id="protocol-result"></div><p class="form-message" role="alert" id="protocol-error"></p><button type="button" class="btn" id="protocol-retry" hidden>Zkusit znovu</button></div>`;
   let root=modal;
-  if(preview){root=document.createElement('dialog');root.id='service-pdf-viewer';root.className='subscription-dialog';root.setAttribute('aria-label','Náhled servisního protokolu PDF');root.innerHTML='<div class="modal-head"><h2>Servisní protokol · PDF</h2><button type="button" data-pdf-close aria-label="Zavřít náhled PDF">×</button></div>'+markup;document.body.append(root);pdfViewer=root;root.querySelector('[data-pdf-close]').onclick=()=>root.close();root.showModal();root.addEventListener('close',()=>{controller.abort();emailUI?.clear();for(const u of previewUrls)URL.revokeObjectURL(u);urls=urls.filter(u=>!previewUrls.includes(u));root.remove();if(pdfViewer===root)pdfViewer=null;},{once:true});}
+  if(preview){root=document.createElement('dialog');root.id='service-pdf-viewer';root.className='subscription-dialog';root.setAttribute('aria-label','Náhled servisního protokolu PDF');root.innerHTML='<div class="modal-head"><h2>Servisní protokol · PDF</h2><button class="pd-icon-button" type="button" data-pdf-close aria-label="Zavřít náhled PDF">'+closeInterfaceIcon('close')+'</button></div>'+markup;document.body.append(root);pdfViewer=root;root.querySelector('[data-pdf-close]').onclick=()=>root.close();root.showModal();root.addEventListener('close',()=>{controller.abort();emailUI?.clear();for(const u of previewUrls)URL.revokeObjectURL(u);urls=urls.filter(u=>!previewUrls.includes(u));root.remove();if(pdfViewer===root)pdfViewer=null;},{once:true});}
   else{showModal('Servisní protokol · PDF',markup);modal.addEventListener('close',()=>{if(ticket===token)clear();},{once:true});}
   const current=()=>ticket===token&&who===getSession()?.user.id&&root.open&&root.isConnected;
   const run=async()=>{

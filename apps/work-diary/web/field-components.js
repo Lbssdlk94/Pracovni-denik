@@ -1,5 +1,5 @@
 // Shared presentation components; never infer or persist planning data.
-import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
+import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {workInterval,planClock} from './planning-model.js?v=workspace-roles-v1';
 import {workPhase} from './job-selection.js';
 const STATES={planned:['Naplánováno','clock'],on_way:['Na cestě','navigate'],in_progress:['Probíhá','clock'],done:['Hotovo','check'],incomplete:['Nedokončeno','record']};

@@ -1,56 +1,57 @@
-import {createReleaseNotes} from './release-notes.js?v=advance-purchase-v56';
+import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {createReleaseNotes} from './release-notes.js?v=close-controls-v57';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=advance-purchase-v56';
-import {createCompaniesUI} from './companies-ui.js?v=advance-purchase-v56';
+import {mountLanguageControls} from './i18n.js?v=close-controls-v57';
+import {createCompaniesUI} from './companies-ui.js?v=close-controls-v57';
 import {createFormsUI} from './forms-ui.js?v=romanian-v47';
-import {createDispatchUI} from './dispatch-ui.js?v=advance-purchase-v56';
+import {createDispatchUI} from './dispatch-ui.js?v=close-controls-v57';
 import {navigationPolicy} from './navigation-policy.js';
-import {createTeamOfficeUI} from './team-office-ui.js?v=advance-purchase-v56';
+import {createTeamOfficeUI} from './team-office-ui.js?v=close-controls-v57';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=advance-purchase-v56';
-import {createAccountUI} from './local-auth-ui.js?v=advance-purchase-v56';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=close-controls-v57';
+import {createAccountUI} from './local-auth-ui.js?v=close-controls-v57';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=advance-purchase-v56';
-import {createOverviewUI} from './overview-ui.js?v=header-language-v51';
-import {interfaceIcon} from './interface-icons.js?v=approved-b-v2';
-import {createVehiclesUI} from './vehicles-ui.js?v=advance-purchase-v56';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=close-controls-v57';
+import {createOverviewUI} from './overview-ui.js?v=close-controls-v57';
+import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
+import {createVehiclesUI} from './vehicles-ui.js?v=close-controls-v57';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
 import {appDisplayName} from './app-brand.js?v=app-brand-v2';
 import {TEAM_ROLE_NAMES,assignableTeamRoles,canAssignTeamRole,canEditTeamMember} from './team-roles.js?v=workspace-roles-v1';
-import {createOperationsUI} from './operations-ui.js?v=advance-purchase-v56';
+import {createOperationsUI} from './operations-ui.js?v=close-controls-v57';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {createRecordLinksUI} from './record-links-ui.js?v=romanian-v47';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {createGardenHistoryUI} from './garden-history-ui.js?v=advance-purchase-v56';
-import {createDevicePermissionsUI} from './device-permissions-ui.js?v=advance-purchase-v56';
+import {createGardenHistoryUI} from './garden-history-ui.js?v=close-controls-v57';
+import {createDevicePermissionsUI} from './device-permissions-ui.js?v=close-controls-v57';
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=header-language-v51';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=header-language-v51';
 import {createMaterialsUI} from './materials-ui.js?v=redesign-v55';
-import {createReminderSettingsUI} from './reminder-settings-ui.js?v=advance-purchase-v56';
-import {closeDialog} from './dialog.js?v=workspace-roles-v1';
-import {createSubscriptionsUI} from './subscriptions-ui.js?v=advance-purchase-v56';
-import {createServiceWorkUI} from './service-work-ui.js?v=advance-purchase-v56';
+import {createReminderSettingsUI} from './reminder-settings-ui.js?v=close-controls-v57';
+import {closeDialog} from './dialog.js?v=close-controls-v57';
+import {createSubscriptionsUI} from './subscriptions-ui.js?v=close-controls-v57';
+import {createServiceWorkUI} from './service-work-ui.js?v=close-controls-v57';
 import {createCustomersUI} from './customers-ui.js?v=redesign-v55';
-import {createNotificationsUI} from './notifications-ui.js?v=advance-purchase-v56';
-import {createInquiriesUI} from './inquiries-ui.js?v=advance-purchase-v56';
+import {createNotificationsUI} from './notifications-ui.js?v=close-controls-v57';
+import {createInquiriesUI} from './inquiries-ui.js?v=close-controls-v57';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=advance-purchase-v56';
+import {createJobsUI} from './jobs-ui.js?v=close-controls-v57';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=advance-purchase-v56';
-import {createAccessUI} from './access-ui.js?v=advance-purchase-v56';
+import {createAttendanceUI} from './attendance-ui.js?v=close-controls-v57';
+import {createAccessUI} from './access-ui.js?v=close-controls-v57';
 import {createPlanUI} from './plan-ui.js?v=romanian-v47';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
 import {gardenAddressLocation} from './nearby.js?v=workspace-roles-v1';
 import {appleMapLink} from './map-links.js?v=workspace-roles-v1';
-import {createNearbyUI} from './nearby-ui.js?v=advance-purchase-v56';
+import {createNearbyUI} from './nearby-ui.js?v=close-controls-v57';
 import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1';
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsPage,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=header-language-v51';
@@ -87,7 +88,7 @@ const workspaceUI=createWorkspaceUI({db,esc:v=>esc(v),getSession:()=>sessionInfo
 const operationsUI=createOperationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,toast});
 const reminderSettingsUI=createReminderSettingsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast});
 const dispatchUI=createDispatchUI({db,getSession:()=>sessionInfo,esc:v=>esc(v),onOpenJob:async id=>{if(!leaveDraft())return;try{navigate('jobs');await jobsUI.open(id);}catch(e){report(e);}}});
-const notificationsUI=createNotificationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast,onOpenTarget:async n=>{if(!leaveDraft())return;for(const d of [...document.querySelectorAll('dialog[open]')].reverse()){const close=d.querySelector('[data-close]')||d.querySelector('[data-photo-viewer-close]')||d.querySelector('header button');if(close){close.click();if(d.open)return;}else return;}if(n.kind==='dispatch_message'){document.querySelector('[data-dispatch-open]')?.click();}else if(n.kind.startsWith('job_')){await openLinkedJob(n.resourceId);}else if(n.kind==='vehicle_deadline'){navigate('vehicles');await vehiclesUI.open(n.resourceId);}else if(n.kind==='inquiry_new'||n.kind==='inquiry_status'){navigate('inquiries');await inquiriesUI.open(n.resourceId);}else navigate('attendance');}});
+const notificationsUI=createNotificationsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,isOnline:()=>mapOnline(),toast,onOpenTarget:async n=>{if(!leaveDraft())return;for(const d of [...document.querySelectorAll('dialog[open]')].reverse()){const close=d.querySelector('[data-close]')||d.querySelector('[data-photo-viewer-close]')||d.querySelector('header .pd-icon-button:not([data-notifications-open])');if(close){close.click();if(d.open)return;}else return;}if(n.kind==='dispatch_message'){document.querySelector('[data-dispatch-open]')?.click();}else if(n.kind.startsWith('job_')){await openLinkedJob(n.resourceId);}else if(n.kind==='vehicle_deadline'){navigate('vehicles');await vehiclesUI.open(n.resourceId);}else if(n.kind==='inquiry_new'||n.kind==='inquiry_status'){navigate('inquiries');await inquiriesUI.open(n.resourceId);}else navigate('attendance');}});
 const devicePermissionsUI=createDevicePermissionsUI({db,getSession:()=>sessionInfo,notifications:notificationsUI,esc:v=>esc(v)});
 const releaseNotes=createReleaseNotes({getSession:()=>sessionInfo,canAutoOpen:()=>['overview','home'].includes(page)&&!dirty&&!busy&&!document.querySelector('#assistant-root.is-open,#dispatch-center[open]'),esc:v=>esc(v)});
 const jobsUI=createJobsUI({onChanged:()=>page==='overview'?overviewUI.refresh():undefined,onOpenGarden:async(id,tab)=>{if(!gardens.some(g=>g.id===id))throw Error('Zahrada už není dostupná.');activeGarden=id;gardenTabs.set(id,tab);navigate('home');},gardenHistory:()=>enabled('defects')?gardenHistoryUI:null,onOpenDrive:async()=>{await closeDialog(modal);navigate('settings');document.querySelector('#google-drive-settings')?.scrollIntoView({block:'start'});},onOpenWork:(id,options)=>serviceWorkUI.open(id,options),db,esc:v=>esc(v),getSession:()=>sessionInfo,getGardens:()=>gardens,showModal,modal,toast,isOnline:()=>mapOnline()});
@@ -132,7 +133,7 @@ function report(error){if(error?.status===409&&page==='editor'&&draft){draft._co
 function siteLabel(plural=false){return sessionInfo?.license?.labels?.[plural?'sites':'site']||(plural?'Zahrady':'Zahrada');}
 function navigationItems(){return [['overview','grid','Dnes'],['jobs','archive','Zakázky'],['subscriptions','check','Předplatné'],['home','grid',enabled('gardens')?siteLabel(true):'Šachty'],['customers','users','Zákazníci'],['inquiries','customers','Poptávky'],['forms','archive','Formuláře'],['materials','archive','Materiál'],['defects','info','Závady'],['attendance','check','Docházka'],['vehicles','archive','Vozidla'],['team','users','Náš tým'],['office','archive',manageable()?'Finance':'Nákupy a zálohy'],['settings','settings','Nastavení']].filter(([id])=>(id!=='forms'||manageable()&&enabled('jobs'))&&(id!=='vehicles'||enabled('vehicles'))&&(id!=='defects'||enabled('defects'))&&(id!=='home'||enabled('gardens')||enabled('shafts'))&&(id!=='materials'||enabled('materials'))&&(id!=='subscriptions'||enabled('subscriptions'))&&(id!=='jobs'||enabled('jobs'))&&(id!=='customers'||enabled('customers')&&navigationPolicy(sessionInfo).showCustomers)&&(id!=='inquiries'||manageable())&&(id!=='team'||manageable()&&enabled('teamManagement'))&&(id!=='attendance'||enabled('attendance'))&&(id!=='office'||manageable()||sessionInfo?.user.role==='worker'));}
 const signoutLink=()=>`<a class="signout" href="${['link','password'].includes(sessionInfo?.user.authMethod)?'/?login=1':'/signout-with-chatgpt?return_to=%2F'}" target="_top" data-signout>Odhlásit se</a>`;
-function mobileMoreMarkup(buttons,items){const groups=[['Práce',['jobs','attendance','home','defects']],['Zákazníci a evidence',['customers','inquiries','forms','subscriptions','materials']],['Firma',['vehicles','team','finance','purchases','office']],['Aplikace',['settings']]];const used=new Set();const sections=groups.map(([label,ids])=>{const present=ids.filter(id=>items.some(item=>item[0]===id));present.forEach(id=>used.add(id));return present.length?'<section class="more-section"><h3>'+esc(label)+'</h3><div class="more-grid">'+present.map(id=>buttons(items.find(item=>item[0]===id))).join('')+'</div></section>':'';}).join('');const rest=items.filter(item=>!used.has(item[0]));return '<div class="more-panel-head"><span class="more-grabber" aria-hidden="true"></span><h2>Více</h2><button type="button" class="more-close" data-mobile-more-close aria-label="Zavřít nabídku">×</button></div><div class="more-panel-scroll">'+sections+(rest.length?'<section class="more-section"><h3>Ostatní</h3><div class="more-grid">'+rest.map(buttons).join('')+'</div></section>':'')+'<div class="mobile-account"><strong>'+esc(sessionInfo?.user.name||'Můj účet')+'</strong>'+signoutLink()+'</div></div>';}
+function mobileMoreMarkup(buttons,items){const groups=[['Práce',['jobs','attendance','home','defects']],['Zákazníci a evidence',['customers','inquiries','forms','subscriptions','materials']],['Firma',['vehicles','team','finance','purchases','office']],['Aplikace',['settings']]];const used=new Set();const sections=groups.map(([label,ids])=>{const present=ids.filter(id=>items.some(item=>item[0]===id));present.forEach(id=>used.add(id));return present.length?'<section class="more-section"><h3>'+esc(label)+'</h3><div class="more-grid">'+present.map(id=>buttons(items.find(item=>item[0]===id))).join('')+'</div></section>':'';}).join('');const rest=items.filter(item=>!used.has(item[0]));return '<div class="more-panel-head"><span class="more-grabber" aria-hidden="true"></span><h2>Více</h2><button type="button" class="pd-icon-button more-close" data-mobile-more-close aria-label="Zavřít nabídku">'+closeInterfaceIcon('close')+'</button></div><div class="more-panel-scroll">'+sections+(rest.length?'<section class="more-section"><h3>Ostatní</h3><div class="more-grid">'+rest.map(buttons).join('')+'</div></section>':'')+'<div class="mobile-account"><strong>'+esc(sessionInfo?.user.name||'Můj účet')+'</strong>'+signoutLink()+'</div></div>';}
 function navigationMarkup(active){
   const items=navigationItems(),byId=new Map(items.map(item=>[item[0],item])),policy=navigationPolicy(sessionInfo,{attendance:enabled('attendance')}),mobilePrimary=new Set(policy.primary);
   const orderOf=id=>({overview:10,jobs:20,attendance:30,home:50,customers:60,inquiries:65,materials:70,defects:80,subscriptions:90,vehicles:110,team:120,forms:122,office:125,settings:130}[id]||200);
@@ -269,7 +270,7 @@ function bindEditor(){
     target.addEventListener('pointermove',move);target.addEventListener('pointerup',up);target.addEventListener('pointercancel',up);
   });
 }
-function showModal(title,body){modal.dispatchEvent(new Event('dialog-view-changing'));modalCleanup?.();modalCleanup=null;modal.innerHTML=`<div class="modal-head dialog-toolbar"><h2>${title}</h2><button data-close aria-label="Zavřít">×</button></div>${body}`;applyFeatureVisibility(modal);if(!modal.open)modal.showModal();modal.querySelector('[data-close]').onclick=()=>modal.close();}
+function showModal(title,body){modal.dispatchEvent(new Event('dialog-view-changing'));modalCleanup?.();modalCleanup=null;modal.innerHTML=`<div class="modal-head dialog-toolbar"><h2>${title}</h2><button class="pd-icon-button" data-close aria-label="Zavřít">${closeInterfaceIcon('close')}</button></div>${body}`;applyFeatureVisibility(modal);if(!modal.open)modal.showModal();modal.querySelector('[data-close]').onclick=()=>modal.close();}
 function editValveLabel(point,markerId){
   if(!writable())return;
   const current=markerId?draft.markers.find(m=>m.id===markerId):null;
@@ -536,7 +537,7 @@ async function start(){
   }catch(storageError){startupError(storageError);return;}
  }
  nearby.restore().catch(report);
- if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=advance-purchase-v56').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=close-controls-v57').then(()=>{offlineReady=true;}).catch(()=>{offlineReady=false;});}
  const linkedJob=new URLSearchParams(location.search).get('job');if(linkedJob){history.replaceState(null,'',location.pathname);openLinkedJob(linkedJob).catch(report);}
  releaseNotes.schedule();
  connectionRecovery.start();

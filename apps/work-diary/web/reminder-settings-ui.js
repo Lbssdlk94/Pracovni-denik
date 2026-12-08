@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=advance-purchase-v56';
+import {getLocale} from './i18n.js?v=close-controls-v57';
 import {materialReminderDate,validateMaterialReminderSettings} from './reminder-model.js?v=workspace-roles-v1';
 import {subToday,subAddDays} from './subscription-model.js?v=workspace-roles-v1';
 export function createReminderSettingsUI({db,esc,getSession,isOnline,toast}){
