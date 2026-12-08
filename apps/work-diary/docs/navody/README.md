@@ -1,4 +1,4 @@
-# Návody podle skutečných rolí – web 0.8.2
+# Návody podle skutečných rolí – web 0.8.3
 
 - [Vlastník](vlastnik.md)
 - [Vedoucí provozu (administrátor)](administrator.md)
@@ -10,3 +10,5 @@ Dostupnost sekcí závisí také na zapnutých funkcích, firmě a oborech. Náv
 
 - [Import a export katalogu materiálu](material-import-export.md)
 - [Stav vydání 0.8.2 a omezení](../RELEASE-WEB-0.8.2.md)
+
+- [Skladové hospodářství 0.8.3](../RELEASE-WEB-0.8.3.md)

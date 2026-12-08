@@ -1,6 +1,14 @@
 # Změny webové aplikace
 
-## 0.8.2 – Katalog materiálu (připraveno k revizi, nenasazeno)
+## 0.8.3 – Skladové hospodářství (připraveno k revizi, nenasazeno)
+
+- Sklady, existující vozidla, odpovědní pracovníci, firmy, minimální zásoby a neomezené položky.
+- Neměnná historie pohybů, konzistentní přesuny a inventury s potvrzením; záporné stavy práci neblokují.
+- Spotřeba navázaná na existující protokol a výkaz; opakovaná synchronizace neodečítá znovu, opravy účtují rozdíl.
+- Mobilní zásoby, žádosti o doplnění, deduplikovaná upozornění a CSV/XLSX export.
+- Aditivní migrace 0084, offline cache stock-v083 a dokumentace rolí. [Stav vydání](docs/RELEASE-WEB-0.8.3.md).
+
+## 0.8.2 – Katalog materiálu (PR #51 sloučen, nenasazeno)
 
 - Rozšířen existující katalog o výrobce, variantu, nákupní cenu, příslušnost k firmě, poznámku, fotografii a metadata více identifikátorů.
 - Společný přehled Závlaha/Garden/Obojí bez kopírování položek; serverová ochrana nákupních cen a zachování historických výkazů.

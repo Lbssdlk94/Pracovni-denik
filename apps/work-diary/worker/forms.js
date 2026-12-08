@@ -1,3 +1,5 @@
+import {stockReportPlan,stockOperationStatements} from './stock-core.js';
+import {runStockAlerts} from './stock.js';
 import {normalizeChargeCatalog} from '../web/form-charge-model.js';
 import {workspacePreferenceKey} from './workspace-context.js';
 import {DEFAULT_FORM_TEMPLATES,normalizeFormTemplate,validateFormAnswers} from '../web/form-schema.js';
@@ -31,9 +33,9 @@ export async function handleForms(request,env,m,h){
  const photos=async()=>{const r=await env.DB.prepare("SELECT id,name,'service' AS source FROM service_photos WHERE job_id=? AND status='ready' UNION SELECT id,original_name AS name,'drive' AS source FROM job_photos WHERE job_id=? AND status='complete'").bind(jobId,jobId).all();return r.results;};
  if(request.method==='GET')return json({documents:await read(),templates:templates.filter(t=>t.active),photos:h.features?.drivePhotos===false?[]:await photos(),job:{id:job.id,discipline:job.discipline,title:job.title,customerName:job.customer_name,address:job.address},canManage:manager});
  if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Formulář vyplňuje přiřazený pracovník nebo vedoucí.');
- const b=await body(request,1400000),op=validId(b.operationId),hash=await subHash(JSON.stringify(b)),day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(now));
+ const b=await body(request,1400000),op=validId(b.operationId),hash=await subHash(JSON.stringify(b)),transactionId=crypto.randomUUID(),day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(now));
  const live=`EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin','worker')) AND ${workspaceJobScope()}`;
- async function mutate(statements,extra='1=1',args=[]){const result=await env.DB.batch([env.DB.prepare(`UPDATE jobs AS j SET service_operation=?,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND ${live} AND ${extra}`).bind(op,now,m.user_id,jobId,job.version,m.user_id,m.user_id,...args),...statements]);if(!result[0].meta.changes)fail(409,'Zakázka, formulář nebo oprávnění se změnily. Obnovte údaje.');}
+ async function mutate(statements,extra='1=1',args=[]){const result=await env.DB.batch([env.DB.prepare(`UPDATE jobs AS j SET service_operation=?,updated_at=?,updated_by=? WHERE id=? AND version=? AND deleted=0 AND ${live} AND ${extra}`).bind(transactionId,now,m.user_id,jobId,job.version,m.user_id,m.user_id,...args),...statements]);if(!result[0].meta.changes){if(docId){const row=await env.DB.prepare('SELECT value,version FROM settings WHERE key=?').bind(prefix+docId).first(),document=row&&JSON.parse(row.value);if(document?.operationId===op&&document.hash===hash)return {document:{...document,version:row.version},replayed:true};}fail(409,'Zakázka, formulář nebo oprávnění se změnily. Obnovte údaje.');}}
  const gate='EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=?)';
  if(request.method==='POST'&&!docId){
   const existing=await read();let selected;
@@ -41,14 +43,16 @@ export async function handleForms(request,env,m,h){
   if(!selected.length&&b.action!=='ensure')fail(400,'Vyberte dostupnou šablonu.');
   const documents=selected.map(t=>({id:b.action==='ensure'?t.id+'-'+day:validId(b.id||op),templateId:t.id,templateVersion:t.version,template:t,day,jobId,discipline:job.discipline,companyName:env.WORKSPACE_ORGANIZATION_NAME||'Dr. Závlaha',job:{title:job.title,customerName:job.customer_name,address:job.address},authorId:m.user_id,authorName:m.name,state:'draft',answers:{},createdAt:now,updatedAt:now,operationId:op,hash})).filter(d=>!existing.some(e=>e.id===d.id));
   if(b.action!=='ensure'&&existing.some(d=>d.id===(b.id||op)&&d.hash!==hash))fail(409,'Identifikátor už patří jinému formuláři.');
-  if(documents.length)await mutate(documents.map(d=>env.DB.prepare(`INSERT OR IGNORE INTO settings(key,value,version) SELECT ?,?,1 WHERE ${gate}`).bind(prefix+d.id,JSON.stringify(d),jobId,op)));return json({documents:await read()});
+  if(documents.length)await mutate(documents.map(d=>env.DB.prepare(`INSERT OR IGNORE INTO settings(key,value,version) SELECT ?,?,1 WHERE ${gate}`).bind(prefix+d.id,JSON.stringify(d),jobId,transactionId)));return json({documents:await read()});
  }
  if(request.method!=='PUT'||!docId)fail(405,'Nepodporovaná akce.');const key=prefix+docId,old=await env.DB.prepare('SELECT value,version FROM settings WHERE key=?').bind(key).first();if(!old)fail(404,'Formulář nebyl nalezen.');const value=JSON.parse(old.value);
  if(value.operationId===op){if(value.hash!==hash)fail(409,'Opakovaný požadavek má jiný obsah.');return json({document:{...value,version:old.version},replayed:true});}
  if(old.version!==expectedVersion(b.version))fail(409,'Formulář mezitím změnil kolega.');if(value.state==='submitted'&&!manager)fail(403,'Předaný formulář upravuje vedoucí.');
  let answers;try{answers=validateFormAnswers(value.template,b.answers,{submit:!!b.submit});}catch(e){fail(400,e.message);}
  for(const q of value.template.questions){if(q.type==='materials'&&answers[q.id]){if(h.features?.materials===false)fail(403,'Katalog materiálu je vypnutý.');answers[q.id]=await resolveMaterialLines(env,m,answers[q.id],value.answers[q.id]||[],fail);}if(q.type==='photos'&&answers[q.id]){const allowed=new Set((await photos()).map(p=>p.id));if(answers[q.id].some(id=>!allowed.has(id)))fail(400,'Fotografie nepatří k zakázce.');}}
- const next={...value,answers,state:b.submit?'submitted':'draft',updatedAt:now,updatedBy:m.user_id,updatedName:m.name,operationId:op,hash};
- await mutate([env.DB.prepare(`INSERT INTO settings(key,value,version) SELECT ?,?,1 WHERE ${gate}`).bind('form-audit:'+jobId+':'+docId+':'+op,JSON.stringify({before:value,by:m.user_id,at:now}),jobId,op),env.DB.prepare(`UPDATE settings SET value=?,version=version+1 WHERE key=? AND version=? AND ${gate}`).bind(JSON.stringify(next),key,old.version,jobId,op)],'EXISTS(SELECT 1 FROM settings WHERE key=? AND version=?)',[key,old.version]);
+ const stockConfirmed=b.stockConfirmed===undefined?!!value.stockConfirmed:!!b.stockConfirmed;if(stockConfirmed&&(!b.submit||value.template.kind==='shopping'))fail(400,'Spotřebu potvrďte pouze v předaném pracovním výkazu.');const stock=await stockReportPlan(env,m,{documentId:'form:'+jobId+':'+docId,job,lines:value.template.questions.filter(q=>q.type==='materials').flatMap(q=>answers[q.id]||[]),confirmed:stockConfirmed,operationId:op},fail);
+ const next={...value,answers,stockConfirmed,state:b.submit?'submitted':'draft',updatedAt:now,updatedBy:m.user_id,updatedName:m.name,operationId:op,hash};
+ const replay=await mutate([env.DB.prepare(`INSERT INTO settings(key,value,version) SELECT ?,?,1 WHERE ${gate}`).bind('form-audit:'+jobId+':'+docId+':'+op,JSON.stringify({before:value,by:m.user_id,at:now}),jobId,transactionId),env.DB.prepare(`UPDATE settings SET value=?,version=version+1 WHERE key=? AND version=? AND ${gate}`).bind(JSON.stringify(next),key,old.version,jobId,transactionId),env.DB.prepare(`UPDATE stock_clock SET version=version+1,token=? WHERE id=1 AND ${gate}`).bind(stock.id,jobId,transactionId),...stockOperationStatements(stock,gate,[jobId,transactionId])],'EXISTS(SELECT 1 FROM settings WHERE key=? AND version=?) AND EXISTS(SELECT 1 FROM stock_clock WHERE id=1 AND version=?)'+stock.predicates.map(p=>' AND ('+p.sql+')').join(''),[key,old.version,stock.version,...stock.predicates.flatMap(p=>p.args)]);
+ if(replay)return json(replay);await runStockAlerts(env);
  return json({document:{...next,version:old.version+1}});
 }

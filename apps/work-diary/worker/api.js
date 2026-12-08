@@ -1,3 +1,4 @@
+import {handleStock} from './stock.js';
 import {handleGoogleContacts} from './google-contacts.js';
 import {runGoogleContactsSync} from './google-contacts-core.js';
 import {handleMemberFunctions} from './member-functions.js';
@@ -294,6 +295,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path.startsWith('/api/forms/')||/^\/api\/jobs\/[-\w]+\/forms(?:\/[-\w]+)?$/.test(path)){const {features}=await featureSettingsOnce();return await handleForms(request,env,m,{json,fail,body,validId,expectedVersion,features});}
     if(path==='/api/protocol-templates')return await handleProtocolTemplates(request,env,m,{body,fail,json,validId,cleanText});
     if(path==='/api/work-rates')return await handleWorkRates(request,env,m,{body,fail,json});
+    if(path==='/api/stock'||path.startsWith('/api/stock/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleStock(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});}
     if(path==='/api/materials'||path.startsWith('/api/materials/'))return await handleMaterials(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});
     if(path.startsWith('/api/service-reminders/'))return await handleServiceReminders(request,env,m,{json,fail,boundedBytes,body});
     if(/^\/api\/jobs\/[-\w]+\/protocol-emails(?:\/|$)/.test(path)){const {features}=await featureSettingsOnce();if(!features.jobs)fail(403,'Zakázky jsou vypnuté.');return await handleProtocolEmails(request,env,ctx,m,{body,fail,json,validId,cleanText,boundedBytes});}

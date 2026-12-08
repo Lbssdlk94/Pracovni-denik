@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=catalog-v082';
+import {getLocale} from './i18n.js?v=stock-v083';
 import {downloadFormPDF} from './forms-pdf.js?v=company-reports-v41';
 import {bindDialogBack} from './view-back-stack.js';
 import {completionColor} from './job-completion-model.js?v=completion-v1';

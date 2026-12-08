@@ -11,3 +11,8 @@ Katalog popisuje výrobek. Zásoba se nebude ukládat do položky katalogu jako 
 - **Kódy:** seznam EAN/QR/čárových kódů ukazuje na jednu položku, nikoli na samostatné zásoby. Při budoucím skenování vyžadovat jednoznačné přiřazení a řešit konflikt kódů, varianty i měrnou jednotku/balení. Verze 0.8.2 pouze připravuje data, skenování neobsahuje.
 
 Před verzí 0.8.3 potvrdit pravidla skladových míst, mínusových stavů, neomezených položek, ocenění a inventur. Tato dokumentace není zahájením implementace 0.8.3.
+
+
+## Navazující rozhodnutí 0.8.3
+
+Zadání 0.8.3 stanovilo povinné povolení záporných stavů, neomezené položky bez odpočtu a potvrzované inventury. Množstevní sklad je implementován podle [dokumentace 0.8.3](RELEASE-WEB-0.8.3.md). Oceňování, cenové hladiny a skener zůstávají mimo rozsah. Původní návrh výše je historický podklad.
