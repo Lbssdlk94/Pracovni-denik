@@ -1,6 +1,6 @@
 import {protocolCustomerReport} from './protocol-model.js?v=workspace-roles-v1';
 import {planTimeSummary} from './planning-model.js?v=workspace-roles-v1';
-import {materialSummary,materialTotals,materialMoney} from './material-model.js?v=workspace-roles-v1';
+import {materialSummary,materialTotals,materialMoney} from './material-model.js?v=catalog-v082';
 // PDF is generated on the device. Private records and photos never leave the app
 // for an external document converter. Originals are not modified.
 import './jspdf.umd.min.js?v=4.2.1';

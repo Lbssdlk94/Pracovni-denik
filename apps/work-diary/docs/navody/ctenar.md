@@ -26,3 +26,8 @@ Na iPhonu push vyžaduje web přidaný na plochu, podporovaný iOS a povolení o
 ## Web 0.8.1
 
 Správa poptávek, jejich statistiky, převzetí a soukromé hodnocení zákazníků zůstávají dostupné pouze oprávněným správcům. Vaše dosavadní oprávnění k zakázkám a kontaktům se nemění. Pokud potřebujete předat novou poptávku nebo opravit kontakt, obraťte se na správce. Oznámení na iPhonu vyžadují web přidaný na plochu, iOS 16.4 nebo novější a povolení oznámení. Zvuk a čas doručení ovlivňuje nastavení telefonu; aplikace je nemůže zaručit.
+
+
+## Materiál – web 0.8.2
+
+Katalog můžete prohlížet, hledat a filtrovat podle dostupných firem a kategorií. Hvězdičkou si uložíte oblíbené položky na tomto zařízení. Nákupní ceny nejsou pro čtenáře dostupné ani v exportu. Čtenář nemůže měnit položky, ceny či kategorie, importovat ani zapisovat materiál do výkazů.

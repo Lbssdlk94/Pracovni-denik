@@ -1,6 +1,6 @@
 # Web 0.8.1 – Kontakty a poptávky
 
-Vývojová větev `release/web-0.8.1`, základ main `b6cfc74`. Určeno k revizi v samostatném PR. Bez nasazení na Cloudflare; produkční data, nasazovací větev a nativní iOS se nemění.
+Vývojová větev `release/web-0.8.1`, základ main `b6cfc74`. PR #50 sloučen do main 8. 12. 2026, merge commit `dbb94109d90387ea53b12d90a5550fc3a3a303f4`. Kód dokončen; nasazení čeká. Bez nasazení na Cloudflare; produkční data, nasazovací větev a nativní iOS se nemění.
 
 ## Co bylo hotové a co se mění
 

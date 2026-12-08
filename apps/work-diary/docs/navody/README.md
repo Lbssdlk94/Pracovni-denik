@@ -1,4 +1,4 @@
-# Návody podle skutečných rolí – 0.8.0
+# Návody podle skutečných rolí – web 0.8.2
 
 - [Vlastník](vlastnik.md)
 - [Vedoucí provozu (administrátor)](administrator.md)
@@ -7,3 +7,6 @@
 - [Čtenář](ctenar.md)
 
 Dostupnost sekcí závisí také na zapnutých funkcích, firmě a oborech. Návody neudělují oprávnění a neslibují offline podporu všech operací.
+
+- [Import a export katalogu materiálu](material-import-export.md)
+- [Stav vydání 0.8.2 a omezení](../RELEASE-WEB-0.8.2.md)

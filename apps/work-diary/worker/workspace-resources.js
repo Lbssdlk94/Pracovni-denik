@@ -20,7 +20,7 @@ export async function workspaceResourceAccess(request, env, member, fail) {
   const requested = metadataRoute?null:url.searchParams.get('discipline') || request.headers.get('x-work-discipline');
   if (requested && !['all', 'irrigation', 'garden'].includes(requested)) fail(400, 'Vyberte platný pracovní obor.');
   if (requested && requested !== 'all' && !authorization.disciplines.includes(requested)) fail(403, 'K tomuto oboru nemáte přístup.');
-  if(requested==='all'&&/^(?:\/api\/materials|\/api\/forms)(?:\/|$)/.test(path))fail(400,'Pro ceník, materiál a šablony vyberte konkrétní firmu.');
+  if(requested==='all'&&!path.startsWith('/api/materials/catalog')&&/^(?:\/api\/materials|\/api\/forms)(?:\/|$)/.test(path))fail(400,'Pro ceník, materiál a šablony vyberte konkrétní firmu.');
   const organization = await env.DB.prepare('SELECT * FROM workspace_organizations WHERE installation_id=?').bind(env.WORKSPACE_ENTRY_ID || env.INSTALLATION_ID || '').first();
   authorization.selectedDiscipline = requested ? requested : authorization.disciplines.length === 1 ? authorization.disciplines[0] : organization?.discipline || null;
   member._workspace = authorization;

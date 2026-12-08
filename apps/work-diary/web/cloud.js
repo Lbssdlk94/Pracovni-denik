@@ -300,14 +300,14 @@ export async function discardServiceWork(jobId){requireLiveRole();return changeS
 // Offline catalogues remain scoped to the authenticated account and enabled module.
 export async function materialCatalog(refresh=navigator.onLine,discipline=identity?.workspace?.selectedDiscipline||'irrigation'){
  if(!identity||!featureEnabled('materials',identity.features)||await getSetting('locked'))throw Error('Přihlaste se k účtu s povoleným katalogem materiálu.');
- const user=identity.user.id,key='owner-materials-catalog'+(discipline==='garden'?':garden':''),cached=await getSetting(key);
- const valid=()=>identity?.user.id===user&&featureEnabled('materials',identity.features)&&cached?.ownerId===user&&cached.expiresAt>Date.now();
- if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials'+(after?'?after='+encodeURIComponent(after):''),{headers:{'x-work-discipline':discipline}});if(identity?.user.id!==user||!featureEnabled('materials',identity.features))throw Error('Přihlášení se změnilo.');categories=page.categories;items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{ownerId:user,expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
+ const user=identity.user.id,role=identity.user.role,scope=(identity.workspace?.disciplines||[]).join(','),key='materials-v082:'+user+':'+role+':'+scope+':'+discipline,cached=await getSetting(key);
+ const valid=()=>identity?.user.id===user&&identity?.user.role===role&&featureEnabled('materials',identity.features)&&cached?.expiresAt>Date.now();
+ if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials/catalog?company='+encodeURIComponent(discipline)+(after?'&after='+encodeURIComponent(after):''),{headers:{'x-work-discipline':discipline==='both'?'all':discipline}});if(identity?.user.id!==user||identity?.user.role!==role)throw Error('Přihlášení se změnilo.');categories=[...new Map([...categories,...page.categories].map(c=>[c.id,c])).values()];items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
  if(valid())return cached.data;throw Error('Nejdříve otevřete katalog materiálu s internetem, aby byl dostupný offline.');
 }
-
 export async function invalidateMaterialCatalog(){
- if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');await setting('owner-materials-catalog'+(identity?.workspace?.selectedDiscipline==='garden'?':garden':''),null);
+ if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');
+ await store('settings','readwrite',s=>{const r=s.openCursor();r.onsuccess=()=>{const c=r.result;if(c){if(String(c.key).startsWith('materials-v082:')||String(c.key).startsWith('owner-materials-catalog'))c.delete();c.continue();}};});
 }
 
 // Personal, local-only working copies. They never enter the server outbox.

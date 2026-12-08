@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=contacts-v081';
+import {getLocale} from './i18n.js?v=catalog-v082';
 export function createProtocolEmailUI({root,db,esc,jobId,jobVersion,reportVersion,pdf,email='',canCompose=true}){
  let disposed=false,busy=false,requests=[],upload=null,configured=false;
  const base='/api/jobs/'+encodeURIComponent(jobId)+'/protocol-emails',labels={uploading:'Příprava PDF nedokončena',pending:'Čeká na schválení',approved:'Schváleno · čeká na odeslání',sent:'Přijato e-mailovou službou',rejected:'Zamítnuto',failed:'Odeslání zastaveno'};

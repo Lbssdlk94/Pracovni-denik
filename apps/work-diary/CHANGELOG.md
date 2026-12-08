@@ -1,6 +1,16 @@
 # Změny webové aplikace
 
-## 0.8.1 – Kontakty a poptávky (připraveno k revizi, nenasazeno)
+## 0.8.2 – Katalog materiálu (připraveno k revizi, nenasazeno)
+
+- Rozšířen existující katalog o výrobce, variantu, nákupní cenu, příslušnost k firmě, poznámku, fotografii a metadata více identifikátorů.
+- Společný přehled Závlaha/Garden/Obojí bez kopírování položek; serverová ochrana nákupních cen a zachování historických výkazů.
+- CSV/XLSX import s mapováním, náhledem a bezpečnou aktualizací; export a prázdné šablony.
+- Desktopová tabulka, hromadné změny s potvrzením, správa kategorií a návrhy kontroly Čerpací techniky.
+- Oblíbené a naposledy použité položky ve stávajícím výběru materiálu, množství před přidáním.
+- Aditivní migrace 0083, české/rumunské texty a cache catalog-v082. Sklad a skenování nejsou implementovány.
+- PR #50 sloučen; živé integrace 0.8.1 zůstávají neověřené. Podrobnosti: [verze 0.8.2](docs/RELEASE-WEB-0.8.2.md).
+
+## 0.8.1 – Kontakty a poptávky (PR #50 sloučen, nenasazeno)
 
 - Bezpečné převzetí poptávky, odpovědná osoba, historie, důvod odmítnutí a služba v existujícím detailu.
 - Mobilní rychlé akce, desktopová tabulka, filtrování a statistiky podle zdroje, firmy a správce.

@@ -32,3 +32,14 @@ U nalezených shod telefonu/e-mailu vyberte správného zákazníka. Shodné č�
 Připomínky nastavíte tlačítkem **Připomínky** v Poptávkách. Po převzetí se zastaví. Eskalace míří na vlastníka a administrátora. Telefon může zvuk nebo push zpozdit či potlačit; kontrolujte i dashboard. Statistiky filtrujte podle firmy, data přijetí a odpovědné osoby; období používá UTC. Staré chybějící časy převzetí se do průměru nepočítají.
 
 Hodnocení spolehlivosti zůstává v detailu zákazníka v Interním hodnocení. Je soukromé; nezapisujte je do Google názvu kontaktu ani veřejné poznámky. Pro serverové napojení webu je připraven [návod pro Zdeňka](napojeni-drzavlaha-zdenek.md). Verze není tímto návodem nasazena.
+
+
+## Katalog materiálu – web 0.8.2
+
+V **Materiál** najdete společný katalog obou firem. Filtr firmy nemění uloženou příslušnost položek. V editoru nastavíte výrobce, variantu, jednotku, nákupní/prodejní cenu, firmu, poznámku a fotografii JPEG/PNG do 5 MB. Nevyplněná nákupní cena není nula.
+
+Na počítači označte řádky a otevřete **Hromadné úpravy**. Vyberte kategorii, firmu, úpravu ceny nebo archivaci/obnovení, prohlédněte náhled a potvrďte. Změny zachovají ceny v historických výkazech. Konfliktní řádky zůstávají k opravě; úspěšné změny se neopakují.
+
+Ve **Filtrech a správě katalogu** spravujete kategorie a podkategorie. Doporučené kategorie i návrhy opravy Čerpací techniky vyžadují vaše potvrzení. Podobný název s jiným rozměrem není automaticky duplicita. Preferovaná položka ostatní pouze archivuje po potvrzení.
+
+[Import/export CSV a Excel, mapování a bezpečný postup](material-import-export.md). Před první prací se skutečným exportem mWork365 ověřte mapování a náhled. Tato verze neobsahuje skladové stavy ani skenování.
