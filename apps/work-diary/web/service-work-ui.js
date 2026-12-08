@@ -1,10 +1,10 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=stability-v080';
+import {getLocale} from './i18n.js?v=contacts-v081';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=customer-signature-v1';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=stability-v080';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=contacts-v081';
 import {createWorkChargesUI} from './work-charges-ui.js?v=workspace-roles-v1';
 import {materialMoney} from './material-model.js?v=workspace-roles-v1';
 import {createMaterialPicker} from './material-picker.js?v=romanian-v47';

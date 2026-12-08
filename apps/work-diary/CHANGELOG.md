@@ -1,5 +1,15 @@
 # Změny webové aplikace
 
+## 0.8.1 – Kontakty a poptávky (připraveno k revizi, nenasazeno)
+
+- Bezpečné převzetí poptávky, odpovědná osoba, historie, důvod odmítnutí a služba v existujícím detailu.
+- Mobilní rychlé akce, desktopová tabulka, filtrování a statistiky podle zdroje, firmy a správce.
+- Nastavitelné připomínky a eskalace v existujícím notifikačním systému; ukončení po převzetí.
+- Google kontakty bez chybného přiřazení oboru, explicitní identita při převodu a ochrana před přepisem cizích kontaktů.
+- Zabezpečený serverový příjem z drzavlaha.cz s idempotencí a návodem; živý web se nemění.
+- Aditivní migrace 0082, aktualizované české/rumunské texty a offline cache.
+- Podrobnosti, omezení starších klientů a externí ověření: [verze 0.8.1](docs/RELEASE-WEB-0.8.1.md).
+
 ## 0.8.0 – 8. 12. 2026 – Stabilizace a sjednocení
 
 Stav: PR #49 sloučen do main; finální webové vydání připraveno. Nasazení je schválené; publikování a sjednocení automaticky nasazované větve blokuje nemožnost ověřit skutečnou konfiguraci Cloudflare.

@@ -1,13 +1,14 @@
 export const INQUIRY_STATUSES=[
  {id:'new',label:'Nová',open:true},
- {id:'contacted',label:'Zákazník kontaktován',open:true},
- {id:'visit_set',label:'Domluvena prohlídka',open:true},
- {id:'quote_prep',label:'Připravuje se nabídka',open:true},
+ {id:'claimed',label:'Převzatá',open:true},
+ {id:'contacted',label:'Zavoláno',open:true},
+ {id:'visit_set',label:'Zaměření',open:true},
+ {id:'quote_prep',label:'Nabídka',open:true},
  {id:'quote_sent',label:'Nabídka odeslána',open:true},
  {id:'awaiting',label:'Čeká na rozhodnutí zákazníka',open:true},
  {id:'accepted',label:'Přijata',open:true},
- {id:'converted',label:'Převedena na zakázku',open:false},
- {id:'rejected',label:'Zamítnuta',open:false},
+ {id:'converted',label:'Získaná zakázka',open:false},
+ {id:'rejected',label:'Nevhodná',open:false},
  {id:'archived',label:'Archivována',open:false}
 ];
 export const INQUIRY_SERVICES=[

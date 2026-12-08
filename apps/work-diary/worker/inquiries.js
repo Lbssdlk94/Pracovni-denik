@@ -30,7 +30,8 @@ async function takeRate(env,bucket,limit,windowMs){
 }
 function inquiryManager(m,fail){if(!INQUIRY_MANAGERS.includes(m.role)) fail(403,'Poptávky spravuje správce.');}
 function dto(row,extra={}){
- return {id:row.id,number:row.public_number,category:row.category,categoryLabel:inquiryCategoryLabel(row.category),serviceType:row.service_type,serviceLabel:inquiryServiceLabel(row.service_type),status:row.status,statusLabel:inquiryStatusLabel(row.status),closed:inquiryClosed(row.status),firstName:row.first_name,lastName:row.last_name,company:row.company,phone:row.phone,email:row.email,street:row.street,city:row.city,zip:row.zip,address:row.address,position:row.latitude==null?null:{latitude:row.latitude,longitude:row.longitude},description:row.description,preferredDate:row.preferred_date,extras:JSON.parse(row.extras||'{}'),assigneeId:row.assignee_id,internalNote:row.internal_note,customerId:row.customer_id,gardenId:row.garden_id,jobId:row.job_id,photoCount:row.photo_count,createdAt:row.created_at,updatedAt:row.updated_at,version:row.version,...extra};
+ const projectedStatus=row.status==='new'&&row.assignee_id?'claimed':row.status;
+ return {id:row.id,origin:row.origin||'public',number:row.public_number,source:row.source||'public_form',claimedAt:row.claimed_at||null,rejectionReason:row.rejection_reason||'',category:row.category,categoryLabel:(inquiryCategoryLabel(row.category)||'Bez oboru'),serviceType:row.service_type,serviceLabel:(inquiryServiceLabel(row.service_type)||'Neuvedeno'),status:projectedStatus,statusLabel:inquiryStatusLabel(projectedStatus),closed:inquiryClosed(row.status),firstName:row.first_name,lastName:row.last_name,company:row.company,phone:row.phone,email:row.email,street:row.street,city:row.city,zip:row.zip,address:row.address,position:row.latitude==null?null:{latitude:row.latitude,longitude:row.longitude},description:row.description,preferredDate:row.preferred_date,extras:JSON.parse(row.extras||'{}'),assigneeId:row.assignee_id,internalNote:row.internal_note,customerId:row.customer_id,gardenId:row.garden_id,jobId:row.job_id,photoCount:row.photo_count,createdAt:row.created_at,updatedAt:row.updated_at,version:row.version,...extra};
 }
 async function notify(env,inquiry,title,body,key){
  await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,m.user_id,?, ?,?,?,? FROM members m WHERE m.role IN ('owner','administrator','admin')`).bind(key,key.endsWith(':new')?'inquiry_new':'inquiry_status',inquiry.id,title,body,Date.now()).run();
@@ -109,13 +110,20 @@ export async function handlePublicInquiry(request,env,ctx,h){
  const value=publicPayload(raw,fail,cleanText);
  const used=await env.DB.prepare('UPDATE inquiry_challenges SET used_at=? WHERE id=? AND used_at IS NULL').bind(Date.now(),challenge).run();
  if(!used.meta.changes) fail(400,'Formulář už byl odeslaný. Obnovte stránku, pokud poptávka nedorazila.');
+ return createReceivedInquiry(env,ctx,h,value);
+}
+async function createReceivedInquiry(env,ctx,h,value,source='public_form',payloadHash=''){
+ const {fail,json}=h;
  const id=crypto.randomUUID(),upload=crypto.randomUUID(),now=Date.now(),year=yearOf();
- const inserted=await env.DB.prepare(`INSERT INTO inquiries(id,public_number,category,service_type,status,first_name,last_name,company,phone,phone_key,email,email_key,street,city,zip,address,latitude,longitude,description,preferred_date,extras,consent_text,assignee_id,internal_note,customer_id,garden_id,job_id,client_token,upload_token_hash,upload_expires_at,photo_count,created_at,updated_at,version) SELECT ?, (SELECT 'P-'||?||'-'||printf('%04d', COALESCE(MAX(CAST(substr(public_number,8) AS INTEGER)),0)+1) FROM inquiries WHERE public_number LIKE 'P-'||?||'-%'), ?,?, 'new', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?, NULL,'',NULL,NULL,NULL, ?,?, ?,0,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM inquiries WHERE client_token=?)`).bind(id,year,year,value.category,value.serviceType,value.firstName,value.lastName,value.company,value.phone,value.phoneKey,value.email,value.emailKey,value.street,value.city,value.zip,value.address,value.latitude,value.longitude,value.description,value.preferredDate,JSON.stringify(value.extras),INQUIRY_CONSENT,value.clientToken,await inquirySha256(upload),now+2*3600000,now,now,value.clientToken).run();
+ const insert=env.DB.prepare(`INSERT INTO inquiries(id,public_number,category,service_type,status,first_name,last_name,company,phone,phone_key,email,email_key,street,city,zip,address,latitude,longitude,description,preferred_date,extras,consent_text,assignee_id,internal_note,customer_id,garden_id,job_id,client_token,upload_token_hash,upload_expires_at,photo_count,created_at,updated_at,version,source,payload_hash) SELECT ?, (SELECT 'P-'||?||'-'||printf('%04d', COALESCE(MAX(CAST(substr(public_number,8) AS INTEGER)),0)+1) FROM inquiries WHERE public_number LIKE 'P-'||?||'-%'), ?,?, 'new', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?, NULL,'',NULL,NULL,NULL, ?,?, ?,0,?,?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM inquiries WHERE client_token=?)`).bind(id,year,year,value.category,value.serviceType,value.firstName,value.lastName,value.company,value.phone,value.phoneKey,value.email,value.emailKey,value.street,value.city,value.zip,value.address,value.latitude,value.longitude,value.description,value.preferredDate,JSON.stringify(value.extras),INQUIRY_CONSENT,value.clientToken,await inquirySha256(upload),now+2*3600000,now,now,source,payloadHash,value.clientToken);
+ const result=await env.DB.batch([insert,
+ env.DB.prepare("INSERT OR IGNORE INTO inquiry_events(id,inquiry_id,kind,actor_id,summary,created_at) SELECT ?,id,'created',NULL,?,? FROM inquiries WHERE id=?").bind(id+':created','Zákazník odeslal poptávku.',now,id),
+ env.DB.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,m.user_id,'inquiry_new',q.id,?,q.public_number,? FROM members m JOIN inquiries q ON q.id=? WHERE m.role IN ('owner','administrator','admin')").bind('inquiry:'+id+':new','Nová poptávka',now,id)
+ ]);const inserted=result[0];
  const saved=await env.DB.prepare('SELECT * FROM inquiries WHERE client_token=?').bind(value.clientToken).first();
  if(!saved) fail(503,'Poptávku se nepodařilo uložit. Zkuste to znovu, stejné odeslání ji nezdvojí.');
+ if(saved.payload_hash!==payloadHash||saved.source!==source)fail(409,'Stejné odeslání má jiné údaje.');
  if(!inserted.meta.changes) return json({ok:true,id:saved.id,number:saved.public_number,uploadToken:null,emailed:false,replayed:true});
- await env.DB.prepare('INSERT INTO inquiry_events(id,inquiry_id,kind,actor_id,summary,created_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),saved.id,'created',null,'Zákazník odeslal poptávku.',now).run();
- await notify(env,saved,'Nová poptávka',`${saved.public_number} · ${saved.first_name} ${saved.last_name} · ${inquiryCategoryLabel(saved.category)}`,'inquiry:'+saved.id+':new');
  let emailed=false;
  try{emailed=await sendMails(env,saved);}catch{emailed=false;}
  if(ctx) ctx.waitUntil(Promise.resolve());
@@ -170,38 +178,43 @@ async function suggestAddress(request,env,h){
  finally{clearTimeout(timer);}
 }
 async function visible(env,m,id){
- return env.DB.prepare('SELECT * FROM inquiries WHERE id=? AND '+managerSql).bind(id,m.user_id).first();
+ return env.DB.prepare('SELECT inquiries.* FROM inquiry_directory inquiries WHERE id=? AND '+managerSql).bind(id,m.user_id).first();
 }
-async function duplicates(env,row){
- const customers=(await env.DB.prepare("SELECT id,name,email,phones,addresses FROM customers WHERE deleted=0 AND (lower(email)=? OR phones LIKE ? OR phones LIKE ?) ORDER BY name LIMIT 20").bind(row.email_key,'%'+row.phone_key+'%','%'+row.phone.slice(-6)+'%').all()).results||[];
- const matched=customers.filter(customer=>mailKey(customer.email)===row.email_key||JSON.parse(customer.phones||'[]').some(phone=>digits(phone.number)===row.phone_key)).map(customer=>({id:customer.id,name:customer.name,email:customer.email,kind:'customer'}));
- const others=(await env.DB.prepare("SELECT id,public_number,first_name,last_name,status FROM inquiries WHERE id<>? AND (phone_key=? OR email_key=?) ORDER BY created_at DESC LIMIT 8").bind(row.id,row.phone_key,row.email_key).all()).results||[];
+async function duplicates(env,row,m){
+ const customers=(await env.DB.prepare("SELECT id,name,email,phones,addresses FROM customers WHERE deleted=0 AND ((?<>'' AND lower(email)=?) OR EXISTS(SELECT 1 FROM json_each(customers.phones) p WHERE replace(replace(replace(replace(replace(json_extract(p.value,'$.number'),' ',''),'+',''),'-',''),'(',''),')','') IN (?,?))) ORDER BY name LIMIT 20").bind(row.email_key,row.email_key,row.phone_key,'420'+row.phone_key).all()).results||[];
+ const matched=customers.filter(customer=>(row.email_key&&mailKey(customer.email)===row.email_key)||JSON.parse(customer.phones||'[]').some(phone=>digits(phone.number)===row.phone_key)).map(customer=>({id:customer.id,name:customer.name,email:customer.email,kind:'customer'}));
+ const others=(await env.DB.prepare("SELECT id,public_number,first_name,last_name,status FROM inquiry_directory inquiries WHERE id<>? AND ((?<>'' AND phone_key=?) OR (?<>'' AND email_key=?)) AND "+managerSql+" ORDER BY created_at DESC LIMIT 8").bind(row.id,row.phone_key,row.phone_key,row.email_key,row.email_key,m.user_id).all()).results||[];
  return {customers:matched,inquiries:others.map(item=>({id:item.id,number:item.public_number,name:`${item.first_name} ${item.last_name}`,status:item.status,statusLabel:inquiryStatusLabel(item.status)}))};
 }
 export async function handleInquiries(request,env,m,h){
  const {fail,json,body,cleanText,expectedVersion,validId}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  inquiryManager(m,fail);
  if(path==='/api/inquiries/summary'&&method==='GET'){
-  const count=await env.DB.prepare(`SELECT COUNT(*) AS count FROM inquiries WHERE status='new' AND ${managerSql}`).bind(m.user_id).first();
+  const count=await env.DB.prepare(`SELECT COUNT(*) AS count FROM inquiry_directory inquiries WHERE status NOT IN ('converted','rejected','archived') AND assignee_id IS NULL AND ${managerSql}`).bind(m.user_id).first();
   const people=await env.DB.prepare("SELECT user_id,name FROM members ORDER BY name").all();
-  const latest=await env.DB.prepare(`SELECT id,first_name,last_name,city,category,service_type,created_at FROM inquiries WHERE status='new' AND ${managerSql} ORDER BY created_at DESC,id DESC LIMIT 1`).bind(m.user_id).first();
-  const latestNew=latest?{id:latest.id,firstName:latest.first_name,lastName:latest.last_name,city:latest.city,categoryLabel:inquiryCategoryLabel(latest.category),serviceLabel:inquiryServiceLabel(latest.service_type),createdAt:latest.created_at}:null;
+  const latest=await env.DB.prepare(`SELECT id,first_name,last_name,city,category,service_type,created_at,version FROM inquiry_directory inquiries WHERE status NOT IN ('converted','rejected','archived') AND assignee_id IS NULL AND ${managerSql} ORDER BY created_at DESC,id DESC LIMIT 1`).bind(m.user_id).first();
+  const latestNew=latest?{id:latest.id,version:latest.version,firstName:latest.first_name,lastName:latest.last_name,city:latest.city,categoryLabel:inquiryCategoryLabel(latest.category),serviceLabel:inquiryServiceLabel(latest.service_type),createdAt:latest.created_at}:null;
   return json({newCount:count?.count||0,latestNew,statuses:INQUIRY_STATUSES,members:(people.results||[]).map(person=>({id:person.user_id,name:person.name}))});
  }
+ if(path==='/api/inquiries/stats'&&method==='GET')return json(await inquiryStats(env,m,h,url));
+ if(path==='/api/inquiries/reminders')return inquiryReminderSettings(request,env,m,h);
+ if(path==='/api/inquiries/ingress-errors'&&method==='GET')return json({errors:(await env.DB.prepare('SELECT * FROM inquiry_ingress_errors ORDER BY created_at DESC LIMIT 100').all()).results});
+ const claim=path.match(/^\/api\/inquiries\/([-a-zA-Z0-9_]{1,100})\/claim$/);if(claim&&method==='POST')return claimInquiry(request,env,m,h,claim[1]);
  if(path==='/api/inquiries'&&method==='GET') return json(await listInquiries(env,m,h,url));
  const photo=path.match(/^\/api\/inquiries\/([0-9a-f-]{36})\/photos\/([0-9a-f-]{36})$/i);
  if(photo&&method==='GET') return readPhoto(env,m,fail,photo[1],photo[2]);
- const onePath=path.match(/^\/api\/inquiries\/([0-9a-f-]{36})$/i);
+ const onePath=path.match(/^\/api\/inquiries\/([-a-zA-Z0-9_]{1,100})(?:\/workflow)?$/);
  if(onePath&&method==='GET'){
   const row=await visible(env,m,onePath[1]);if(!row) fail(404,'Poptávka nebyla nalezena.');
-  const events=await env.DB.prepare('SELECT e.kind,e.summary,e.created_at,e.actor_id,COALESCE(members.name,\'Zákazník\') AS actor_name FROM inquiry_events e LEFT JOIN members ON members.user_id=e.actor_id WHERE e.inquiry_id=? ORDER BY e.created_at,e.id').bind(row.id).all();
+  const eventTable=row.origin==='manual'?'work_inquiry_events':'inquiry_events';
+  const events=await env.DB.prepare('SELECT e.kind,e.summary,e.created_at,e.actor_id,COALESCE(members.name,\'Zákazník\') AS actor_name FROM '+eventTable+' e LEFT JOIN members ON members.user_id=e.actor_id WHERE e.inquiry_id=? ORDER BY e.created_at,e.id').bind(row.id).all();
   const photos=await env.DB.prepare('SELECT id,name,mime_type,size,created_at FROM inquiry_photos WHERE inquiry_id=? ORDER BY created_at').bind(row.id).all();
-  return json({inquiry:{...dto(row),events:(events.results||[]).map(event=>({kind:event.kind,summary:event.summary,at:event.created_at,actorName:event.actor_name})),photos:photos.results||[]},duplicates:await duplicates(env,row)});
+  return json({inquiry:{...dto(row),events:(events.results||[]).map(event=>({kind:event.kind,summary:event.summary,at:event.created_at,actorName:event.actor_name})),photos:photos.results||[]},duplicates:await duplicates(env,row,m)});
  }
  if(onePath&&method==='PATCH') return patchInquiry(request,env,m,h,onePath[1]);
- const link=path.match(/^\/api\/inquiries\/([0-9a-f-]{36})\/link$/i);
+ const link=path.match(/^\/api\/inquiries\/([-a-zA-Z0-9_]{1,100})\/link$/);
  if(link&&method==='POST') return linkCustomer(request,env,m,h,link[1]);
- const convert=path.match(/^\/api\/inquiries\/([0-9a-f-]{36})\/convert$/i);
+ const convert=path.match(/^\/api\/inquiries\/([-a-zA-Z0-9_]{1,100})\/convert$/);
  if(convert&&method==='POST') return convertInquiry(request,env,m,h,convert[1]);
  fail(404,'Poptávka nebyla nalezena.');
 }
@@ -209,9 +222,9 @@ async function listInquiries(env,m,h,url){
  const {fail,cleanText,validId}=h,closed=url.searchParams.get('closed')==='1',args=[m.user_id];
  const where=[managerSql,closed?`status IN ('converted','rejected','archived')`:`status NOT IN ('converted','rejected','archived')`];
  const status=url.searchParams.get('status')||'';
- if(status){const ids=status.split(',').filter(Boolean);if(!ids.length||ids.some(id=>!INQUIRY_STATUSES.some(item=>item.id===id))) fail(400,'Vyberte platný stav.');where.push(`status IN (${ids.map(()=>'?').join(',')})`);args.push(...ids);}
+ if(status){const ids=status.split(',').filter(Boolean);if(!ids.length||ids.some(id=>!INQUIRY_STATUSES.some(item=>item.id===id))) fail(400,'Vyberte platný stav.');where.push('('+ids.map(id=>id==='claimed'?"(status='new' AND assignee_id IS NOT NULL)":id==='new'?"(status='new' AND assignee_id IS NULL)":'status=?').join(' OR ')+')');args.push(...ids.filter(id=>!['new','claimed'].includes(id)));}
  const category=url.searchParams.get('category')||'';
- if(category){if(!['irrigation','garden','both'].includes(category)) fail(400,'Vyberte kategorii.');where.push('category=?');args.push(category);}
+ if(category){if(!['irrigation','garden','both'].includes(category)) fail(400,'Vyberte kategorii.');where.push(category==='both'?"category='both'":"category IN (?,'both')");if(category!=='both')args.push(category);}
  const assignee=url.searchParams.get('assignee')||'';
  if(assignee==='none') where.push('assignee_id IS NULL');
  else if(assignee){validId(assignee);where.push('assignee_id=?');args.push(assignee);}
@@ -221,7 +234,7 @@ async function listInquiries(env,m,h,url){
  if(to){where.push('created_at<?');args.push((Date.parse(to+'T00:00:00Z')||0)+86400000);}
  const q=cleanText(url.searchParams.get('q')||'',120);
  if(q){const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';where.push("(public_number LIKE ? ESCAPE '\\' OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern,pattern,pattern,pattern,pattern,pattern);}
- const rows=await env.DB.prepare('SELECT * FROM inquiries WHERE '+where.join(' AND ')+` ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).bind(...args).all();
+ const rows=await env.DB.prepare('SELECT inquiries.* FROM inquiry_directory inquiries WHERE '+where.join(' AND ')+` ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).bind(...args).all();
  return {inquiries:(rows.results||[]).map(row=>dto(row))};
 }
 async function readPhoto(env,m,fail,inquiryId,photoId){
@@ -232,18 +245,21 @@ async function readPhoto(env,m,fail,inquiryId,photoId){
  return new Response(object.body,{headers:{'content-type':photo.mime_type,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
 async function event(env,inquiryId,actorId,kind,summary){
- await env.DB.prepare('INSERT INTO inquiry_events(id,inquiry_id,kind,actor_id,summary,created_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),inquiryId,kind,actorId,summary.slice(0,300),Date.now()).run();
+ const table=await env.DB.prepare('SELECT id FROM work_inquiries WHERE id=?').bind(inquiryId).first()?'work_inquiry_events':'inquiry_events';
+ await env.DB.prepare('INSERT INTO '+table+'(id,inquiry_id,kind,actor_id,summary,created_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),inquiryId,kind,actorId,summary.slice(0,300),Date.now()).run();
 }
 async function patchInquiry(request,env,m,h,id){
  const {fail,json,body,cleanText,expectedVersion,validId}=h,b=await body(request,12000);
- if(!b||typeof b!=='object'||Object.keys(b).some(key=>!['version','status','assigneeId','internalNote'].includes(key))) fail(400,'Zkontrolujte úpravu poptávky.');
+ if(!b||typeof b!=='object'||Object.keys(b).some(key=>!['version','status','assigneeId','internalNote','rejectionReason','serviceType'].includes(key))) fail(400,'Zkontrolujte úpravu poptávky.');
  const version=expectedVersion(b.version),row=await visible(env,m,id);if(!row) fail(404,'Poptávka nebyla nalezena.');
  if(row.version!==version) fail(409,'Poptávku mezitím změnil kolega. Načtěte ji znovu.');
+ const table=row.origin==='manual'?'work_inquiries':'inquiries',gate=row.origin==='manual'?`EXISTS(SELECT 1 FROM inquiry_directory inquiries WHERE inquiries.id=work_inquiries.id AND ${managerSql})`:managerSql;
+ const service=Object.hasOwn(b,'serviceType')?b.serviceType:row.service_type;if(service!==row.service_type&&(!inquiryService(service)||!(row.origin==='manual'&&row.category==='unknown')&&!inquiryAllowsService(row.category,service)))fail(400,'Vyberte požadovanou službu.');
  let status=row.status,assignee=row.assignee_id,note=row.internal_note,changed=[];
  if(Object.hasOwn(b,'status')){
   if(!INQUIRY_STATUSES.some(item=>item.id===b.status)||b.status==='converted') fail(400,'Tento stav se nastavuje jen převodem na zakázku, nebo vyberte jiný.');
   if(row.status==='converted'&&b.status!=='converted') fail(409,'Převedená poptávka už zůstává propojená se zakázkou.');
-  if(b.status!==row.status){status=b.status;changed.push('status');}
+  const target=b.status==='claimed'?'new':b.status;if(target!==row.status){status=target;changed.push('status');}
  }
  if(Object.hasOwn(b,'assigneeId')){
   if(b.assigneeId===null||b.assigneeId==='') assignee=null;
@@ -251,13 +267,18 @@ async function patchInquiry(request,env,m,h,id){
   if(assignee!==row.assignee_id) changed.push('assignee');
  }
  if(Object.hasOwn(b,'internalNote')){note=cleanText(b.internalNote,4000);if(note!==row.internal_note) changed.push('note');}
+ if(b.status==='claimed'&&!assignee){assignee=m.user_id;changed.push('assignee');}
+ const reason=Object.hasOwn(b,'rejectionReason')?cleanText(b.rejectionReason,1000):row.rejection_reason||'';if(status==='rejected'&&!reason.trim())fail(400,'Doplňte důvod nevhodné poptávky.');if(reason!==row.rejection_reason)changed.push('reason');
+ if(service!==row.service_type)changed.push('service');
  if(!changed.length) return json({inquiry:dto(row)});
  const now=Date.now();
- const saved=await env.DB.prepare('UPDATE inquiries SET status=?,assignee_id=?,internal_note=?,version=version+1,updated_at=? WHERE id=? AND version=? AND '+managerSql).bind(status,assignee,note,now,id,version,m.user_id).run();
+ const saved=await env.DB.prepare('UPDATE '+table+' SET status=?,assignee_id=?,internal_note=?,rejection_reason=?,service_type=?,claimed_at=CASE WHEN claimed_at IS NULL AND assignee_id IS NULL AND ? IS NOT NULL THEN ? ELSE claimed_at END,version=version+1,updated_at=? WHERE id=? AND version=? AND '+gate).bind(status,assignee,note,reason,service,assignee,now,now,id,version,m.user_id).run();
  if(!saved.meta.changes) fail(409,'Poptávku mezitím změnil kolega. Načtěte ji znovu.');
  if(changed.includes('status')) await event(env,id,m.user_id,'status',`Stav: ${inquiryStatusLabel(status)}.`);
  if(changed.includes('assignee')) await event(env,id,m.user_id,'assignee',assignee?'Přiřazena odpovědná osoba.':'Odpovědná osoba byla odebrána.');
- if(changed.includes('note')) await event(env,id,m.user_id,'note','Upravena interní poznámka.');
+ if(changed.includes('note')) await event(env,id,m.user_id,'note','Poznámka: '+note);
+ if(changed.includes('service'))await event(env,id,m.user_id,'service',inquiryServiceLabel(service));
+ if(changed.includes('reason'))await event(env,id,m.user_id,'reason','Důvod: '+reason);
  const next=await visible(env,m,id);
  if(changed.includes('status')) await notify(env,next,'Poptávka '+next.public_number,inquiryStatusLabel(status),'inquiry:'+id+':status:'+next.version);
  return json({inquiry:dto(next)});
@@ -267,10 +288,11 @@ async function linkCustomer(request,env,m,h,id){
  const version=expectedVersion(b?.version),customerId=validId(b?.customerId),row=await visible(env,m,id);
  if(!row) fail(404,'Poptávka nebyla nalezena.');
  if(row.job_id) fail(409,'Poptávka už je převedená na zakázku.');
+ const table=row.origin==='manual'?'work_inquiries':'inquiries',gate=row.origin==='manual'?`EXISTS(SELECT 1 FROM inquiry_directory inquiries WHERE inquiries.id=work_inquiries.id AND ${managerSql})`:managerSql;
  if(row.version!==version) fail(409,'Poptávku mezitím změnil kolega. Načtěte ji znovu.');
  const customer=await env.DB.prepare('SELECT id,name FROM customers WHERE id=? AND deleted=0').bind(customerId).first();
  if(!customer) fail(404,'Zákazník nebyl nalezen.');
- const saved=await env.DB.prepare('UPDATE inquiries SET customer_id=?,version=version+1,updated_at=? WHERE id=? AND version=? AND job_id IS NULL AND '+managerSql).bind(customerId,Date.now(),id,version,m.user_id).run();
+ const saved=await env.DB.prepare('UPDATE '+table+' SET customer_id=?,version=version+1,updated_at=? WHERE id=? AND version=? AND job_id IS NULL AND '+gate).bind(customerId,Date.now(),id,version,m.user_id).run();
  if(!saved.meta.changes) fail(409,'Poptávku mezitím změnil kolega. Načtěte ji znovu.');
  await event(env,id,m.user_id,'link','Propojena se zákazníkem '+customer.name+'.');
  return json({inquiry:dto(await visible(env,m,id))});
@@ -299,10 +321,11 @@ async function convertInquiry(request,env,m,h,id){
  const {fail,json,body,cleanText,expectedVersion,validId}=h,b=await body(request,20000);
  if(!b||typeof b!=='object') fail(400,'Zkontrolujte převod.');
  const row=await visible(env,m,id);if(!row) fail(404,'Poptávka nebyla nalezena.');
- const found=await duplicates(env,row);
+ const table=row.origin==='manual'?'work_inquiries':'inquiries',gate=row.origin==='manual'?`EXISTS(SELECT 1 FROM inquiry_directory inquiries WHERE inquiries.id=work_inquiries.id AND ${managerSql})`:managerSql;
+ const found=await duplicates(env,row,m);
  const scope=inquiryConversionScope(row,m,{...(b.job||{}),discipline:b.discipline||b.job?.discipline},fail,b.preview===true),discipline=scope.discipline;
  if(b.preview===true){
-  return json({preview:true,inquiry:dto(row),duplicates:found,discipline,disciplineChoices:scope.disciplines,disciplines:scope.disciplines,suggestion:{discipline,title:`${inquiryServiceLabel(row.service_type)} · ${row.last_name}`.slice(0,120),jobType:jobTypeFor(row.service_type),description:row.description,address:row.address,city:row.city,dueDate:row.preferred_date,customerName:`${row.first_name} ${row.last_name}`.trim(),company:row.company}});
+  return json({preview:true,inquiry:dto(row),duplicates:found,discipline,disciplineChoices:scope.disciplines,disciplines:scope.disciplines,suggestion:{discipline,title:`${(inquiryServiceLabel(row.service_type)||'Neuvedeno')} · ${row.last_name}`.slice(0,120),jobType:jobTypeFor(row.service_type),description:row.description,address:row.address,city:row.city,dueDate:row.preferred_date,customerName:`${row.first_name} ${row.last_name}`.trim(),company:row.company}});
  }
  const version=expectedVersion(b.version);
  if(row.version!==version) fail(409,'Poptávku mezitím změnil kolega. Načtěte ji znovu.');
@@ -311,9 +334,9 @@ async function convertInquiry(request,env,m,h,id){
  if(b.mode==='new'&&found.customers.length&&b.acknowledgeDuplicates!==true) fail(409,'Stejný telefon nebo e-mail už v adresáři je. Propojte ho, nebo potvrďte, že chcete přesto založit nového.',{code:'duplicate_customer',matches:found.customers});
  let customerId=b.mode==='existing'?validId(b.customerId):null;
  if(b.mode==='existing'){if(!await env.DB.prepare('SELECT id FROM customers WHERE id=? AND deleted=0').bind(customerId).first()) fail(404,'Zákazník nebyl nalezen.');}
- else customerId='inq_'+id.replaceAll('-','').slice(0,24);
+ else customerId='inq_'+(row.origin==='manual'?await inquirySha256(id):id.replaceAll('-','')).slice(0,24);
  const jobInput=b.job&&typeof b.job==='object'?b.job:{};
- const title=cleanText(jobInput.title||`${inquiryServiceLabel(row.service_type)} · ${row.last_name}`,120,true);
+ const title=cleanText(jobInput.title||`${(inquiryServiceLabel(row.service_type)||'Neuvedeno')} · ${row.last_name}`,120,true);
  const description=cleanText(jobInput.description??row.description,4000);
  const address=cleanText(jobInput.address??row.address,500);
  const city=cleanText(jobInput.city??row.city,120);
@@ -325,12 +348,12 @@ async function convertInquiry(request,env,m,h,id){
  const assignedTo=jobInput.assignedTo?validId(jobInput.assignedTo):m.user_id;
  if(!await env.DB.prepare('SELECT user_id FROM members WHERE user_id=?').bind(assignedTo).first()) fail(400,'Vyberte člověka z týmu.');
  if(m._workspace&&b.mode==='existing'&&!await env.DB.prepare('SELECT 1 FROM customer_disciplines WHERE customer_id=? AND discipline=?').bind(customerId,discipline).first())fail(403,'Zákazník nepatří do vybraného oboru. Nejprve mu příslušnost doplňte v adresáři.');
- const claimed=await env.DB.prepare(`UPDATE inquiries SET version=version+1,updated_at=? WHERE id=? AND version=? AND job_id IS NULL AND ${managerSql}`).bind(Date.now(),id,version,m.user_id).run();
+ const claimed=await env.DB.prepare(`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=? AND job_id IS NULL AND ${gate}`).bind(Date.now(),id,version,m.user_id).run();
  if(!claimed.meta.changes) fail(409,'Poptávku právě převádí někdo jiný, nebo se změnila.');
  let gardenId=row.garden_id;
  if(b.mode==='new'&&!await env.DB.prepare('SELECT id FROM customers WHERE id=?').bind(customerId).first()){
   const name=cleanText(jobInput.customerName||`${row.first_name} ${row.last_name}`,160,true);
-  const created=await handleCustomers(jsonRequest(request,`/api/customers/${customerId}`,{version:0,...(discipline?{discipline}:{}),name,email:row.email,phones:[{id:'phone',label:'Mobil',number:row.phone}],addresses:[{id:'site',label:'Realizace',address:row.street,city:row.city}],contactNotes:row.company?`Firma: ${row.company}`:'',irrigationOrigin:'unknown'}),env,m,h);
+  const created=await handleCustomers(jsonRequest(request,`/api/customers/${customerId}`,{version:0,...(discipline?{discipline}:{}),name,email:row.email,phones:row.phone?[{id:'phone',label:'Mobil',number:row.phone}]:[],addresses:address?[{id:'site',label:'Realizace',address:row.street||address,city}]:[],contactNotes:row.company?`Firma: ${row.company}`:'',irrigationOrigin:'unknown'}),env,m,h);
   const data=await created.json();
   if(!created.ok) fail(created.status,data.error||'Zákazníka se nepodařilo založit.');
   const garden=await env.DB.prepare('SELECT id FROM gardens WHERE customer_id=? AND deleted=0 ORDER BY created_at LIMIT 1').bind(customerId).first();
@@ -340,12 +363,12 @@ async function convertInquiry(request,env,m,h,id){
   const gardens=await env.DB.prepare('SELECT id FROM gardens WHERE customer_id=? AND deleted=0 ORDER BY created_at LIMIT 1').bind(customerId).first();
   gardenId=gardens?.id||null;
  }
- const jobId='job_'+id.replaceAll('-','').slice(0,20);
- const job=await handleJobs(jsonRequest(request,`/api/jobs/${jobId}`,{version:0,...(discipline?{discipline}:{}),title,jobType,customerId,customerAddressId:b.mode==='new'?'site':null,customerName:`${row.first_name} ${row.last_name}`.trim(),city,description,address,gardenId,assignedTo,dueDate,status:'planned',incompleteReason:''}),env,m,h);
+ const jobId='job_'+(row.origin==='manual'?await inquirySha256(id):id.replaceAll('-','')).slice(0,20);
+ const job=await handleJobs(jsonRequest(request,`/api/jobs/${jobId}`,{version:0,...(discipline?{discipline}:{}),title,jobType,customerId,customerAddressId:b.mode==='new'&&address?'site':null,customerName:`${row.first_name} ${row.last_name}`.trim(),city,description,address,gardenId,assignedTo,dueDate,status:'planned',incompleteReason:''}),env,m,h);
  const jobData=await job.json();
  if(!job.ok) fail(job.status,jobData.error||'Zakázku se nepodařilo založit.');
  const finalGarden=jobData.job?.gardenId||gardenId||null;
- await env.DB.prepare(`UPDATE inquiries SET status='converted',customer_id=?,garden_id=?,job_id=?,updated_at=? WHERE id=? AND job_id IS NULL`).bind(customerId,finalGarden,jobId,Date.now(),id).run();
+ await env.DB.prepare(`UPDATE ${table} SET status='converted',customer_id=?,garden_id=?,job_id=?,updated_at=? WHERE id=? AND job_id IS NULL`).bind(customerId,finalGarden,jobId,Date.now(),id).run();
  await event(env,id,m.user_id,'convert','Převedena na zakázku '+title+'.');
  await copyPhotos(env,m,row,jobId);
  const next=await visible(env,m,id);
@@ -367,7 +390,7 @@ async function copyPhotos(env,m,row,jobId){
   }catch{/* The inquiry keeps the original photo if the job gallery rejects the copy. */}
  }
 }
-function lineOf(row){return `• ${row.public_number} · ${row.first_name} ${row.last_name} · ${inquiryCategoryLabel(row.category)} · ${inquiryStatusLabel(row.status)} · ${row.city}`;}
+function lineOf(row){return `• ${row.public_number} · ${row.first_name} ${row.last_name} · ${(inquiryCategoryLabel(row.category)||'Bez oboru')} · ${inquiryStatusLabel(row.status)} · ${row.city}`;}
 async function accessibleRows(env,m,where,args,limit=8){
  const rows=await env.DB.prepare(`SELECT * FROM inquiries WHERE ${managerSql} AND ${where} ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT ${limit}`).bind(m.user_id,...args).all();
  return rows.results||[];
@@ -408,10 +431,11 @@ export async function inquiryCommand(env,m,h,intent,params,options){
   const scope=inquiryConversionScope(row,m,params.job||{},h.fail,true);
   if(m._workspace&&!scope.discipline)return {reply:'Poptávka patří do obou oborů. Vyberte Závlahu nebo Garden při převodu v detailu poptávky. Nic jsem nezaložil.'};
   if(row.job_id) return {reply:`${row.public_number} už má zakázku. Druhou jsem nezaložil.`};
-  const found=await duplicates(env,row);
+  const table=row.origin==='manual'?'work_inquiries':'inquiries',gate=row.origin==='manual'?`EXISTS(SELECT 1 FROM inquiry_directory inquiries WHERE inquiries.id=work_inquiries.id AND ${managerSql})`:managerSql;
+ const found=await duplicates(env,row,m);
   const mode=found.customers.length===1?'existing':'new';
   const customerId=found.customers.length===1?found.customers[0].id:null;
-  const proposalParams={inquiryId:row.id,mode,customerId,acknowledgeDuplicates:false,job:{discipline:scope.discipline,title:`${inquiryServiceLabel(row.service_type)} · ${row.last_name}`.slice(0,120),jobType:jobTypeFor(row.service_type),description:row.description,address:row.address,city:row.city,dueDate:row.preferred_date,assignedTo:m.user_id}};
+  const proposalParams={inquiryId:row.id,mode,customerId,acknowledgeDuplicates:false,job:{discipline:scope.discipline,title:`${(inquiryServiceLabel(row.service_type)||'Neuvedeno')} · ${row.last_name}`.slice(0,120),jobType:jobTypeFor(row.service_type),description:row.description,address:row.address,city:row.city,dueDate:row.preferred_date,assignedTo:m.user_id}};
   if(found.customers.length>1) return {reply:`U ${row.public_number} vidím víc zákazníků se stejným kontaktem:\n`+found.customers.map(item=>'• '+item.name).join('\n')+'\nVyberte propojení v detailu poptávky. Nového jsem nezaložil.'};
   if(!options.propose){
    const current=await visible(env,m,row.id);
@@ -421,7 +445,7 @@ export async function inquiryCommand(env,m,h,intent,params,options){
    return {reply:`Z poptávky ${row.public_number} je zakázka. Původní poptávka zůstala v historii.`,mutated:'inquiries'};
   }
   const who=customerId?`propojím ji se zákazníkem ${found.customers[0].name}`:'založím nového zákazníka';
-  return {reply:`Mám z ${row.public_number} (${row.first_name} ${row.last_name}, ${inquiryServiceLabel(row.service_type)}) udělat zakázku? ${who[0].toUpperCase()}${who.slice(1)}. Zatím jsem nic neuložil.`,proposal:{params:proposalParams,summary:`Převést ${row.public_number} na zakázku.`}};
+  return {reply:`Mám z ${row.public_number} (${row.first_name} ${row.last_name}, ${(inquiryServiceLabel(row.service_type)||'Neuvedeno')}) udělat zakázku? ${who[0].toUpperCase()}${who.slice(1)}. Zatím jsem nic neuložil.`,proposal:{params:proposalParams,summary:`Převést ${row.public_number} na zakázku.`}};
  }
  return {reply:'Tomuhle u poptávek nerozumím. Nic jsem nezměnil.'};
 }
@@ -438,7 +462,7 @@ async function pickInquiry(env,m,params){
  return rows[0]||null;
 }
 function detailReply(row,mode){
- const base=`${row.public_number} · ${row.first_name} ${row.last_name}${row.company?' · '+row.company:''}\n${inquiryCategoryLabel(row.category)} · ${inquiryServiceLabel(row.service_type)} · ${inquiryStatusLabel(row.status)}\n${row.address}\n${row.phone} · ${row.email}\n${row.description}`;
+ const base=`${row.public_number} · ${row.first_name} ${row.last_name}${row.company?' · '+row.company:''}\n${(inquiryCategoryLabel(row.category)||'Bez oboru')} · ${(inquiryServiceLabel(row.service_type)||'Neuvedeno')} · ${inquiryStatusLabel(row.status)}\n${row.address}\n${row.phone} · ${row.email}\n${row.description}`;
  const extras=JSON.parse(row.extras||'{}');
  const missing=[];
  if(!row.preferred_date) missing.push('preferovaný termín');
@@ -447,8 +471,67 @@ function detailReply(row,mode){
  if(row.category!=='garden'&&!extras.water) missing.push('zdroj vody');
  if(row.description.length<40) missing.push('podrobnější popis toho, co je špatně nebo co se má udělat');
  if(mode==='missing') return missing.length?`U ${row.public_number} ještě nemáme:\n`+missing.map(item=>'• '+item).join('\n')+'\nNic jsem zákazníkovi neposlal.':`U ${row.public_number} nevidím prázdnou povinnou položku. Cenu ani termín realizace jsem si nevymyslel.`;
- if(mode==='reply') return `Návrh odpovědi, nic jsem neodeslal:\n\nDobrý den, ${row.first_name},\n\nděkujeme za poptávku ${row.public_number} (${inquiryServiceLabel(row.service_type).toLowerCase()}, ${row.city}).${missing.length?' Abychom připravili konkrétní postup, potřebujeme ještě: '+missing.join(', ')+'.':''}\nOzveme se vám na ${row.phone}.\n\nS pozdravem`;
+ if(mode==='reply') return `Návrh odpovědi, nic jsem neodeslal:\n\nDobrý den, ${row.first_name},\n\nděkujeme za poptávku ${row.public_number} (${(inquiryServiceLabel(row.service_type)||'Neuvedeno').toLowerCase()}, ${row.city}).${missing.length?' Abychom připravili konkrétní postup, potřebujeme ještě: '+missing.join(', ')+'.':''}\nOzveme se vám na ${row.phone}.\n\nS pozdravem`;
  const extraText=extras.area||extras.water||extras.gardenNote?`\nDoplnění: ${[extras.area,extras.water,extras.gardenNote].filter(Boolean).join(' · ')}`:'';
  return `Shrnutí podle uložených údajů, bez odhadu ceny:\n${base}${extraText}${row.preferred_date?'\nPreferovaný termín: '+row.preferred_date:''}${missing.length?'\nChybí: '+missing.join(', '):''}`;
 }
 
+
+// 0.8.1: claims reuse the existing assignee/version, not a parallel status ledger.
+async function claimInquiry(request,env,m,h,id){
+ const {body,expectedVersion,fail,json}=h,b=await body(request,1000),version=expectedVersion(b?.version),row=await visible(env,m,id);
+ if(!row)fail(404,'Poptávka nebyla nalezena.');
+ const table=row.origin==='manual'?'work_inquiries':'inquiries',events=row.origin==='manual'?'work_inquiry_events':'inquiry_events',gate=row.origin==='manual'?`EXISTS(SELECT 1 FROM inquiry_directory inquiries WHERE inquiries.id=work_inquiries.id AND ${managerSql})`:managerSql;
+ const now=Date.now();
+ const result=await env.DB.batch([
+  env.DB.prepare(`UPDATE ${table} SET assignee_id=?,claimed_at=COALESCE(claimed_at,?),updated_at=?,version=version+1 WHERE id=? AND version=? AND assignee_id IS NULL AND status NOT IN ('converted','rejected','archived') AND ${gate}`).bind(m.user_id,now,now,id,version,m.user_id),
+  env.DB.prepare("INSERT OR IGNORE INTO "+events+"(id,inquiry_id,kind,actor_id,summary,created_at) SELECT ?,id,'claim',?,?,? FROM "+table+" WHERE id=? AND version=? AND assignee_id=? AND updated_at=?").bind(id+':claim:'+version,m.user_id,'Poptávka převzata.',now,id,version+1,m.user_id,now)
+ ]);
+ if(!result[0].meta.changes)fail(409,'Poptávku již převzal nebo upravil kolega. Obnovte detail.');
+ return json({inquiry:dto(await visible(env,m,id))});
+}
+const inquiryReminderDefaults={enabled:true,repeatMinutes:15,escalateMinutes:60,escalateRepeatMinutes:30};
+export async function readInquiryReminders(env){const row=await env.DB.prepare("SELECT value,version FROM settings WHERE key='inquiries:reminders'").first();return {settings:{...inquiryReminderDefaults,...JSON.parse(row?.value||'{}')},version:row?.version||0};}
+async function inquiryReminderSettings(request,env,m,h){
+ if(request.method==='GET')return h.json(await readInquiryReminders(env));
+ if(request.method!=='PUT')h.fail(405,'Nepodporovaná metoda.');
+ const b=await h.body(request,2000),version=h.expectedVersion(b?.version),s=b?.settings;
+ if(!s||typeof s.enabled!=='boolean'||Object.keys(s).some(k=>!Object.hasOwn(inquiryReminderDefaults,k))||!['repeatMinutes','escalateMinutes','escalateRepeatMinutes'].every(k=>Number.isInteger(s[k])&&s[k]>=5&&s[k]<=10080))h.fail(400,'Intervaly musí být celé minuty od 5 do 10080.');
+ const sql=version?"UPDATE settings SET value=?,version=version+1 WHERE key='inquiries:reminders' AND version=?":"INSERT OR IGNORE INTO settings(key,value,version) VALUES('inquiries:reminders',?,1)";
+ const r=await env.DB.prepare(sql).bind(JSON.stringify(s),...(version?[version]:[])).run();if(!r.meta.changes)h.fail(409,'Nastavení změnil jiný správce. Obnovte stránku.');return h.json(await readInquiryReminders(env));
+}
+export async function runInquiryReminders(env,{now=Date.now()}={}){
+ const {settings:s,version}=await readInquiryReminders(env);if(!s.enabled)return {created:0};
+ const rows=(await env.DB.prepare("SELECT inquiries.* FROM inquiry_directory inquiries WHERE assignee_id IS NULL AND status NOT IN ('converted','rejected','archived') AND created_at<=? ORDER BY COALESCE((SELECT MAX(n.created_at) FROM notifications n WHERE n.resource_id=inquiries.id AND n.kind='inquiry_reminder'),0),created_at LIMIT 500").bind(now-s.repeatMinutes*60000).all()).results;let created=0;
+ for(const row of rows){const escalated=now-row.created_at>=s.escalateMinutes*60000,interval=(escalated?s.escalateRepeatMinutes:s.repeatMinutes)*60000,slot=Math.floor((now-row.created_at)/interval),key='inquiry:'+row.id+':reminder:'+version+':'+(escalated?'escalate:':'repeat:')+slot;
+  const r=await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,actor.user_id,'inquiry_reminder',iq.id,?, ?,? FROM inquiry_directory iq JOIN members actor ON actor.role IN ('owner','administrator','admin') WHERE iq.id=? AND iq.assignee_id IS NULL AND iq.status NOT IN ('converted','rejected','archived') AND ${categoryVisible.replaceAll('category','iq.category')} ${escalated?"AND actor.role IN ('owner','administrator')":''}`).bind(key,escalated?'Dlouho nepřevzatá poptávka':'Nepřevzatá poptávka',row.public_number,now,row.id).run();created+=r.meta.changes;
+ }return {created};
+}
+async function inquiryStats(env,m,h,url){
+ // Counts are computed from all matching rows, independently of the 200-row list cap.
+ const where=[managerSql],args=[m.user_id],category=url.searchParams.get('category'),assignee=url.searchParams.get('assignee');
+ if(category){if(!['irrigation','garden','both'].includes(category))h.fail(400,'Vyberte kategorii.');where.push(category==='both'?"category='both'":"category IN (?,'both')");if(category!=='both')args.push(category);}
+ if(assignee==='none')where.push('assignee_id IS NULL');else if(assignee){h.validId(assignee);where.push('assignee_id=?');args.push(assignee);}
+ for(const name of ['from','to']){const day=url.searchParams.get(name);if(!day)continue;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))h.fail(400,'Zkontrolujte rozsah data.');where.push(name==='from'?'created_at>=?':'created_at<?');args.push(Date.parse(day+'T00:00:00Z')+(name==='to'?86400000:0));}
+ const sql=where.join(' AND '),counts=await env.DB.prepare(`SELECT COUNT(*) total,COALESCE(SUM(status NOT IN ('converted','rejected','archived') AND assignee_id IS NULL),0) unclaimed,COALESCE(SUM(status NOT IN ('converted','rejected','archived') AND assignee_id IS NOT NULL),0) active,COALESCE(SUM(status='converted'),0) won,COALESCE(SUM(status='rejected'),0) rejected,AVG(CASE WHEN claimed_at>=created_at THEN claimed_at-created_at END) averageClaimMs FROM inquiry_directory inquiries WHERE ${sql}`).bind(...args).first();
+ const sources=(await env.DB.prepare(`SELECT source,COUNT(*) total,SUM(status='converted') won FROM inquiry_directory inquiries WHERE ${sql} group by source order by total desc,source`).bind(...args).all()).results;
+ return {stats:counts,sources:sources.map(r=>({...r,successRate:r.total?r.won/r.total:null})),periodBasis:'receivedAt',timeZone:'UTC'};
+}
+export async function handleInquiryIngress(request,env,ctx,h){
+ const {fail,json,body,cleanText}=h;let status=500;
+ try{
+  if(request.method!=='POST')fail(405,'Nepodporovaná metoda.');
+  if(typeof env.INQUIRY_INGRESS_TOKEN!=='string'||env.INQUIRY_INGRESS_TOKEN.length<43)fail(503,'Příjem z firemního webu není nastaven.');
+  const supplied=request.headers.get('authorization')||'',wanted='Bearer '+env.INQUIRY_INGRESS_TOKEN;
+  const a=await inquirySha256(supplied),b=await inquirySha256(wanted);let different=0;for(let i=0;i<a.length;i++)different|=a.charCodeAt(i)^b.charCodeAt(i);if(different)fail(401,'Neplatný přístup k příjmu poptávek.');
+  if(!await takeRate(env,'ingress:drzavlaha.cz',60,60000))fail(429,'Příjem poptávek je dočasně omezen.');
+  const raw=await body(request,16000);if(raw.source!=='drzavlaha.cz')fail(400,'Neplatný zdroj poptávky.');
+  const value=publicPayload({...raw,clientToken:request.headers.get('idempotency-key')},fail,cleanText),hash=await inquirySha256(JSON.stringify(value));
+  const prior=await env.DB.prepare('SELECT id,public_number,payload_hash,source FROM inquiries WHERE client_token=?').bind(value.clientToken).first();
+  if(prior){if(prior.payload_hash!==hash||prior.source!==raw.source)fail(409,'Stejné odeslání má jiné údaje.');return json({ok:true,id:prior.id,number:prior.public_number,replayed:true});}
+  const response=await createReceivedInquiry(env,ctx,h,value,raw.source,hash),saved=await response.json();return json({ok:saved.ok,id:saved.id,number:saved.number,replayed:saved.replayed});
+ }catch(error){status=Number.isInteger(error.status)?error.status:500;const code=({400:'invalid_payload',401:'unauthorized',409:'idempotency_conflict',429:'rate_limit',503:'unavailable'})[status]||'internal_error';
+  // No request payload, personal data or credentials in the error log.
+  await env.DB.batch([env.DB.prepare('INSERT INTO inquiry_ingress_errors(id,code,status,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),code,status,Date.now()),env.DB.prepare('DELETE FROM inquiry_ingress_errors WHERE id NOT IN (SELECT id FROM inquiry_ingress_errors ORDER BY created_at DESC LIMIT 1000)')]);throw error;
+ }
+}

@@ -1,0 +1,57 @@
+# Zdeněk: serverové napojení formuláře drzavlaha.cz
+
+Zatím pouze příprava. Neměnit živý formulář, měření Ads ani odesílat skutečné testovací poptávky bez dohody.
+
+## Přístup
+
+Správce cílového Workeru po schválení nasazení nastaví secret `INQUIRY_INGRESS_TOKEN` (nejméně 43 znaků, náhodných alespoň 32 bytů, např. base64url). Stejný secret uloží Zdeněk do chráněné konfigurace serveru firemního webu. Nepatří do GitHubu, HTML, klientského JS, URL, analytiky ani logů. Vyměnit bezpečným správcem hesel. Při rotaci koordinovat obě strany.
+
+Server webu po vlastní validaci odešle HTTPS `POST /api/inquiries/ingress` na schválenou adresu deníku. Žádné přímé volání z prohlížeče ani CORS výjimka.
+
+Hlavičky:
+
+```http
+Authorization: Bearer <secret ze serverového prostředí>
+Content-Type: application/json
+X-Zavlahy-Request: 1
+Idempotency-Key: <UUID v4 vytvořené jednou pro dané odeslání>
+```
+
+Neposílat prohlížečové `Origin`/`Sec-Fetch-Site: cross-site`. Základní ochrana aplikace požadavky z cizího prohlížeče odmítá.
+
+```json
+{
+  "firstName": "Jan",
+  "lastName": "Novák",
+  "phone": "+420777111222",
+  "email": "jan@example.test",
+  "street": "Zahradní 12",
+  "city": "Praha",
+  "zip": "11000",
+  "category": "irrigation",
+  "serviceType": "service",
+  "source": "drzavlaha.cz",
+  "description": "Prosím o kontrolu zavlažování zahrady.",
+  "consent": true
+}
+```
+
+Jde o ilustraci, neposílat ji do produkce. `description` je poznámka/požadavek (8–4000 znaků). Jméno a příjmení 1–80, telefon 6–50 s alespoň 9 číslicemi, validní e-mail do 254, ulice do 160 a město do 80 jsou povinné. PSČ nepovinné. Kategorie: `irrigation`, `garden`, `both`. Služby závlahy: `new_install`, `service`, `winterize`, `spring_start`, `extension`; Garden: `garden_build`, `maintenance`, `planting`, `lawn`, `other`. Obojí přijímá služby obou kategorií. Server odmítá nesoulad služby a kategorie.
+
+Volitelné: `company` (160), `preferredDate` YYYY-MM-DD, `extras.area` (80), `extras.water` (160), `extras.gardenNote` (500), souřadnice latitude/longitude. Maximální JSON 16000 bytů. Souhlas musí být skutečné potvrzení uživatele; nepředvyplňovat jej automaticky. Aktuální znění souhlasu je `INQUIRY_CONSENT` v `web/inquiry-catalog.js`; znění a rozsah má provozovatel před aktivací potvrdit. Deník ukládá text souhlasu a čas přijetí.
+
+## Odpovědi a opakování
+
+- HTTP 200: `{ "ok": true, "id": "…", "number": "P-…", "replayed": false }`.
+- Stejný klíč + stejné normalizované údaje: 200, stejné id, `replayed: true`; nevzniká další poptávka ani úvodní upozornění.
+- Stejný klíč + jiná data: 409. Neopakovat automaticky pod novým klíčem.
+- 400: opravit data; 401: secret; 403: hlavičky/ochrana aplikace; 429: limit (60/min); 503: nenastavený příjem nebo nedostupnost.
+- Při timeoutu/5xx opakovat s postupným odstupem a STEJNÝM klíčem i tělem. Serverová fronta musí klíč a tělo uchovat až do potvrzení. Neukazovat zákazníkovi falešný úspěch.
+
+Zachovat současné e-mailové odeslání jako zálohu. Pokud se zapojí po nejistém timeoutu, uvést UUID i v interním e-mailu a upozornit obsluhu, že záznam může již být v deníku. Nespouštět konverzi Ads podruhé při opakovaném serverovém pokusu; existující analytiku vůbec neměnit.
+
+## Diagnostika a ověření
+
+Oprávněný správce může přes přihlášené API `GET /api/inquiries/ingress-errors` přečíst posledních 100 chyb: kód, HTTP stav a čas, bez těla, osobních údajů či tokenu. Databáze uchovává nejvýše 1000 těchto chyb. Odmítnutí před samotným handlerem (např. ochrana Origin nebo instalace) sledujte též v serverových provozních logách. Nezapisovat Authorization ani osobní údaje do logů webu.
+
+Před přepnutím otestovat izolované prostředí: špatný secret, chybějící souhlas, nesoulad služby, opakování stejného UUID, změnu dat se stejným UUID, výpadek po odeslání. Poté domluvit jediný označený produkční test s provozovatelem, převzetí správcem a ověření e-mailové zálohy. Teprve po potvrzení aktivovat skutečný provoz.

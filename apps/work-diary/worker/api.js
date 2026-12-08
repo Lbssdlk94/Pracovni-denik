@@ -57,7 +57,7 @@ import {handleJobPhotos} from './job-photos.js';
 import {handleJobs} from './jobs.js';
 import {handleJobTime} from './job-time.js';
 import {handleAssistant} from './assistant.js';
-import {handlePublicInquiry,handleInquiries} from './inquiries.js';
+import {handlePublicInquiry,handleInquiries,handleInquiryIngress} from './inquiries.js';
 import {handleBlowout} from './blowout.js';
 import {handleAttendance} from './attendance.js';
 import {DEFAULT_FEATURES,normalizeFeatures,FEATURE_OPTIONS,licensedFeature,featureEnabled} from '../web/features.js';
@@ -243,6 +243,7 @@ async function workspaceRawApi(request,env,ctx){
       ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));return response;
     }
     if(path==='/api/service-reminders/run'){await assertInstallation(env);const policy=await tenantPolicy(env),shared=await one(env.DB,"SELECT id FROM workspaces WHERE state IN ('active','read_only') LIMIT 1");if(!shared&&policy&&!policy.active)fail(403,'Licence firmy není aktivní.',{code:'license_inactive'});if(!shared&&policy&&!policy.modules.notifications)fail(403,'Upozornění nejsou v licenci.',{code:'module_not_licensed'});ctx.waitUntil(tenantHeartbeat(env).catch(()=>{}));if(await one(env.DB,"SELECT id FROM system_backups WHERE state='restoring' LIMIT 1"))fail(503,'Probíhá obnova instalace.');return await handleServiceReminders(request,env,null,{json,fail,boundedBytes,body});}
+    if(path==='/api/inquiries/ingress'){await assertInstallation(env);const response=await handleInquiryIngress(request,env,ctx,{json,fail,body,cleanText});ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));ctx.waitUntil(runGoogleContactsSync(env,{force:true}).catch(()=>{}));return response;}
     if(path==='/api/inquiries/public'||path.startsWith('/api/inquiries/public/')){await assertInstallation(env);const response=await handlePublicInquiry(request,env,ctx,{json,fail,body,cleanText,boundedBytes});if(method==='POST'&&path==='/api/inquiries/public'&&response.status===200){ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));ctx.waitUntil(runGoogleContactsSync(env,{force:true}).catch(()=>{}));}return response;}
     if(['/api/access-info','/api/access-link'].includes(path))fail(403,'Přihlášení osobním odkazem bylo zrušeno. Použijte přihlašovací jméno a heslo.',{code:'access_link_disabled'});
     if(path==='/api/platform-initialize'&&method==='POST'){Object.assign(env,await workspaceRequestContext(env,request));
@@ -312,7 +313,7 @@ async function workspaceRawApi(request,env,ctx){
     const officeRequest=async()=>handleOffice(request,env,m,{fail,json,body,cleanText,validId,boundedBytes,features:(await featureSettingsOnce()).features});
     if(path==='/api/finances'||path.startsWith('/api/finances/'))return await officeRequest();
     const officeInquiry=path.match(/^\/api\/inquiries\/([-\w]{1,100})$/);
-    if(officeInquiry&&!['summary','public'].includes(officeInquiry[1])&&(method==='PUT'||await one(env.DB,'SELECT id FROM work_inquiries WHERE id=?',officeInquiry[1]))){
+    if(officeInquiry&&!['summary','public','stats','reminders','ingress','ingress-errors'].includes(officeInquiry[1])&&(method==='PUT'||await one(env.DB,'SELECT id FROM work_inquiries WHERE id=?',officeInquiry[1]))){
       if(method==='PUT'&&await one(env.DB,'SELECT id FROM inquiries WHERE id=?',officeInquiry[1]))fail(409,'Poptávka s tímto ID již existuje.');
       const response=await officeRequest();if(method!=='GET')deliver();return response;
     }
