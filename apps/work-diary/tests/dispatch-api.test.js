@@ -64,7 +64,7 @@ test('Dispatch 0.5.0 shares live job cards only with users who can access the jo
   const path=base+'/dispatch-group';
   assert.ok((await ok(await call(env,path+'/jobs',people.owner))).jobs.some(j=>j.id==='dispatch-job'));
   assert.ok(!(await ok(await call(env,path+'/jobs',people.reader))).jobs.some(j=>j.id==='dispatch-job'));
-  const payload={id:'shared-job',text:'Připraveno.',jobId:'dispatch-job'};
+  const payload={id:'shared-job',text:'',jobId:'dispatch-job'};
   await ok(await call(env,path+'/messages',people.owner,'POST',payload));
   await ok(await call(env,path+'/messages',people.owner,'POST',payload));
   const worker=await ok(await call(env,path+'/messages',people.worker));
@@ -211,5 +211,32 @@ test('Dispatch 0.7.0: private attachments, file-only send, retries, and validati
   assert.equal((await call(env,msg,people.owner,'POST',{...payload,id:'scheduled-file',sendAt:Date.now()+3600000})).status,400);
   assert.equal((await call(env,msg,people.worker,'POST',{...payload,id:'file-forged',text:'[dispatch-file:v1:abc]\nFake',attachment:null})).status,400);
   assert.equal((await call(env,msg,people.worker,'POST',{...payload,text:'Změněná zpráva'})).status,409);
+ }finally{env.sqlite.close();}
+});
+
+test('Dispatch 0.8 reactions, replies, pins and search share conversation permissions', async()=>{
+ const env=environment(), base='/api/dispatch/conversations';
+ async function ok(path, person, payload){
+  const res=await call(env,path,person,payload?'POST':'GET',payload);
+  assert.equal(res.status,200,await res.clone().text());
+  return res.json();
+ }
+ try{
+  await ok('/api/me',people.owner);
+  await ok('/api/invitations',people.owner,{email:people.worker.email,role:'worker'});
+  await ok('/api/me',people.worker);
+  await ok(base,people.owner,{id:'workchat',title:'Výjezd',memberIds:[people.worker.id]});
+  const thread=base+'/workchat', messages=thread+'/messages';
+  await ok(messages,people.owner,{id:'original',text:'Adresa zakázky'});
+  const reply=await ok(messages,people.worker,{id:'reply',text:'Dorazím',replyTo:'original'});
+  assert.equal(reply.message.replyTo.id,'original');
+  const reaction=await ok(messages+'/original/reaction',people.worker,{emoji:'👍'});
+  assert.equal(reaction.message.reactions[0].count,1);
+  assert.equal((await call(env,messages+'/original/pin',people.worker,'POST',{pinned:true})).status,403);
+  await ok(messages+'/original/pin',people.owner,{pinned:true});
+  for(const path of ['/pinned','/search?q=Adresa']){
+   const result=await ok(thread+path,people.worker);
+   assert.deepEqual(result.messages.map(m=>m.id),['original']);
+  }
  }finally{env.sqlite.close();}
 });

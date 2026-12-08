@@ -1,0 +1,15 @@
+import {bindDialogBack} from './view-back-stack.js';
+export async function chooseAttendanceDriver({db,session}){
+ if(session?.features?.vehicles===false||session?.features?.fleetDriverSelection===false)return;
+ const data=await db.request('/api/vehicles',{forceNetwork:true});if(!data.driver?.enabled)return;
+ await new Promise((resolve,reject)=>{
+ const dialog=document.createElement('dialog');dialog.className='attendance-driver-dialog';dialog.setAttribute('aria-label','Dnešní řízení');const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ dialog.innerHTML='<form><h2>Budeš dnes řídit?</h2><label class="field">Dnešní řízení<select name="driving" required><option value="">Vyberte</option><option value="yes">Ano</option><option value="no">Ne</option></select></label><label class="field" data-car hidden>Jaké auto?<select name="vehicle"><option value="">Vyberte auto</option>'+data.vehicles.map(v=>'<option value="'+esc(v.id)+'" '+(v.id===data.driver.vehicleId?'selected':'')+'>'+esc(v.name)+' · '+esc(v.plate)+'</option>').join('')+'</select></label><p role="alert"></p><div class="modal-actions"><button type="button" class="btn" data-cancel>Zpět</button><button class="btn primary" type="submit">Potvrdit a zapsat příchod</button></div><p class="mini-empty">Auto můžete během dne změnit v sekci Vozidla.</p></form>';
+ document.body.append(dialog);dialog.showModal();const controller=new AbortController();bindDialogBack(dialog,{signal:controller.signal});let done=false,saving=false;
+ const finish=(error)=>{if(done)return;done=true;controller.abort();dialog.close();dialog.remove();error?reject(error):resolve();};
+ dialog.addEventListener('cancel',e=>{e.preventDefault();if(!saving)finish(Error('Příchod nebyl zapsán.'));});dialog.addEventListener('close',()=>{if(!done)finish(Error('Příchod nebyl zapsán.'));});dialog.querySelector('[data-cancel]').onclick=()=>finish(Error('Příchod nebyl zapsán.'));
+ const form=dialog.querySelector('form');form.elements.driving.onchange=()=>{const yes=form.elements.driving.value==='yes';form.querySelector('[data-car]').hidden=!yes;form.elements.vehicle.required=yes;};
+ let handover=false;form.elements.vehicle.onchange=()=>handover=false;
+ form.onsubmit=async e=>{e.preventDefault();if(saving)return;saving=true;form.querySelectorAll('button').forEach(b=>b.disabled=true);try{const vehicleId=form.elements.driving.value==='yes'?form.elements.vehicle.value:null;await db.request('/api/vehicles/selection',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({operationId:crypto.randomUUID(),version:data.driver.version,vehicleId,confirmShared:handover})});finish();}catch(error){form.querySelector('[role=alert]').textContent=error.message;if(error.code==='vehicle_in_use'){handover=true;form.querySelector('[type=submit]').textContent='Potvrdit společné použití a příchod';}}finally{saving=false;if(!done)form.querySelectorAll('button').forEach(b=>b.disabled=false);}};
+ });
+}

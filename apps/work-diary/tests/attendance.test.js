@@ -13,7 +13,7 @@ test('Attendance protects identities and GPS on the server, captures server time
  const own=await(await call(env,month)).json();assert.equal(own.shifts.length,1);assert.equal(JSON.stringify(own).includes('latitude'),false);assert.equal(Object.hasOwn(own,'employees'),false);assert.equal(own.summary[0].durationMs,0);
  const admin=await(await call(env,month+'&userId=all',people.admin)).json();assert.deepEqual(admin.shifts[0].startPosition,position);assert.equal(admin.shifts[0].recordedStartAt,first.startAt);assert.equal((await(await call(env,month,people.reader)).json()).shifts.length,0);
  set('2026-10-14T14:00:00Z');assert.equal((await punch(env,'end','departure',{shiftId:'arrival',version:1,position:null,gpsStatus:'denied'})).status,200);assert.equal((await punch(env,'end','departure',{shiftId:'arrival',version:1,position:null,gpsStatus:'denied'})).status,200);assert.equal((await punch(env,'new-end','departure',{shiftId:'arrival',version:1})).status,409);
- const result=await(await call(env,month)).json();assert.equal(result.summary[0].durationMs,8*3600000);assert.equal(result.shifts[0].endGpsStatus,'denied');assert.equal(result.activeShift,null);
+ const result=await(await call(env,month)).json();assert.equal(result.summary[0].durationMs,0);assert.equal(result.pendingShiftReviews[0].reviewState,'pending');assert.equal(result.shifts[0].endGpsStatus,'denied');assert.equal(result.activeShift,null);
  // A read-only irrigation colleague can still record their own attendance.
  assert.equal((await call(env,'/api/attendance/punch',people.reader,'POST',{kind:'arrival',mutationId:'reader-arrival',position:null,gpsStatus:'unavailable'})).status,200);
 }));

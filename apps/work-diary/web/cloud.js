@@ -1,4 +1,6 @@
-import {createJobTimeClient} from './job-time-client.js?v=time-rights-v1';
+import {playFeedback} from './feedback-sound.js?v=team-upgrades-v46';
+import {chooseAttendanceDriver} from './attendance-driver-ui.js?v=team-upgrades-v46';
+import {createJobTimeClient} from './job-time-client.js?v=arrival-recovery-v44';
 import {createDirectoryCache,directoryPath,DIRECTORY_CACHE_KEY} from './directory-cache.js?v=offline-directory-v1';
 import {createScopedReadCache} from './scoped-read-cache.js?v=fast-read-v1';
 import {createJobDiaryClient} from './job-diary-client.js?v=diary-members-v1';
@@ -44,12 +46,14 @@ export const warmJobMonths=()=>workspaceBlocked?Promise.resolve():jobListCache.w
 export async function request(path,options={}){
  if(workspaceBlocked)throw workspaceResetError();
  const route=path.split('?')[0],method=(options.method||'GET').toUpperCase();
+ let attendancePunch=null;if(route==='/api/attendance/punch'&&method==='POST'){attendancePunch=JSON.parse(options.body);if(attendancePunch.kind==='arrival'&&identity?.user)await chooseAttendanceDriver({db:{request},session:session()});}
+ if(route.startsWith('/api/attendance')&&method!=='GET'){readCache.invalidate();await jobListCache.invalidate();}
  const changesJobs=method!=='GET'&&method!=='HEAD'&&/^\/api\/(?:jobs|customers|gardens|inquiries|subscriptions|tariffs|members|features|local-accounts|workspace\/members)(?:\/|$)/.test(route);
  if(method!=='GET'&&method!=='HEAD'&&(/^\/api\/(?:customers|gardens|inquiries|members|features|local-accounts|workspace\/members)(?:\/|$)/.test(route)||/^\/api\/jobs(?:\/[-\w]{1,100})?$/.test(route)))await directoryCache.invalidate();
  if(changesJobs)readCache.invalidate();
  if(changesJobs)jobListCache.beginChange();
  if(route==='/api/jobs'&&method==='GET')return jobListCache.request(path,options);
- try{const result=await (directoryPath(path)&&method==='GET'?directoryCache.request(path,options):readCache.request(path,options));if(changesJobs)await jobListCache.changed(result,route,method);return result;}catch(error){if(error.status===401||[403,404].includes(error.status)&&/^\/api\/(?:jobs|customers|gardens)(?:\/|$)/.test(route))await directoryCache.invalidate();if((error.status===401||error.status===403&&(route==='/api/me'||route.startsWith('/api/jobs'))||error.status===404&&/^\/api\/jobs\//.test(route))&&!workspaceReconciling){await jobListCache.invalidate();if(route.startsWith('/api/jobs/'))window.dispatchEvent(new CustomEvent('job-cache-denied',{detail:{error}}));}throw error;}
+ try{const result=await (directoryPath(path)&&method==='GET'?directoryCache.request(path,options):readCache.request(path,options));if(changesJobs)await jobListCache.changed(result,route,method);if(attendancePunch&&!result.replayed)playFeedback(attendancePunch.kind);return result;}catch(error){if(error.status===401||[403,404].includes(error.status)&&/^\/api\/(?:jobs|customers|gardens)(?:\/|$)/.test(route))await directoryCache.invalidate();if((error.status===401||error.status===403&&(route==='/api/me'||route.startsWith('/api/jobs'))||error.status===404&&/^\/api\/jobs\//.test(route))&&!workspaceReconciling){await jobListCache.invalidate();if(route.startsWith('/api/jobs/'))window.dispatchEvent(new CustomEvent('job-cache-denied',{detail:{error}}));}throw error;}
 }
 async function serverRequest(path,options={}){
   if(workspaceBlocked)throw workspaceResetError();
@@ -149,7 +153,7 @@ export async function syncPendingChanges(){
 export async function discardConflict(id){requireLiveRole();await remove(id);return refreshRecords();}
 export async function deleteRecord(id){requireLiveRole();const record=await get(id);if(!record?.version){await remove(id);return;}await request('/api/shafts/'+encodeURIComponent(id),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({version:record.version})});await remove(id);}
 export async function getGardens(){if(!featureEnabled('gardens',identity?.features))return [];if(identity?.license&&(!identity.license.active||!identity.license.modules.gardens))return [];const data=await request('/api/gardens');await setting('gardens',data.gardens);return data.gardens;}
-export const cachedGardens=async()=>await getSetting('gardens')||[];
+export const cachedGardens=async()=>{const rows=await getSetting('gardens')||[],selected=identity?.workspace?.selectedDiscipline;return selected&&selected!=='all'?rows.filter(g=>(g.disciplines||['irrigation']).includes(selected)):rows;};
 export const gardenSort=async()=>(await getSetting('garden-sort'))==='nearest'?'nearest':'name';
 export const saveGardenSort=mode=>setting('garden-sort',mode==='nearest'?'nearest':'name');
 export const gardenChoices=async()=>await getSetting('garden-address-choices')||{};
@@ -171,7 +175,7 @@ const allServices=()=>store('services','readonly',s=>s.getAll());
 const serviceGet=id=>store('services','readonly',s=>s.get(id));
 async function changeService(id,change){if(workspaceBlocked)throw workspaceResetError();const epoch=workspaceEpoch,db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('services','readwrite'),s=tx.objectStore('services'),r=s.get(id);let value;r.onsuccess=()=>{try{if(workspaceBlocked||epoch!==workspaceEpoch)throw workspaceResetError();value=change(r.result);if(value===null)s.delete(id);else if(value!==undefined)s.put(value);else value=r.result;}catch(error){tx.abort();reject(error);}};tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Servis se nepodařilo uložit do telefonu.'));});}
 export const cachedServices=async gardenId=>(await allServices()).filter(s=>s.gardenId===gardenId);
-export async function pendingSummary(){const work=(await allServiceWork()).filter(w=>w.pending);const shafts=(await getRecords()).filter(s=>s._pending),services=(await allServices()).filter(s=>s._pending);const defects=(await allDefectEntries()).filter(d=>d.pending);return {defects:defects.length,total:shafts.length+services.length+work.length+defects.length,services:services.length,serviceWork:work.length,conflicts:services.filter(s=>s._conflict).length+work.filter(w=>w.conflict).length+defects.filter(d=>d.conflict).length,blocked:services.filter(s=>s._blocked).length+work.filter(w=>w.blocked).length+defects.filter(d=>d.blocked).length};}
+export async function pendingSummary(){const work=(await allServiceWork()).filter(w=>w.pending||w.kind==='jobTimeDeferred');const shafts=(await getRecords()).filter(s=>s._pending),services=(await allServices()).filter(s=>s._pending);const defects=(await allDefectEntries()).filter(d=>d.pending);return {defects:defects.length,total:shafts.length+services.length+work.length+defects.length,services:services.length,serviceWork:work.length,conflicts:services.filter(s=>s._conflict).length+work.filter(w=>w.conflict).length+defects.filter(d=>d.conflict).length,blocked:services.filter(s=>s._blocked).length+work.filter(w=>w.blocked).length+defects.filter(d=>d.blocked).length};}
 const serviceFlights=new Map();let servicesSync;
 async function sendService(id){if(serviceFlights.has(id))return serviceFlights.get(id);const task=(async()=>{const sent=await serviceGet(id);if(!sent?._pending||sent._conflict||sent._blocked)return sent;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const data=await request(servicePath(sent.gardenId)+'/'+encodeURIComponent(id),{method:'PUT',signal:controller.signal,headers:{'content-type':'application/json'},body:JSON.stringify({version:sent.version||0,mutationId:sent._mutationId,discipline:sent.discipline,date:sent.date,work:sent.work,parts:sent.parts,notes:sent.notes})});return await changeService(id,current=>{if(!current)return data.service;if(current._mutationId===sent._mutationId)return {...data.service,_pending:false,_conflict:false};if(current._pending&&current.version===sent.version)return {...current,version:data.service.version};return current;});}catch(error){await changeService(id,current=>{if(!current||current._mutationId!==sent._mutationId)return current;if(error.status===409)return {...current,_conflict:true,_error:error.message,_remote:undefined};if(error.status&&error.status<500)return {...current,_blocked:true,_blockedReason:[401,403].includes(error.status)?'permission':'validation',_error:error.message};return current;});throw error;}finally{clearTimeout(timer);}})();serviceFlights.set(id,task);try{return await task;}finally{serviceFlights.delete(id);}}
 function validateServiceInput(value){const date=new Date(value.date+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(value.date)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value.date||Number(value.date.slice(0,4))<1000)throw new Error('Vyberte platné datum servisu.');for(const [key,max] of [['work',4000],['parts',2000],['notes',2000]])if(typeof value[key]!=='string'||value[key].length>max||(key==='work'&&!value[key].trim()))throw new Error('Zkontrolujte vyplněné údaje servisu.');}
@@ -273,6 +277,10 @@ async function sendServiceWork(key){
 const jobTimeClient=createJobTimeClient({all:allServiceWork,change:changeServiceWork,send:sendServiceWork,request,getSession:()=>identity,isLocked:()=>getSetting('locked'),isPreview:()=>!!previewRole,checkWrite:checkOfflineWrite});
 export const jobTime=(...args)=>jobTimeClient.load(...args);
 export const jobTimeAction=(...args)=>jobTimeClient.action(...args);
+export const pendingJobTime=(...args)=>jobTimeClient.pendingFor(...args);
+export const retryOriginalJobTime=(...args)=>jobTimeClient.retryOriginal(...args);
+export const deferJobTime=(...args)=>jobTimeClient.defer(...args);
+export const restoreDeferredJobTime=(...args)=>jobTimeClient.restoreDeferred(...args);
 export const resolveJobTime=(...args)=>jobTimeClient.resolve(...args);
 const jobDiaryClient=createJobDiaryClient({all:allServiceWork,change:changeServiceWork,send:sendServiceWork,request,getSession:()=>identity,isPreview:()=>!!previewRole,isLocked:()=>getSetting('locked'),checkWrite:checkOfflineWrite,packPhotos:packLocalPhotos});
 export const jobDiary=(...args)=>jobDiaryClient.load(...args);
@@ -290,16 +298,16 @@ export async function resolveServiceWork(jobId,keepLocal){const key=workKey(jobI
 export async function discardServiceWork(jobId){requireLiveRole();return changeServiceWork(workKey(jobId),()=>null);}
 
 // Offline catalogues remain scoped to the authenticated account and enabled module.
-export async function materialCatalog(refresh=navigator.onLine){
+export async function materialCatalog(refresh=navigator.onLine,discipline=identity?.workspace?.selectedDiscipline||'irrigation'){
  if(!identity||!featureEnabled('materials',identity.features)||await getSetting('locked'))throw Error('Přihlaste se k účtu s povoleným katalogem materiálu.');
- const user=identity.user.id,key='owner-materials-catalog',cached=await getSetting(key);
+ const user=identity.user.id,key='owner-materials-catalog'+(discipline==='garden'?':garden':''),cached=await getSetting(key);
  const valid=()=>identity?.user.id===user&&featureEnabled('materials',identity.features)&&cached?.ownerId===user&&cached.expiresAt>Date.now();
- if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials'+(after?'?after='+encodeURIComponent(after):''));if(identity?.user.id!==user||!featureEnabled('materials',identity.features))throw Error('Přihlášení se změnilo.');categories=page.categories;items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{ownerId:user,expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
+ if(refresh&&navigator.onLine){try{let after=null,items=[],categories=[];do{const page=await request('/api/materials'+(after?'?after='+encodeURIComponent(after):''),{headers:{'x-work-discipline':discipline}});if(identity?.user.id!==user||!featureEnabled('materials',identity.features))throw Error('Přihlášení se změnilo.');categories=page.categories;items.push(...page.items);after=page.nextCursor;}while(after);const result={categories,items};await setting(key,{ownerId:user,expiresAt:Date.now()+86400000,data:result});return result;}catch(e){if([401,403].includes(e.status)){await setting(key,null);throw e;}if(valid())return cached.data;throw e;}}
  if(valid())return cached.data;throw Error('Nejdříve otevřete katalog materiálu s internetem, aby byl dostupný offline.');
 }
 
 export async function invalidateMaterialCatalog(){
- if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');await setting('owner-materials-catalog',null);
+ if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');await setting('owner-materials-catalog'+(identity?.workspace?.selectedDiscipline==='garden'?':garden':''),null);
 }
 
 // Personal, local-only working copies. They never enter the server outbox.
@@ -374,4 +382,24 @@ export async function uploadWorkspaceRecovery(bundle,{ownerImport=false}={}){
 }
 window.addEventListener('storage',event=>{if(event.key==='work-diary-workspace-reset'){workspaceBlocked=true;workspaceEpoch++;window.dispatchEvent(new CustomEvent('workspace-access-reset',{detail:{otherTab:true}}));}});
 
-export async function setWorkspaceDiscipline(value){if(!identity?.workspace||!(value==='all'&&identity.workspace.disciplines.length>1||identity.workspace.disciplines.includes(value)))throw Error('K tomuto oboru nemáte přístup.');await jobListCache.invalidate();await setting('workspace-selected-discipline',value);identity.workspace.selectedDiscipline=value;await setting('session',identity);}
+export async function setWorkspaceDiscipline(value){if(!identity?.workspace||!(value==='all'&&identity.workspace.disciplines.length>1||identity.workspace.disciplines.includes(value)))throw Error('K tomuto oboru nemáte přístup.');if((await pendingSummary()).total)throw Error('Nejdříve sdílejte nebo vyřešte rozepsané offline změny. Potom přepněte firmu.');await jobListCache.invalidate();readCache.invalidate();await directoryCache.invalidate();await setting('workspace-selected-discipline',value);identity.workspace.selectedDiscipline=value;await setting('session',identity);}
+
+// Preferences and translated briefs share the account-scoped offline database.
+// Logout and workspace authorization reduction clear this settings store.
+export async function languagePreference(){
+ const user=identity?.user?.id;if(!user)return 'cs';const key='language:'+user,local=await getSetting(key);
+ if(!navigator.onLine||isRolePreview())return local?.language==='ro-MD'?'ro-MD':'cs';
+ try{const value=local?.pending?await request('/api/preferences/language',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({language:local.language})}):await request('/api/preferences/language');if(identity?.user?.id!==user)return 'cs';await setting(key,{language:value.language});return value.language;}catch{return local?.language==='ro-MD'?'ro-MD':'cs';}
+}
+export async function saveLanguagePreference(language){
+ const user=identity?.user?.id;if(!user)throw Error('Přihlaste se.');if(!['cs','ro-MD'].includes(language))throw Error('Vyberte platný jazyk.');
+ const key='language:'+user;await setting(key,{language,pending:true});if(!navigator.onLine||isRolePreview())return;
+ try{await request('/api/preferences/language',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({language})});if(identity?.user?.id===user)await setting(key,{language});}catch(error){if([401,403].includes(error.status))throw error;}
+}
+export async function jobTranslation(job){
+ const who=jobCacheScope(session());if(!who)throw Error('Přihlaste se.');const key='job-translation:'+who+':'+job.id,previous=await getSetting(key);
+ if(previous?.original===(job.description||''))return previous;
+ if(!navigator.onLine)throw Error('Pro překlad tohoto zadání se připojte k internetu.');
+ const value=await request('/api/jobs/'+encodeURIComponent(job.id)+'/translation',{timeoutMs:60000});if(who!==jobCacheScope(session()))throw Error('Přístup se změnil. Otevřete zadání znovu.');
+ if(value.original!==(job.description||''))throw Error('Zadání bylo změněno. Obnovte detail zakázky.');await setting(key,value);return value;
+}

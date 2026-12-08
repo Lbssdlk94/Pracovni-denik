@@ -17,9 +17,9 @@ test('Overview contains exactly one company selector and preserves the active wo
   assert.match(markup,/<option value="all" selected>Obě firmy<\/option>/);
   const main=readFileSync('web/app.js','utf8');
   assert.ok(main.includes("page==='overview'?'':workspaceFilterMarkup(sessionInfo,esc)"));
-  assert.match(workspaceFilterMarkup(session,String),/>Vše<\/option>/);
+  assert.match(workspaceFilterMarkup(session,String),/>Obě firmy<\/option>/);
   session.workspace={disciplines:['garden'],selectedDiscipline:'garden'};
-  assert.match(ui.markup(),/<span class="role-pill">Garden<\/span>/);
+  assert.match(ui.markup(),/<span class="role-pill">🌿 Dr. Garden<\/span>/);
   assert.doesNotMatch(ui.markup(),/data-workspace-filter/);
  }finally{if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;}
 });

@@ -1,0 +1,42 @@
+/* One contract for close controls and notification bells, including legacy dialogs.
+   !important isolates it from historical page-specific button/pseudo-element rules. */
+:is(button,a).pd-icon-button {
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ box-sizing:border-box!important;flex:0 0 44px!important;width:44px!important;height:44px!important;
+ min-width:44px!important;min-height:44px!important;max-width:44px!important;max-height:44px!important;
+ padding:0!important;margin:0!important;border:1px solid var(--pd-gray)!important;
+ border-radius:50%!important;background:var(--pd-surface)!important;color:var(--pd-forest)!important;
+ box-shadow:none!important;font-size:16px!important;line-height:1!important;
+ cursor:pointer;touch-action:manipulation;transition:background .12s,transform .12s;
+}
+:is(button,a).pd-icon-button[hidden]{display:none!important}
+:is(button,a).pd-icon-button::before,:is(button,a).pd-icon-button::after{content:none!important;display:none!important}
+:is(button,a).pd-icon-button>svg{display:block!important;width:21px!important;height:21px!important;flex:none!important;visibility:visible!important;opacity:1!important;stroke:currentColor!important;stroke-width:1.8!important;fill:none!important;pointer-events:none}
+:is(button,a).pd-icon-button:active:not(:disabled){background:var(--pd-sage-soft)!important;transform:scale(.94)}
+:is(button,a).pd-icon-button:focus-visible{outline:3px solid var(--pd-forest);outline-offset:3px}
+@media(hover:hover){:is(button,a).pd-icon-button:hover:not(:disabled){background:var(--pd-sage-soft)!important}}
+.dialog-header-actions{display:flex!important;flex-flow:row nowrap!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 0 auto!important;margin-left:auto!important;position:static!important;height:auto!important;align-self:center;}
+.dialog-header-actions>button{order:0!important;position:relative!important;inset:auto!important;transform:none;}
+.has-dialog-header-actions{display:flex!important;align-items:center!important;gap:8px!important;}
+.has-dialog-header-actions>h2,.has-dialog-header-actions>div:not(.dialog-header-actions){min-width:0;}
+.has-dialog-header-actions>h2{overflow-wrap:anywhere;}
+/* Assistant utility actions wrap below the title on narrow phones. */
+
+
+.dispatch-photo-viewer>header{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.leaflet-popup .leaflet-popup-close-button.pd-icon-button{top:8px;right:8px}
+.leaflet-popup:has(.pd-icon-button) .leaflet-popup-content{padding-top:40px}
+.has-dialog-header-actions>.dialog-header-actions{order:10!important}
+
+.job-photo-viewer>header{background:var(--pd-surface);color:var(--pd-text)}
+/* Desktop navigation remains flat; its mobile sheet header stays hidden. */
+@media(min-width:761px){.more-panel-head.has-dialog-header-actions{display:none!important}}
+.assistant-bar.has-dialog-header-actions{background:var(--pd-surface)!important;color:var(--pd-text)!important}
+#assistant-page .assistant-bar.has-dialog-header-actions>.assistant-icon-button{color:var(--pd-forest);background:var(--pd-surface)}
+@media(max-width:600px){
+ .assistant-bar.has-dialog-header-actions{flex-wrap:wrap}
+ .assistant-bar>.assistant-brand{flex:1 1 calc(100% - 104px);order:-1}
+ .assistant-bar>.dialog-header-actions{order:-1!important}
+ .assistant-bar>button:not(.pd-icon-button){order:1}
+ .assistant-bar>.assistant-brand-mark{display:none}
+}

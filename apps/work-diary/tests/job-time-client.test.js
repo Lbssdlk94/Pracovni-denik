@@ -75,3 +75,18 @@ test('An in-flight GET cannot return a former account snapshot after the account
  const old=f.client.load('a',true);await new Promise(r=>setTimeout(r,10));f.session.user.id='other-account';release();
  await assert.rejects(old,e=>e.code==='job_time_access_changed');assert.equal(f.records.filter(r=>r.ownerId==='other-account').length,0);
 });
+
+test('Recovery resends the exact original operation after a lost response without duplicating hours',async()=>{
+ const f=await fixture();try{await f.client.load('a');f.online=false;await f.client.action('a',{action:'work',at:Date.now()-60000});const row=f.records.find(r=>r.pending),original=structuredClone(row.payload);f.online=true;
+ await f.remote('/api/jobs/a/time/actions',{method:'POST',body:JSON.stringify(original)});row.blocked=true;row.error='Odpověď se ztratila';
+ const pending=await f.client.pendingFor([people.owner.id]);assert.equal(pending.length,1);assert.deepEqual(pending[0].payload,original);await f.client.retryOriginal(row.id);
+ assert.equal(f.records.filter(r=>r.pending).length,0);assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals').get().n,1);assert.equal((await f.client.load('a')).states[0].active.startAt,original.at);
+ }finally{f.env.sqlite.close();}
+});
+test('Deferring a real conflict preserves the original payload, leaves server hours unchanged and allows explicit restoration',async()=>{
+ const f=await fixture();try{await f.client.load('a');f.online=false;await f.client.action('a',{action:'work',at:Date.now()-60000});const row=f.records.find(r=>r.pending),original=structuredClone(row.payload);f.online=true;
+ await f.remote('/api/jobs/b/time/actions',{method:'POST',body:JSON.stringify({operationId:'another-device-work',action:'work',at:Date.now()-30000,workers:[{userId:people.owner.id,version:0}]})});await assert.rejects(f.client.retryOriginal(row.id),e=>e.status===409);assert.deepEqual(f.records.find(r=>r.id===row.id).payload,original);
+ const count=f.env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals').get().n;await f.client.defer(row.id);const archive=f.records.find(r=>r.id===row.id);assert.equal(archive.kind,'jobTimeDeferred');assert.equal(archive.pending,false);assert.deepEqual(archive.payload,original);assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM job_time_intervals').get().n,count);assert.equal((await f.client.load('a')).deferred.length,1);assert.equal((await f.client.pendingFor([people.owner.id])).length,0);
+ await f.client.restoreDeferred(row.id);assert.equal(f.records.find(r=>r.id===row.id).pending,true);assert.deepEqual(f.records.find(r=>r.id===row.id).payload,original);await assert.rejects(f.client.action('a',{action:'work'}),e=>e.code==='job_time_pending');
+ }finally{f.env.sqlite.close();}
+});

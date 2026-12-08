@@ -15,13 +15,33 @@ const run=(command,args,cwd)=>{
 await rm(out,{recursive:true,force:true});
 await rm(path.join(root,'dist'),{recursive:true,force:true});
 await rm(path.join(root,'cloudflare-migrations'),{recursive:true,force:true});
-await prepareCompanyInstallation({name:'Závlahový deník – TEST',owner:'info@drzavlaha.cz',out},{root});
+await prepareCompanyInstallation({name:'Závlahový deník – TEST',owner:'info@drzavlaha.cz',out,throughMigration:71},{root});
 await writeFile(path.join(out,'.openai/installation.json'),JSON.stringify({instanceId},null,2)+'\n');
 await cp(path.join(root,'wrangler.toml'),path.join(out,'wrangler.toml'));
 const generatedMigration=path.join(out,'drizzle/0000_company_schema.sql');
 const generatedMigrations=path.join(out,'migrations');
 await mkdir(generatedMigrations,{recursive:true});
 await cp(generatedMigration,path.join(generatedMigrations,'0001_initial.sql'));
+const journalPath=path.join(out,'drizzle/meta/_journal.json');
+const journal=JSON.parse(await readFile(journalPath,'utf8'));
+for (const [source, installation, migration, when] of [
+  ['0072_attendance_controls','0001_attendance_controls','0007_attendance_controls',1796425200000],
+  ['0073_dispatch_interactions','0002_dispatch_interactions','0008_dispatch_interactions',1796425200001],
+  ['0074_customer_reliability', '0003_customer_reliability', '0009_customer_reliability', 1796425200002],
+  ['0075_job_date_ranges', '0004_job_date_ranges', '0010_job_date_ranges', 1796425200003],
+  ['0076_job_daily_schedule', '0005_job_daily_schedule', '0011_job_daily_schedule', 1796425200004],
+  ['0077_inquiries_finances', '0006_inquiries_finances', '0012_inquiries_finances', 1796425200005],
+  ['0078_finance_receipts', '0007_finance_receipts', '0013_finance_receipts', 1796425200006],
+  ['0079_finance_settlements', '0008_finance_settlements', '0014_finance_settlements', 1796425200007],
+  ['0080_job_visits', '0009_job_visits', '0015_job_visits', 1796425200008],
+  ['0081_local_companies_materials', '0010_local_companies_materials', '0016_local_companies_materials', 1796620000000]
+]) {
+  const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
+  await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);
+  await writeFile(path.join(generatedMigrations,migration+'.sql'),sql);
+  journal.entries.push({idx:journal.entries.length,version:'6',when,tag:installation,breakpoints:true});
+}
+await writeFile(journalPath,JSON.stringify(journal));
 // Existing D1 installations have already applied the original baseline.
 for (const [source, target] of [['0067_dispatch','0002_dispatch'], ['0068_dispatch_reads','0003_dispatch_reads'], ['0069_job_map_completion','0004_job_map_completion'], ['0070_dispatch_acknowledgements','0005_dispatch_acknowledgements'], ['0071_dispatch_scheduled','0006_dispatch_scheduled']]) {
   const sql = await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');

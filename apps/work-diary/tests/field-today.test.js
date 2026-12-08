@@ -24,9 +24,9 @@ test('Ukončení práce není dokončení zakázky ani odchod z docházky',()=>{
   assert.notEqual(stop.label,'Hotovo');
   assert.doesNotMatch(stop.label,/docház/i);
   const travel=fieldPrimaryAction({id:'a', status:'on_way', serviceApproval:'confirmed'},{canWrite:true, myTime:{active:{jobId:'a', kind:'travel'}}});
-  assert.equal(travel.label,'Zahájit práci');
+  assert.equal(travel.label,'Začít práci');
   const depart=fieldPrimaryAction({id:'a', status:'planned', serviceApproval:'confirmed'},{canWrite:true, travelEnabled:true});
-  assert.equal(depart.label,'Vyjíždím');
+  assert.equal(depart.label,'Vyjíždíme');
   const writing=fieldPrimaryAction({id:'a', status:'in_progress', serviceApproval:'confirmed'},{canWrite:true});
   assert.equal(writing.kind,'advance');
   assert.equal(writing.label,'Ukončit dnešní práci');

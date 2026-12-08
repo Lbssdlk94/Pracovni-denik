@@ -21,7 +21,7 @@ export function createPlanUI({showModal,closeModal,esc,icon,getRows,writable,isO
   const pinMenu=id=>{
    if(!editing){onOpen(id);return;}if(!editable())return;
    const r=byId.get(id);if(!r)return;
-   showModal('Šachta v plánu',`<p class="modal-text"><strong>${esc(r.name)}</strong><br>Značku posunete tažením přímo ve snímku. Odebrání značky ponechá fotografii šachty uloženou.</p><div class="modal-actions"><button type="button" class="btn" id="plan-open-shaft">Otevřít šachtu</button><button type="button" class="btn danger" id="plan-remove-pin">Odebrat značku</button></div>`);
+   showModal('Šachta v plánu',`<p class="modal-text"><strong data-no-i18n>${esc(r.name)}</strong><br>Značku posunete tažením přímo ve snímku. Odebrání značky ponechá fotografii šachty uloženou.</p><div class="modal-actions"><button type="button" class="btn" id="plan-open-shaft">Otevřít šachtu</button><button type="button" class="btn danger" id="plan-remove-pin">Odebrat značku</button></div>`);
    document.querySelector('#plan-open-shaft').onclick=()=>{closeModal();onOpen(id);};
    document.querySelector('#plan-remove-pin').onclick=()=>{if(!editable())return;state.markers=state.markers.filter(p=>p.shaftId!==id);dirty();closeModal();};
   };

@@ -143,7 +143,7 @@
 
 .job-map-period-nav{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
 
-.job-map-car{background:#fff;border:2px solid #244e82;border-radius:50%;display:grid;place-items:center;box-shadow:0 2px 6px #0005;font-size:23px}.job-map-car.is-stale{filter:grayscale(1);opacity:.65}
+.job-map-car{background:#fff;border:2px solid #244e82;border-radius:50%;display:grid;place-items:center;box-shadow:0 2px 6px #0005;font-size:23px}.job-map-car.is-stale{opacity:.8;border-style:dashed}
 
 /* Desktop dispatch workspace. All mobile rules above remain in effect. */
 @media(min-width:1100px){
@@ -249,3 +249,100 @@
 @media(min-width:1100px){.shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .brand>div{display:none}.shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .brand img{width:32px;height:40px}}
 @media(min-width:1100px){.main:has(#jobs[data-active-view=map]).has-job-side-panel{padding-right:12px}}
 @media(min-width:1100px) and (max-width:1250px){#jobs[data-active-view=map] .map-desktop-view{width:85px}#jobs[data-active-view=map] .job-map-toolbar>.field{flex-basis:100px}#jobs[data-active-view=map] .job-map-toolbar :is(.btn,.jobs-scope-segment button){font-size:10px;padding:4px 5px}#jobs[data-active-view=map] .job-map-toolbar{gap:4px}#jobs[data-active-view=map] .map-desktop-weekends{font-size:10px}}
+.job-map-main{position:relative}#job-map-fit{position:absolute;top:82px;left:10px;right:auto;bottom:auto;z-index:500;font-size:10px;min-height:26px;padding:3px 6px;max-width:95px}
+@media(min-width:1100px){#jobs[data-active-view=map] #job-map-fit{top:82px;left:10px;right:auto;bottom:auto}.map-desktop-sidebar .planner-draggable{cursor:grab}.map-plan-track.planner-drop-hover,.map-plan-day.planner-drop-hover{background:#d6eadb;box-shadow:inset 0 0 0 2px #285e3f}}
+.fleet-gps-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.fleet-gps-car{border:1px solid var(--line,#dce3df);border-radius:16px;padding:16px}.fleet-gps-car h3{display:flex;align-items:center;gap:8px}.fleet-gps-dot{width:16px;height:16px;flex-shrink:0;border-radius:50%}.attendance-review-queue{border:2px solid #c77919}.job-map-car span{color:white}
+#jobs[data-active-view=map] .job-map-fit-control #job-map-fit,.job-map-fit-control #job-map-fit{position:static;display:block;margin:0;border:0;border-radius:3px;background:white;color:#193f3b;max-width:95px;white-space:normal;line-height:1.2}.job-map-fit-control{background:white}
+
+.job-map-car{background:var(--vehicle-color,#17664d);border-color:var(--vehicle-color,#17664d);color:white}.job-map-car span{width:100%;height:100%;display:grid;place-items:center;border-radius:50%}.requested-window-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border-bottom:1px solid #dce5df;padding:10px 0}.requested-window-row label{flex:1;min-width:120px}.planning-absence{display:block;background:#dce7f3;border:1px solid #6992bd;border-radius:4px;padding:3px 5px;font-size:11px;color:#213b58;white-space:normal;position:relative;z-index:2;pointer-events:none}.planning-absence.is-pending{background:#fff5df;border:2px dashed #bb8b2a;color:#684707}.absence-axis-x{position:absolute;top:2px;min-height:22px;z-index:2}.absence-axis-y{position:absolute;left:1px;right:1px;z-index:2}.map-plan-day:has(.planning-absence){background:#f3f6fa}
+.attendance-month-board{min-width:0}.attendance-matrix-scroll{overflow:auto;max-height:68vh;border:1px solid #d5ded8}.attendance-matrix{border-collapse:separate;border-spacing:0;min-width:1900px;width:100%;font-size:12px}.attendance-matrix th,.attendance-matrix td{border-right:1px solid #d5ded8;border-bottom:1px solid #d5ded8;min-width:62px;padding:0;text-align:center;vertical-align:top}.attendance-matrix thead th{position:sticky;top:0;background:#215b4a;color:white;padding:8px 3px;z-index:3}.attendance-matrix small,.attendance-matrix span,.attendance-matrix strong{display:block}.attendance-matrix th:first-child{position:sticky;left:0;min-width:170px;max-width:170px;background:#eef4ef;text-align:left;padding:10px;z-index:2}.attendance-matrix thead th:first-child{z-index:4;background:#215b4a}.attendance-matrix td button{font:inherit;border:0;background:none;min-height:84px;width:100%;padding:7px 3px;color:inherit;cursor:pointer}.attendance-matrix .is-weekend{background:#edf0ee}.attendance-matrix .is-pending{background:#fff0ce}.attendance-matrix .is-missing{background:#ffe0dc;color:#8f2525}.attendance-matrix .matrix-leave{background:#dce7f3;border:1px solid #6992bd;border-radius:4px;padding:2px}.attendance-matrix .matrix-leave.is-pending{border-style:dashed;background:#fff5df}.attendance-matrix-total{position:sticky;right:0;background:#eef4ef;min-width:100px!important;padding:10px!important;z-index:2}.map-plan-action{margin:5px 0!important;min-height:30px!important}.map-queue-label{color:#955511;font-size:12px}.customer-request-date{color:#955511;font-weight:650}
+.request-expired{color:#a52d2d;font-weight:700}.job-map-card.is-request-overdue{border-left-color:#b33232}.map-queue-heading{font-size:13px;margin:8px 10px}.job-map-card .map-plan-action{display:block}
+
+/* The field view keeps the next action and the assignment in one reading order. */
+.technician-week{display:none}.closeout-review{padding:12px 16px;border:1px solid var(--border,#d9e0db);border-radius:16px;background:var(--surface,#fff)}.closeout-review p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.job-review-state{margin-left:auto;padding:12px;color:var(--primary,#184d40);font-weight:700}.job-assignment-files[hidden]{display:none}
+@media(max-width:760px){
+ .technician-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:8px 0 12px;border-bottom:1px solid var(--border,#d9e0db);margin-bottom:10px}
+ .technician-week button{min-width:0;min-height:70px;padding:6px 0;border:0;border-radius:16px;background:transparent;color:inherit;display:flex;align-items:center;flex-direction:column;gap:2px;cursor:pointer}
+ .technician-week small{font-size:12px;color:var(--muted,#65736b)}.technician-week strong{font-size:18px}.technician-week button>span{line-height:10px;color:#b66309}.technician-week button[aria-pressed=true]{background:#e5f1e9;box-shadow:inset 0 0 0 2px var(--primary,#184d40)}
+ .technician-detail .technician-extended-tabs{display:none!important}.technician-detail .job-detail-customer{margin-bottom:6px}.technician-detail .job-card-labels{gap:6px}.technician-detail .job-kind,.technician-detail .workspace-badge{display:none}.technician-detail .job-work-brief{margin-top:8px;padding:14px 0}.technician-detail .job-work-brief>.job-full-description{font-size:17px;line-height:1.55}.technician-detail .job-assignment-files{margin:12px 0 0;padding:12px;border-radius:14px;background:#f3f6f3}.technician-detail .job-assignment-files>p:first-of-type{display:none}.technician-detail .job-assignment-files h3{font-size:16px}.technician-detail .technician-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 20px}.technician-detail .technician-actions .btn{min-width:0;padding:12px 8px;white-space:normal}.technician-detail .job-review-state{font-size:14px;text-align:right}.technician-detail .sticky-action-bar>[data-job-progress],.technician-detail .sticky-action-bar>[data-job-depart]{flex:1;max-width:none;min-height:52px}.technician-detail .job-extra{margin-top:10px}#job-closeout-form>h3{font-size:17px;margin-bottom:4px}#job-closeout-form>[data-closeout-progress]{font-size:13px;margin:0 0 18px;color:var(--muted,#65736b)}#job-closeout-form .modal-actions{gap:8px}#job-closeout-form .modal-actions>[type=submit]{flex:1;white-space:normal;min-height:52px}
+}
+
+#forms-admin [data-template-list]{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:20px}[data-form-template] fieldset,[data-form-document] fieldset{margin:16px 0;padding:16px;border:1px solid var(--border,#d9e0db);border-radius:16px;min-width:0}[data-form-template] fieldset>label,[data-form-document] fieldset>label{display:block;margin:10px 0}[data-signature]{width:100%;height:auto;max-height:180px;border:1px dashed #7b8d82;border-radius:12px;background:#fff;touch-action:none}.material-suggestion{display:block;text-align:left;width:100%;padding:12px;border:1px solid #d5e0d9;background:#fff;border-radius:10px;margin:4px 0;cursor:pointer}.material-suggestion small{display:block;color:#52665a}.material-suggestion:hover,.material-suggestion:focus{background:#e8f3ec;outline:2px solid #245e47}[data-material-suggestions]{max-height:320px;overflow:auto}.form-list-row{display:grid;grid-template-columns:minmax(100px,2fr) minmax(65px,1fr) minmax(45px,1fr);gap:8px;margin:12px 0}.form-list-row input{min-width:0;width:100%}.form-list-row label input{width:auto}.form-list-row label{align-self:center}.job-detail-dialog .sticky-action-bar>button:only-child{margin-left:auto}
+
+/* Technician reports: clear item cards and reachable actions. */
+.technician-report{padding-bottom:1rem}.technician-report fieldset{border:1px solid var(--border,#d4ded9);border-radius:16px;padding:16px;margin:16px 0;min-width:0}.technician-report legend{font-weight:750;padding:0 6px}.technician-report .modal-actions{position:sticky;bottom:0;background:var(--surface,#fff);padding:12px 0;z-index:2;display:flex;flex-wrap:wrap;gap:8px}.technician-report .modal-actions button{flex:1;min-height:48px}.report-choice{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px;margin:6px 0;border:1px solid var(--border,#d4ded9);border-radius:12px}.report-choice:has(input:checked){background:var(--surface-hover,#e5efe9);border-color:var(--accent,#17624c)}.report-choice input{width:22px;height:22px}.report-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--border,#d4ded9)}.report-item>div:first-child{flex:1 1 160px}.report-item small{display:block;color:var(--muted,#5b6862)}.report-quantity{display:inline-flex;align-items:center;gap:4px;max-width:100%}.report-quantity .btn{min-width:42px;min-height:44px;padding:8px}.report-quantity input{width:78px;text-align:center;min-height:44px;margin:0}.technician-report [data-form-materials] h3{display:none}.technician-report .material-protocol-line{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.technician-report .material-protocol-line small{overflow-wrap:anywhere}.workspace-scope select{max-width:190px;min-height:40px}
+
+dialog#modal[open]:has(>form.technician-report){display:flex;flex-direction:column;height:min(90dvh,900px);overflow:hidden}dialog#modal:has(>form.technician-report)>.modal-head{flex:none}.technician-report{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}.technician-report .report-scroll-body{overflow-y:auto;min-height:0;flex:1;padding-right:4px;overscroll-behavior:contain}.technician-report>.modal-actions{position:static;flex:none;margin-bottom:0;background:var(--paper)}.technician-report>[data-form-grand-total]{flex:none;margin:8px 0}.technician-report>.form-message{flex:none;margin:0}.technician-report .report-choice:has(input:checked){background:var(--green)}
+
+.language-control{display:flex;align-items:center;margin-left:auto;max-width:145px}
+.language-control select{font:inherit;font-size:.8rem;border:1px solid #d5dfda;border-radius:12px;padding:8px 6px;background:#fff;color:#19483d;max-width:100%;min-height:38px}
+.job-translation:not(:empty){border-left:3px solid #6d9d8b;padding-left:12px;margin:12px 0}
+.job-translation small{color:#596960}.job-translation details{margin-top:12px}.job-translation summary{cursor:pointer;font-size:.9em}
+@media(max-width:600px){.topbar .language-control{max-width:90px;flex-shrink:0}.language-control select{font-size:.75rem;min-height:36px}}
+
+/* Arrival is a compact form, independent of the job inspector's grid. */
+dialog#modal.job-arrival-dialog{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);min-width:0;overflow-x:hidden;overflow-y:auto}
+dialog#modal.job-arrival-dialog>.modal-head.dialog-toolbar{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+dialog#modal.job-arrival-dialog>.modal-head h2{flex:1 1 0;min-width:0;overflow-wrap:anywhere;order:0}
+dialog#modal.job-arrival-dialog>.modal-head>.notification-dialog-bell{order:1;flex:0 0 auto}
+dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
+[data-arrival-form],[data-arrival-people],[data-arrival-pending]{width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+[data-arrival-form] .arrival-worker{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;min-width:0;font:inherit}
+[data-arrival-form] .arrival-worker input{width:22px;height:22px;min-width:22px;max-width:22px;flex:0 0 22px;margin:0;padding:0}
+[data-arrival-form] .arrival-worker span{min-width:0;overflow-wrap:anywhere}
+[data-arrival-form] .modal-actions{display:flex;flex-wrap:wrap;width:100%;gap:8px;justify-content:stretch}
+[data-arrival-form] .modal-actions .btn{flex:1 1 160px;min-width:0;max-width:100%;white-space:normal;margin:0}
+[data-arrival-pending] article{margin:12px 0;padding:12px;border:1px solid #d5dfda;border-radius:12px;min-width:0}
+[data-arrival-pending] button{white-space:normal;max-width:100%;width:100%;min-width:0;margin:8px 0}
+@media(max-width:760px){dialog#modal.job-arrival-dialog{inset:auto 0 calc(8px + var(--keyboard-inset,0px));width:calc(100vw - 16px);max-width:calc(100vw - 16px);margin:0 auto;padding:16px;max-height:calc(var(--visual-height,100dvh) - 24px)}}
+
+/* Constrain the entire mobile dialog, including time controls' intrinsic size. */
+@media(max-width:760px){
+ html,body,#app{max-width:100%;overflow-x:clip}
+ dialog#modal[open],dialog#modal.job-detail-dialog[open],dialog#modal.job-arrival-dialog[open]{box-sizing:border-box;position:fixed;left:8px;right:auto;transform:none;width:calc(100dvw - 16px);min-width:0;max-width:calc(100dvw - 16px);margin-left:0;margin-right:0;padding-left:16px;padding-right:16px;overflow-x:hidden}
+ dialog#modal .modal-head,dialog#modal form,dialog#modal [data-jobs-dialog],dialog#modal #job-overview-panel,dialog#modal .job-detail-summary,dialog#modal .job-work-brief{box-sizing:border-box;min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}
+ dialog#modal .modal-head.dialog-toolbar{display:flex;gap:8px;align-items:center}
+ dialog#modal .modal-head h2{flex:1 1 0;min-width:0;order:0}
+ dialog#modal .modal-head>.notification-dialog-bell{flex:0 0 auto;order:1}
+ dialog#modal .modal-head>[data-close],dialog#modal .modal-head>.job-detail-menu{flex:0 0 44px;order:2}
+ dialog#modal.job-detail-dialog .modal-head>[data-close]{order:-1}
+ dialog#modal input,dialog#modal select,dialog#modal textarea{box-sizing:border-box;min-inline-size:0;max-inline-size:100%}
+ dialog#modal input[type=time],dialog#modal input[type=date]{inline-size:100%;display:block}
+ dialog#modal :is(input[type=checkbox],input[type=radio]){inline-size:22px;width:22px;max-width:22px;min-width:22px;flex:0 0 22px}
+ dialog#modal .departure-sms-choice,dialog#modal .departure-sms-choice>span{display:flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%}
+ dialog#modal .modal-actions{display:flex;flex-wrap:wrap;gap:8px;width:100%;min-width:0}
+ dialog#modal .modal-actions>.btn{min-width:0;max-width:100%;white-space:normal;flex:1 1 140px}
+ dialog#modal .job-detail-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0}
+ dialog#modal .job-detail-quick-actions>.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ dialog#modal .visit-time-detail{display:flex;flex-wrap:wrap;gap:10px;min-width:0;max-width:100%}
+ dialog#modal .job-completion-line,dialog#modal .job-completion-mini,dialog#modal .job-card-labels{max-width:100%;min-width:0;flex-wrap:wrap}
+ dialog#modal .job-completion-mini-track{min-width:0}
+ dialog#modal.job-detail-dialog .sticky-action-bar{box-sizing:border-box;max-width:100dvw;width:auto;left:0;right:0;min-width:0;flex-wrap:wrap}
+ dialog#modal .sticky-action-bar>.btn{min-width:0;max-width:100%;flex:1 1 120px;margin:0;font-size:13px;white-space:normal}
+ dialog#modal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+}
+[data-departure-conflict],[data-arrival-other-time]{min-width:0;max-width:100%;overflow-wrap:anywhere;padding:12px 0}
+:is([data-departure-conflict],[data-arrival-other-time]) .btn{width:100%;max-width:100%;min-width:0;white-space:normal;margin:6px 0}
+
+/* Mobile monthly attendance: fixed compact columns, scroll only the dates.
+   Desktop keeps the existing matrix sizing. */
+@media(max-width:760px){
+ #attendance .attendance-month-board{min-width:0;max-width:100%;padding-inline:8px;box-sizing:border-box}
+ #attendance .attendance-month-board .attendance-filters{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:end}
+ #attendance .attendance-month-board .attendance-filters>.field{min-width:0;margin:0}
+ #attendance .attendance-month-board .attendance-filters>.field:last-child{grid-column:1/-1}
+ #attendance .attendance-month-board .attendance-filters input,#attendance .attendance-month-board .attendance-filters select{min-width:0;width:100%;box-sizing:border-box}
+ #attendance .attendance-month-board [data-month-shift]{min-width:0;width:44px;padding:0;min-height:44px}
+ #attendance .attendance-matrix-scroll{width:100%;max-width:100%;min-width:0;overflow:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;isolation:isolate;box-sizing:border-box}
+ #attendance .attendance-matrix{width:max-content;min-width:0;max-width:none;table-layout:auto;font-size:11px;line-height:1.25}
+ #attendance .attendance-matrix :is(th,td){box-sizing:border-box;width:55px;min-width:55px;max-width:55px;padding:0;white-space:normal}
+ #attendance .attendance-matrix :is(th,td):first-child{width:80px;min-width:80px;max-width:80px;padding:7px 4px;overflow-wrap:anywhere;white-space:normal;position:sticky;left:0;z-index:4;background:var(--pd-sage-soft,#eef4ef)}
+ #attendance .attendance-matrix :is(th,td):last-child{width:60px!important;min-width:60px!important;max-width:60px!important;padding:7px 3px!important;position:sticky;right:0;z-index:4;overflow-wrap:normal;white-space:normal;background:var(--pd-sage-soft,#eef4ef)}
+ #attendance .attendance-matrix thead th{padding:5px 2px;background:#215b4a;color:#fff;z-index:5}
+ #attendance .attendance-matrix thead th.is-weekend{background:#356859;color:#fff}
+ #attendance .attendance-matrix thead th:is(:first-child,:last-child){background:#215b4a;color:#fff;z-index:6}
+ #attendance .attendance-matrix td button{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:64px;padding:5px 2px;font:inherit;white-space:normal;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+ #attendance .attendance-matrix td button span{white-space:normal;overflow-wrap:normal;word-break:normal}
+ #attendance .attendance-matrix td button strong,#attendance .attendance-matrix-total strong{font-size:11px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:normal}
+ #attendance .attendance-matrix td button small{font-size:9px;overflow-wrap:anywhere}
+}

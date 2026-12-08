@@ -3,10 +3,19 @@ export function moveTimelineDay(day,offset){
  const value=new Date(day+'T12:00:00Z');if(!Number.isFinite(value.getTime()))return day;value.setUTCDate(value.getUTCDate()+offset);const year=value.getUTCFullYear();return year<1000||year>9999?day:value.toISOString().slice(0,10);
 }
 export function timelineMinute(value){if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return null;return Number(value.slice(0,2))*60+Number(value.slice(3));}
+// A projection is a planned visit, not a new job. All links retain the original job ID.
+export function jobVisitsOnDay(jobs,day){
+ return [...new Map(jobs.map(j=>[j.id,j])).values()].flatMap(job=>{
+  if(!job.dueDate||day<job.dueDate||day>(job.dueEndDate||job.dueDate))return [];
+  if(!job.dailySchedule?.length)return [{...job,dueDate:day,multiDay:!!job.dueEndDate&&job.dueEndDate>job.dueDate}];
+  return job.dailySchedule.filter(s=>s.date===day).map(s=>({...job,dueDate:day,assignedTo:s.userId,assignedTos:[s.userId],plannedStart:s.startTime,estimatedMinutes:planMinute(s.endTime)-planMinute(s.startTime),startTime:'',endTime:'',visitKey:job.id+'|'+day+'|'+s.userId,multiDay:true}));
+ });
+}
 // One row per visible assignee. Shared jobs appear in each assigned row;
 // overlapping visits use separate tracks and never cover each other.
-export function buildJobTimeline(jobs,people=[],user=null,{includeEmpty=false,fullDay=false}={}){
- const unique=[...new Map(jobs.map(j=>[j.id,j])).values()].filter(j=>!user||j.assignedTo===user.id||(j.assignedTos||[]).includes(user.id)),timed=[],untimed=[],names=new Map(people.map(p=>[p.id,p.name]));if(user)names.set(user.id,user.name||user.email);
+export function buildJobTimeline(jobs,people=[],user=null,{includeEmpty=false,fullDay=false,day=null}={}){
+ const source=day?jobVisitsOnDay(jobs,day):jobs;
+ const unique=[...new Map(source.map(j=>[j.visitKey||j.id,j])).values()].filter(j=>!user||j.assignedTo===user.id||(j.assignedTos||[]).includes(user.id)),timed=[],untimed=[],names=new Map(people.map(p=>[p.id,p.name]));if(user)names.set(user.id,user.name||user.email);
  for(const job of unique){const work=workInterval(job),planned=planMinute(job.plannedStart),legacyStart=planMinute(job.startTime),legacyEnd=planMinute(job.endTime),legacy=planned===null&&!work&&legacyStart!==null&&legacyEnd!==null&&legacyEnd>legacyStart,start=work?.start??planned??(legacy?legacyStart:null),end=work?.end??(planned!==null?Math.min(1440,planned+30):legacy?legacyEnd:null);if(start===null||end===null||end<=start){untimed.push(job);continue;}timed.push({job,start,end,known:!!work,legacy,missingDuration:planned!==null&&!work});}
  const from=fullDay?0:Math.min(6,...timed.map(j=>Math.floor(j.start/60)))*60,to=fullDay?1440:Math.max(20,...timed.map(j=>Math.ceil(j.end/60)))*60,groups=new Map();
  for(const event of timed){const ids=user?[user.id]:[...new Set([event.job.assignedTo,...(event.job.assignedTos||[])].filter(Boolean))];if(!ids.length)ids.push('unknown');for(const id of ids){if(!groups.has(id))groups.set(id,{id,name:names.get(id)||(id==='unknown'?'Bez přiřazeného kolegy':'Původní nebo nedostupný kolega'),events:[],tracks:0});groups.get(id).events.push({...event,overlap:false});}}

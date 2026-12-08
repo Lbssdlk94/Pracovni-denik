@@ -1,5 +1,5 @@
 import {jobAssignedIds} from './assignments.js';
-import {planningSettings} from './planning.js';
+import {planningSettings,dailyWork} from './planning.js';
 import {planningConflicts,planMinute} from '../web/planning-model.js';
 
 export function visitRows(job){
@@ -7,7 +7,7 @@ export function visitRows(job){
 }
 export function visitSchedule(job){
   const visits=visitRows(job);
-  return visits.length?visits.map((v,i)=>({id:job.id+':visit:'+i,title:job.title,dueDate:v.date,plannedStart:v.start,estimatedMinutes:planMinute(v.end)-planMinute(v.start),assignedTos:[v.userId],status:job.status,serviceApproval:job.service_approval})): [{id:job.id,title:job.title,dueDate:job.due_date,plannedStart:job.planned_start,estimatedMinutes:job.estimated_minutes,assignedTos:jobAssignedIds(job),status:job.status,serviceApproval:job.service_approval}];
+  return dailyWork({...job,visits,dueDate:job.due_date,dueEndDate:job.due_end_date,dailySchedule:JSON.parse(job.daily_schedule||'[]'),plannedStart:job.planned_start,estimatedMinutes:job.estimated_minutes,assignedTos:jobAssignedIds(job),serviceApproval:job.service_approval}).map((row,i)=>({...row,id:job.id+':visit:'+i}));
 }
 export async function handleJobVisits(request,env,m,h,job){
   const {json,fail,body,validId}=h;

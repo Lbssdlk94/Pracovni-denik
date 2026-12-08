@@ -1,9 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {parseAssistantCommand} from '../web/assistant-commands.js';
+import {answerOffline} from '../web/assistant-offline.js';
 import {mergeJobKinds, parseWorkQuestion, workPhase, phaseClause, filterJobs, formatSelectionReply, groupByCustomer, selectionSummary} from '../web/job-selection.js';
 
 const today = '2026-11-23';
 const kinds = mergeJobKinds([{id:'hedge', label:'Střih živého plotu', aliases:['strih','strihy']}]);
+
+function selected(text, catalog = kinds){
+  return parseAssistantCommand(text, today, catalog);
+}
+
+test('Work questions pick the stored kind and phase, including colloquial text without diacritics', ()=>{
+  const cases = [
+    ['Kteří zákazníci čekají na realizaci?', 'installation', 'open', false],
+    ['Co máme ještě realizovat?', 'installation', 'open', false],
+    ['Kdo čeká na realizaci?', 'installation', 'open', false],
+    ['Co zbývá z realizací?', 'installation', 'open', false],
+    ['Které realizace ještě nejsou hotové?', 'installation', 'open', false],
+    ['Ktery realizace jeste nejsou hotovy?', 'installation', 'open', false],
+    ['Které realizace čekají na naplánování?', 'installation', 'waiting', false],
+    ['Jaké realizace jsou naplánované?', 'installation', 'scheduled', false],
+    ['Kde teď probíhá realizace?', 'installation', 'active', false],
+    ['Které realizace jsou hotové?', 'installation', 'done', false],
+    ['Ukaž všechny realizace včetně hotových.', 'installation', 'open_done', false],
+    ['Kdo čeká na servis?', 'service', 'open', false],
+    ['Kde ještě musíme vyfouknout závlahu?', 'blowout', 'open', false],
+    ['Které údržby nemají termín?', 'maintenance', 'waiting', false],
+    ['Kdo čeká na střih?', 'hedge', 'open', false],
+    ['Ktere strihy jeste nejsou hotovy?', 'hedge', 'open', false]
+  ];
+  for(const [text, kind, phase, ask] of cases){
+    const command = selected(text);
+    assert.equal(command.intent, 'jobs.selection', text);
+    assert.equal(command.params.kind, kind, text);
+    assert.equal(command.params.phase, phase, text);
+    assert.equal(command.params.ask, ask, text);
+  }
+  const plain = selected('Ktery realizace jeste nejsou hotovy?');
+  const accented = selected('Které realizace ještě nejsou hotové?');
+  assert.deepEqual([plain.params.kind, plain.params.phase], [accented.params.kind, accented.params.phase]);
+  const irrigation = selected('Kde máme ještě dělat závlahu?');
+  assert.equal(irrigation.intent, 'jobs.selection');
+  assert.equal(irrigation.params.ask, true);
+  assert.equal(irrigation.params.reason, 'irrigation');
+  assert.equal(selected('Kdo čeká na střih?', mergeJobKinds([])).params.ask, true);
+  assert.equal(selected('Co máme dnes za práci?').intent, 'jobs.today');
+  assert.equal(selected('Kolik hodin jsme celkem strávili na realizaci?').intent, 'jobs.realizationHours');
+  assert.equal(selected('Označ zakázku Beta jako probíhá.').intent, 'jobs.status');
+  assert.equal(selected('Ukaž nedokončené zakázky.').intent, 'jobs.incomplete');
+});
 
 test('Phase comes from stored status and every appointment, never from a note or a passed date', ()=>{
   assert.equal(workPhase({status:'planned', dueDate:''}), 'waiting');
@@ -36,5 +82,10 @@ test('Phase comes from stored status and every appointment, never from a note or
   assert.match(reply, /Našel jsem 5 neukončených zakázek druhu Realizace u 4 zákazníků: 2 čekají na naplánování, 2 jsou naplánované a 1 probíhá/);
   assert.match(reply, /Ukazuji 1 z 5/);
   assert.match(selectionSummary({phase:'open', kindLabel:'Realizace', total:0, customers:0, counts:{}}), /nenahradil hotovými/);
+  const offline = answerOffline(parseWorkQuestion('Kteří zákazníci čekají na realizaci?') && selected('Kteří zákazníci čekají na realizaci?'), {jobs:rows});
+  assert.match(offline.reply, /uložených dat/);
+  assert.match(offline.reply, /Čeká/);
+  assert.doesNotMatch(offline.reply, /Hotovo/);
+  assert.doesNotMatch(offline.reply, /Servis/);
 });
 

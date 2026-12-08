@@ -1,6 +1,7 @@
+import {getLocale} from './i18n.js?v=stability-v080';
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 // Mobile "Dnes" projection. Reads the existing dashboard payload and never invents a job, hour or status.
-import {jobProgressAction} from './job-travel.js?v=person-hours-v1';
+import {jobProgressAction} from './job-travel.js?v=editable-forms-v28';
 
 export function pickFieldFocus(dashboard){
   const jobs=dashboard?.todayJobs||[];
@@ -19,9 +20,9 @@ export function fieldPrimaryAction(job,{canWrite=false,travelEnabled=true,myTime
   const action=jobProgressAction({...job, myTime:myTime||job.myTime||null},{canWrite:!!canWrite, travelEnabled:travelEnabled!==false});
   if(!action) return {kind:'open', label:'Otevřít'};
   if(action.kind==='closeout') return {kind:'advance', label:action.label, from:job.status};
-  if(action.kind==='time') return {kind:'advance', label:action.label||'Zahájit práci', from:job.status};
-  if(action.kind==='departure') return {kind:'depart', label:'Vyjíždím'};
-  if(action.kind==='status'&&action.status==='in_progress') return {kind:'advance', label:'Zahájit práci', from:job.status};
+  if(action.kind==='time') return {kind:'advance', label:action.label||'Začít práci', from:job.status};
+  if(action.kind==='departure') return {kind:'depart', label:action.label};
+  if(action.kind==='status'&&action.status==='in_progress') return {kind:'advance', label:action.label, from:job.status};
   if(action.kind==='status'&&action.status==='done') return {kind:'assistant', label:'Zapsat práci'};
   return {kind:'open', label:action.label||'Otevřít'};
 }
@@ -37,11 +38,11 @@ const KIND={work:'Pracuji', travel:'Na cestě', break:'Přerušeno'};
 
 function clock(value){
   if(!Number.isFinite(value)) return '';
-  try{return new Intl.DateTimeFormat('cs-CZ',{hour:'2-digit', minute:'2-digit', timeZone:'Europe/Prague'}).format(value);}catch{return '';}
+  try{return new Intl.DateTimeFormat(getLocale(),{hour:'2-digit', minute:'2-digit', timeZone:'Europe/Prague'}).format(value);}catch{return '';}
 }
 function dayLabel(day){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day||'')) return '';
-  try{const label=new Intl.DateTimeFormat('cs-CZ',{weekday:'long', day:'numeric', month:'long', timeZone:'UTC'}).format(new Date(day+'T12:00:00Z')); return label.charAt(0).toLocaleUpperCase('cs')+label.slice(1);}catch{return day;}
+  try{const label=new Intl.DateTimeFormat(getLocale(),{weekday:'long', day:'numeric', month:'long', timeZone:'UTC'}).format(new Date(day+'T12:00:00Z')); return label.charAt(0).toLocaleUpperCase('cs')+label.slice(1);}catch{return day;}
 }
 function phoneOf(job){
   const number=job?.customerContact?.phones?.find(item=>/[0-9]/.test(item.number||''))?.number||'';
@@ -77,7 +78,7 @@ export function fieldTodayMarkup({dashboard, error, mode, canManage, canWrite, t
   const address=current?.address||'';
   const colleagues=Array.isArray(dashboard.people)&&dashboard.people.length?dashboard.people.filter(person=>person.job?.id===current?.id).map(person=>person.name):String(current?.assignedName||'').split(',').map(name=>name.trim()).filter(Boolean);
   const primary=current?fieldPrimaryAction(current, options):null;
-  const card=current?`<article class="field-today-card"><p class="field-kicker">${esc(focus.mode==='current'?(KIND[focus.kind]||'Rozpracováno'):'Dnešní zakázka')}</p><h2>${esc(current.customerName||current.title||'Zakázka')}</h2>${current.title&&current.title!==current.customerName?`<p>${esc(current.title)}</p>`:''}${address?`<p>${esc(address)}</p>`:''}${focus.mode==='current'&&elapsed?`<p class="field-elapsed"><strong>${esc(elapsed)}</strong> ${esc(focus.kind==='travel'?'vaší cesty':'vaší práce')}</p>`:current.plannedStart?`<p>Plán ${esc(current.plannedStart)}</p>`:''}${colleagues.length?`<p>Kolegové: ${esc(colleagues.join(', '))}</p>`:''}<div class="field-today-actions">${address?`<a class="btn" href="${esc(jobNavigationLink(current)||'')}" target="_blank" rel="noopener noreferrer">Navigovat</a>`:''}${phone?`<a class="btn" href="tel:${esc(phone)}">Zavolat</a>`:''}<button type="button" class="btn" data-field-photo="${esc(current.id)}">Vyfotit</button><button type="button" class="btn" data-overview-job="${esc(current.id)}">Otevřít</button>${primaryButton(current, options, esc)}${canWrite&&primary?.kind!=='assistant'?`<button type="button" class="btn" data-field-assistant="${esc(current.id)}">Zapsat</button>`:''}</div><p class="mini-empty">Ukončení práce zavře jen váš interval. Docházku a celou zakázku to samo nedokončí.</p></article>`:'';
+  const card=current?`<article class="field-today-card"><p class="field-kicker">${esc(focus.mode==='current'?(KIND[focus.kind]||'Rozpracováno'):'Dnešní zakázka')}</p><h2>${esc(current.customerName||current.title||'Zakázka')}</h2>${current.title&&current.title!==current.customerName?`<p data-no-i18n>${esc(current.title)}</p>`:''}${address?`<p>${esc(address)}</p>`:''}${focus.mode==='current'&&elapsed?`<p class="field-elapsed"><strong>${esc(elapsed)}</strong> ${esc(focus.kind==='travel'?'vaší cesty':'vaší práce')}</p>`:current.plannedStart?`<p>Plán ${esc(current.plannedStart)}</p>`:''}${colleagues.length?`<p>Kolegové: ${esc(colleagues.join(', '))}</p>`:''}<div class="field-today-actions">${address?`<a class="btn" href="${esc(jobNavigationLink(current)||'')}" target="_blank" rel="noopener noreferrer">Navigovat</a>`:''}${phone?`<a class="btn" href="tel:${esc(phone)}">Zavolat</a>`:''}<button type="button" class="btn" data-field-photo="${esc(current.id)}">Vyfotit</button><button type="button" class="btn" data-overview-job="${esc(current.id)}">Otevřít</button>${primaryButton(current, options, esc)}${canWrite&&primary?.kind!=='assistant'?`<button type="button" class="btn" data-field-assistant="${esc(current.id)}">Zapsat</button>`:''}</div><p class="mini-empty">Ukončení práce zavře jen váš interval. Docházku a celou zakázku to samo nedokončí.</p></article>`:'';
   const choices=focus.mode==='choose'?`<section class="field-today-choices" aria-label="Vyberte zakázku"><h2>Vyberte zakázku</h2><p>Dnes jich máte víc. Žádnou nezvolím sám.</p>${focus.choices.map(job=>`<button type="button" class="btn" data-overview-job="${esc(job.id)}">${esc(job.customerName||job.title)}${job.plannedStart?' · '+esc(job.plannedStart):''}</button>`).join('')}</section>`:'';
   const list=others.length?`<section class="field-today-rest" aria-label="Další dnešní zakázky"><h2>Další dnes</h2>${others.map(job=>`<button type="button" class="field-today-row" data-overview-job="${esc(job.id)}"><strong>${esc(job.customerName||job.title)}</strong><span>${esc([job.plannedStart, job.address].filter(Boolean).join(' · '))}</span></button>`).join('')}</section>`:'';
   return `<section id="field-today" data-ready="${ready}" aria-label="Dnes"><div class="field-today-head"><h1>${esc(dayLabel(dashboard.day)||'Dnes')}</h1>${canManage?`<div class="field-today-mode" role="group" aria-label="Rozsah přehledu"><button type="button" data-field-mode="personal" aria-pressed="${mode==='company'?'false':'true'}">Moje práce</button><button type="button" data-field-mode="company" aria-pressed="${mode==='company'?'true':'false'}">Celý tým</button></div>`:''}</div><p class="field-attendance-line">${dashboard.attendance==null?'Stav docházky otevřete v její obrazovce.':shift?`Docházka běží${clock(shift.startAt)?' od '+esc(clock(shift.startAt)):''}.`:'Docházka není zahájená.'} <button type="button" class="btn" data-page="attendance">${dashboard.attendance==null?'Otevřít docházku':shift?'Otevřít docházku':'Zaznamenat příchod'}</button></p>${card}${choices}${list}<button type="button" class="btn" data-overview-today>Všechny zakázky</button></section>`;

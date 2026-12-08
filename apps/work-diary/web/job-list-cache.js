@@ -15,7 +15,11 @@ const validDay=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(
 // occurrences, without duplicating the actual job or its protocol.
 export function jobCalendarDates(job){
  const dates=Array.isArray(job?.schedule?.dates)?job.schedule.dates:[];
- return [...new Set([job?.dueDate,...dates].filter(day=>typeof day==='string'&&validDay(day)))].sort();
+ const range=[];
+ if(validDay(job?.dueDate||'')&&validDay(job?.dueEndDate||'')){
+  for(let day=job.dueDate;day<=job.dueEndDate&&range.length<366;day=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10))range.push(day);
+ }
+ return [...new Set([job?.dueDate,...dates,...range].filter(day=>typeof day==='string'&&validDay(day)))].sort();
 }
 export function jobOccursOn(job, day){return jobCalendarDates(job).includes(day);}
 

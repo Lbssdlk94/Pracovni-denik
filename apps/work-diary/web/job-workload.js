@@ -1,10 +1,10 @@
 import {workInterval} from './planning-model.js?v=workspace-roles-v1';
-import {timelineMinute} from './job-timeline-model.js?v=workspace-roles-v1';
-import {jobWeekDays} from './job-week-ui.js?v=workspace-roles-v1';
+import {timelineMinute,jobVisitsOnDay} from './job-timeline-model.js?v=workspace-roles-v1';
+import {jobWeekDays} from './job-week-ui.js?v=stability-v080';
 export function workloadTime(minutes){return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';}
 export function buildJobWorkload(jobs,people,day){
  const days=jobWeekDays(day),rows=new Map(people.map(p=>[p.id,{id:p.id,name:p.name,cells:days.map(date=>({date,minutes:0,visits:0,completed:0,untimed:0,overlaps:0,intervals:[]}))}]));let drafts=0;
- for(const j of new Map(jobs.map(j=>[j.id,j])).values()){const index=days.indexOf(j.dueDate);if(index<0)continue;if(j.serviceApproval==='pending'){drafts++;continue;}const work=workInterval(j),start=work?.start,end=work?.end,timed=!!work;for(const id of new Set([j.assignedTo,...(j.assignedTos||[])].filter(Boolean))){if(!rows.has(id))rows.set(id,{id,name:j.assignedName||'Nedostupný kolega',cells:days.map(date=>({date,minutes:0,visits:0,completed:0,untimed:0,overlaps:0,intervals:[]}))});const cell=rows.get(id).cells[index];cell.visits++;if(j.status==='done')cell.completed++;if(timed){cell.minutes+=end-start;cell.intervals.push({start,end});}else cell.untimed++;}}
+ for(const j of days.flatMap(d=>jobVisitsOnDay(jobs,d))){const index=days.indexOf(j.dueDate);if(index<0)continue;if(j.serviceApproval==='pending'){drafts++;continue;}const work=workInterval(j),start=work?.start,end=work?.end,timed=!!work;for(const id of new Set([j.assignedTo,...(j.assignedTos||[])].filter(Boolean))){if(!rows.has(id))rows.set(id,{id,name:j.assignedName||'Nedostupný kolega',cells:days.map(date=>({date,minutes:0,visits:0,completed:0,untimed:0,overlaps:0,intervals:[]}))});const cell=rows.get(id).cells[index];cell.visits++;if(j.status==='done')cell.completed++;if(timed){cell.minutes+=end-start;cell.intervals.push({start,end});}else cell.untimed++;}}
  for(const row of rows.values()){for(const c of row.cells){c.overlaps=c.intervals.filter((a,i)=>c.intervals.some((b,k)=>k!==i&&a.start<b.end&&b.start<a.end)).length;delete c.intervals;}row.minutes=row.cells.reduce((s,c)=>s+c.minutes,0);row.untimed=row.cells.reduce((s,c)=>s+c.untimed,0);row.visits=row.cells.reduce((s,c)=>s+c.visits,0);}
  return {days,rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name,'cs')),drafts};
 }

@@ -89,3 +89,16 @@ test('Upcoming daily fallback is date-scoped, authorized and searchable by custo
   for(const suffix of ['&month=2026-10','&from=2026-10-18&to=2026-10-19'])assert.equal((await call(env,path+suffix,people.worker)).status,400);assert.equal((await call(env,'/api/jobs?order=schedule&after=2026-02-30',people.worker)).status,400);assert.equal((await call(env,path+'&assignee='+people.reader.id,people.worker)).status,403);
  }finally{env.sqlite.close();}
 });
+
+test('Multi-day realizations keep one job ID and appear in every calendar day across months',async()=>{
+ const env=environment();await call(env,'/api/me');await call(env,'/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'});await call(env,'/api/me',people.worker);
+ const input=value({jobType:'installation',dueDate:'2026-10-30',dueEndDate:'2026-11-02'});
+ const created=await call(env,'/api/jobs/multi-day',people.owner,'PUT',input);assert.equal(created.status,200);
+ for(const day of ['2026-10-30','2026-10-31','2026-11-01','2026-11-02']){
+  const page=await(await call(env,'/api/jobs?state=all&order=schedule&month='+day.slice(0,7)+'&day='+day,people.worker)).json();
+  assert.deepEqual(page.jobs.map(j=>j.id),['multi-day']);assert.equal(page.jobs[0].dueEndDate,'2026-11-02');assert.equal(page.calendar.days.find(d=>d.date===day).count,1);
+ }
+ const outside=await(await call(env,'/api/jobs?state=all&order=schedule&month=2026-11&day=2026-11-03',people.worker)).json();assert.deepEqual(outside.jobs,[]);
+ assert.equal((await call(env,'/api/jobs/multi-day-invalid',people.owner,'PUT',value({jobType:'installation',dueDate:'2026-11-02',dueEndDate:'2026-11-01'}))).status,400);
+ env.sqlite.close();
+});

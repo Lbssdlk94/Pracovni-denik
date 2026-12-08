@@ -22,7 +22,7 @@
 .duration-end.is-warning{color:#8c5a26}
 .job-term-row .duration-picker{margin:4px 0 8px}
 @media(max-width:760px){.duration-choice{min-height:44px}}
-@media(prefers-color-scheme:dark){
+@media not all /* 0.8.0: dark paused; restore (prefers-color-scheme:dark) */{
   .job-term-row .duration-choice{background:#1c2120;color:#f2f5f3;border-color:#2d3532}
   .job-term-row .duration-choice[aria-pressed=true]{background:#1a3d2e;color:#d7f3e4;border-color:#1f7a45}
 }
