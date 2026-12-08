@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=stock-v083';
+import {getLocale} from './i18n.js?v=pricing-v084';
 import {readBackupTar} from './backup-archive.js?v=workspace-roles-v1';
 export function createOperationsUI({db,esc,getSession,toast}){
  let generation=0,busy=false,data=null;const owner=()=>getSession()?.user.role==='owner',manager=()=>!!getSession()?.permissions.manage;

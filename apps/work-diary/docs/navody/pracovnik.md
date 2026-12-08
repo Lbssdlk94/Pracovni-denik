@@ -46,3 +46,10 @@ Materiál zapisujte jen jednou, v protokolu nebo pracovním výkazu konkrétní 
 Při vrácení materiálu snižte množství v původním protokolu nebo položku odeberte a znovu potvrďte. U již předaného formuláře požádejte vedoucího o opravu podle stávajících oprávnění. Opakované uložení stejného množství nemění zásoby znovu. Stejnou skutečnou spotřebu nezapisujte navíc do druhého dokladu.
 
 Pro offline práci nejdříve s internetem otevřete zakázku, její protokol/formuláře, katalog a sklad. Zápis bez připojení je označený **Čeká na synchronizaci**; zobrazená zásoba je pouze poslední známý serverový stav. Po připojení se odešle existující frontou. Konfliktní zápis nemažte bez kontroly vlastních hodnot; jeho chyba zůstane viditelná.
+
+
+## Web 0.8.4 – Ceníky
+
+Ve formuláři vyberte položku práce, služby, nářadí nebo dopravy, zadejte množství a přidejte ji do výkazu. Cenu určuje ceník zakázky; neměňte slevy ani katalogové ceny. Při odpojení zůstává zápis v dosavadní frontě. Nové položky dostanou konečnou cenu při synchronizaci, již uložené položky zachovávají cenový snímek. Tentýž výkon nezapisujte do dvou samostatných dokladů.
+
+Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).

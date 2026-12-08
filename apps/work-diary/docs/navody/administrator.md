@@ -58,3 +58,10 @@ V **Nastavení položky** určete sklad, katalogový materiál, minimum, umíst�
 V **Doplnění** jsou žádosti pracovníků. Po fyzickém doplnění zapište příjem/přesun a žádost označte za vyřízenou. Centrum upozornění hlásí nedostatky, nepřiřazenou spotřebu a rozpracované inventury bez opakovaných kopií stejné situace.
 
 Administrativní operace vyžadují internet. CSV/XLSX export obsahuje přístupná množství bez nákupních cen. [Podrobnosti a omezení skladu](../RELEASE-WEB-0.8.3.md).
+
+
+## Web 0.8.4 – Ceníky
+
+V sekci **Ceníky** spravujte položky, platnost, archivaci a cenové hladiny. Materiál se upravuje v původním katalogu. Hromadné změny a import vždy nejdříve zobrazí náhled. V detailu zákazníka otevřete **Cenová hladina** a nastavte firmě vlastní hladinu; bez ní platí základní ceny. **Individuální cena zakázky** nahrazuje slevu, nesčítá se s ní. U konceptu formuláře můžete výslovně aktualizovat ceny. Předané doklady zachovávají ceny. Správa vyžaduje internet.
+
+Podrobnosti a formát importu: [verze 0.8.4](../RELEASE-WEB-0.8.4.md).
