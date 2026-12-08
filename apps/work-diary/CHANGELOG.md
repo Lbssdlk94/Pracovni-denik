@@ -1,6 +1,12 @@
 # Změny webové aplikace
 
-## 0.8.8 – Checklisty a povinné kroky (k revizi, nenasazeno)
+## 0.8.9 – QR a čárové kódy (k revizi, nenasazeno)
+
+- Správa více kódů materiálu a vlastní QR štítky.
+- Skenování při výběru materiálu a ruční alternativa, vazba na stávající skladové pohyby.
+- [Dokumentace a ověření](docs/RELEASE-WEB-0.8.9.md).
+
+## 0.8.8 – Checklisty a povinné kroky (PR #57 sloučen, nenasazeno)
 
 - Editovatelné checklisty obou firem s podmíněnými a povinnými poli, důkazy a historií šablon.
 - Kontrola dokončení zakázky na serveru, postup a schválená výjimka s auditem; předání nedokončené práce a ukončení směny zůstávají dostupné.

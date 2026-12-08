@@ -62,3 +62,7 @@ Odměny ostatních a schvalování či uzavírání docházky nejsou pro čtená
 ## Web 0.8.8
 
 Čtenář nemění povinnosti ani neuděluje výjimky. [Návod verze](../RELEASE-WEB-0.8.8.md).
+
+## Web 0.8.9 – kódy materiálu
+
+Katalog a povolená skladová data zůstávají pouze pro čtení podle oprávnění. Přiřazení kódů, návrhy ani skladové změny nejsou čtenáři dostupné. [Návod verze](../RELEASE-WEB-0.8.9.md).

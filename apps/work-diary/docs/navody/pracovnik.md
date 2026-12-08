@@ -72,3 +72,7 @@ V Docházce vidíte vlastní příchod, odchod, historii a žádosti o opravu. S
 ## Web 0.8.8
 
 V detailu zakázky jsou ověřené povinné kroky. Doplnění otevře příslušnou část; práci lze předat nedokončenou bez označení celé zakázky hotovou. [Návod verze](../RELEASE-WEB-0.8.8.md).
+
+## Web 0.8.9 – skenování materiálu
+
+Materiál u zakázky lze vybrat podle kódu, zadat množství a sklad a potvrdit položku do stávajícího výkazu. Skenování samo zásobu neodepisuje. [Návod verze](../RELEASE-WEB-0.8.9.md).

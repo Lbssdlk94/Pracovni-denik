@@ -1,6 +1,6 @@
 import {workInterval} from './planning-model.js?v=workspace-roles-v1';
 import {timelineMinute,jobVisitsOnDay} from './job-timeline-model.js?v=workspace-roles-v1';
-import {jobWeekDays} from './job-week-ui.js?v=checklists-v088';
+import {jobWeekDays} from './job-week-ui.js?v=barcode-v089';
 export function workloadTime(minutes){return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';}
 export function buildJobWorkload(jobs,people,day){
  const days=jobWeekDays(day),rows=new Map(people.map(p=>[p.id,{id:p.id,name:p.name,cells:days.map(date=>({date,minutes:0,visits:0,completed:0,untimed:0,overlaps:0,intervals:[]}))}]));let drafts=0;

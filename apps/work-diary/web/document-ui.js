@@ -1,6 +1,6 @@
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=checklists-v088';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=barcode-v089';
 import {DOCUMENT_STATES,documentPublic} from './document-model.js?v=checklists-v088';
-import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=checklists-v088';
+import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=barcode-v089';
 import {zipSync} from './fflate.js?v=catalog-v082';
 export function createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument}){
  const run=fn=>Promise.resolve().then(fn).catch(e=>toast(e.message,true)),api=(path,body)=>db.request(path,body?{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});let rows=[];

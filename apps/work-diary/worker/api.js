@@ -47,6 +47,7 @@ import {handleInvoiceCompany} from './protocol-billing.js';
 import {handleWorkRates} from './work-charges.js';
 import {handleVolumeFixtureCleanup} from './volume-fixture-cleanup.js';
 import {handleMaterials} from './materials.js';
+import {handleMaterialCodes} from './material-codes.js';
 import {handleSubscriptions} from './subscriptions.js';
 import {handleDispatch} from './dispatch.js';
 import {handleJobDiary} from './job-diary.js';
@@ -301,6 +302,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/work-rates')return await handleWorkRates(request,env,m,{body,fail,json});
     if(path==='/api/pricing'||path.startsWith('/api/pricing/'))return await handlePricing(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});
     if(path==='/api/stock'||path.startsWith('/api/stock/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleStock(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});}
+    if(path==='/api/material-codes'||path.startsWith('/api/material-codes/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleMaterialCodes(request,env,m,{body,fail,json,validId,cleanText,features});}
     if(path==='/api/materials'||path.startsWith('/api/materials/'))return await handleMaterials(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});
     if(path.startsWith('/api/service-reminders/'))return await handleServiceReminders(request,env,m,{json,fail,boundedBytes,body});
     if(/^\/api\/jobs\/[-\w]+\/protocol-emails(?:\/|$)/.test(path)){const {features}=await featureSettingsOnce();if(!features.jobs)fail(403,'Zakázky jsou vypnuté.');return await handleProtocolEmails(request,env,ctx,m,{body,fail,json,validId,cleanText,boundedBytes});}
