@@ -6,6 +6,7 @@ import {interpretAssistant} from '../web/assistant-commands.js';
 import {answerOffline} from '../web/assistant-offline.js';
 import {DEFAULT_FEATURES} from '../web/features.js';
 import {inquiryWriteDiscipline} from '../worker/inquiries.js';
+import {INQUIRY_CONSENT,INQUIRY_REFERRERS} from '../web/inquiry-catalog.js';
 
 const ctx={waitUntil:task=>Promise.resolve(task).catch(()=>{})};
 const call=(env,path,person=people.owner,method='GET',value,extra)=>api(request(path,person,method,value,extra),env,ctx);
@@ -249,7 +250,7 @@ test('0.8.1 atomic claim, reminders and scoped statistics',async()=>{
 });
 test('0.8.1 secure ingress retries without duplicating and logs no personal payload',async()=>{
  const env=await setup();env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
- const token=crypto.randomUUID(),data={...payload(token),source:'drzavlaha.cz'};
+ const token=crypto.randomUUID(),data={...payload(token),source:'drzavlaha.cz',consentText:INQUIRY_CONSENT};
  const headers={'authorization':'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
  assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',data)).status,401);
  const first=await ok(await call(env,'/api/inquiries/ingress',null,'POST',data,headers));
@@ -279,4 +280,55 @@ test('0.8.1 empty email never suggests unrelated customers; reminders can be dis
  await ok(await call(env,'/api/inquiries/reminders',people.owner,'PUT',{version:0,settings}));
  assert.equal((await runInquiryReminders(env,{now:Date.now()+3600000})).created,0);
  assert.equal((await call(env,'/api/inquiries/reminders',people.owner,'PUT',{version:0,settings})).status,409);
+});
+
+test('Website referral is independent of transport source, filters and conversion statistics',async()=>{
+ const env=await setup();try{
+  env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
+  const receive=async(extra={},token=crypto.randomUUID())=>call(env,'/api/inquiries/ingress',null,'POST',{...payload(token),source:'drzavlaha.cz',consentText:INQUIRY_CONSENT,...extra},{authorization:'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token});
+  const a=await ok(await receive({email:'',street:'',zip:'',city:'Dobříš',extras:{referrer:'Google'},description:'Služba: Servis\nLokalita (jak ji zadal zákazník): Dobříš\nJak nás našel: Doporučení\nPoznámka: bez poznámky'}));
+  const b=await ok(await receive({phone:'+420 603 111 222',email:'b@example.test',extras:{},description:'Služba: Servis\nLokalita (jak ji zadal zákazník): Dobříš\nJak nás našel: Google\nPoznámka: bez poznámky'}));
+  const c=await ok(await receive({phone:'+420 603 111 223',email:'c@example.test',extras:{referrer:'Doporučení'}}));
+  const unknown=await ok(await receive({phone:'+420 603 111 224',email:'d@example.test',extras:{},description:'Poznámka volně zadaná zákazníkem.'}));
+  const detail=(await ok(await call(env,'/api/inquiries/'+a.id))).inquiry;assert.equal(detail.source,'drzavlaha.cz');assert.equal(detail.referrer,'Google');assert.equal(detail.extras.referrer,'Google');assert.equal(detail.email,'');assert.equal(detail.street,'');assert.equal(detail.address,'Dobříš');
+  assert.equal((await ok(await call(env,'/api/inquiries/'+b.id))).inquiry.referrer,'Google');
+  assert.equal(env.sqlite.prepare('SELECT consent_text FROM inquiries WHERE id=?').get(a.id).consent_text,INQUIRY_CONSENT);
+  assert.equal((await receive({extras:{referrer:'neznámá hodnota'}})).status,400);
+  assert.equal((await receive({email:'wrong-email'})).status,400);
+  assert.equal((await receive({consentText:undefined})).status,400);
+  assert.equal((await receive({consentText:'Jiné znění'})).status,400);
+  assert.equal((await receive({consent:false})).status,400);
+  const ordinary=await ok((await submit(env,{phone:'+420 603 111 225',email:'public@example.test',description:'Služba: Servis\nJak nás našel: Google\nPoznámka: nic'})).response);
+  assert.equal((await ok(await call(env,'/api/inquiries/'+ordinary.id))).inquiry.referrer,null);
+  const filter=await ok(await call(env,'/api/inquiries?referrer=Google'));assert.deepEqual(filter.inquiries.map(x=>x.id).sort(),[a.id,b.id].sort());
+  const unknownList=await ok(await call(env,'/api/inquiries?referrer=unknown'));assert.deepEqual(unknownList.inquiries.map(x=>x.id),[unknown.id]);
+  assert.equal((await call(env,'/api/inquiries?referrer=Google',people.worker)).status,403);
+  const preview=await ok(await call(env,'/api/inquiries/'+a.id+'/convert',people.owner,'POST',{preview:true}));const done=await ok(await call(env,'/api/inquiries/'+a.id+'/convert',people.owner,'POST',{version:1,mode:'new',acknowledgeDuplicates:false,job:preview.suggestion}));assert.equal(done.inquiry.status,'converted');assert.equal(done.inquiry.referrer,'Google');
+  const stats=await ok(await call(env,'/api/inquiries/stats'));
+  assert.deepEqual(stats.referrers.find(r=>r.referrer==='Google'),{referrer:'Google',total:2,won:1,successRate:0.5});
+  assert.deepEqual(stats.referrers.find(r=>r.referrer==='Doporučení'),{referrer:'Doporučení',total:1,won:0,successRate:0});
+  assert.equal(stats.referrers.find(r=>r.referrer===null).total,1);
+  assert.equal(stats.sources.find(r=>r.source==='drzavlaha.cz').total,4);
+  assert.equal((await ok(await call(env,'/api/inquiries/stats?referrer=Google'))).stats.total,2);
+  assert.equal((await ok(await call(env,'/api/inquiries?closed=1&referrer=Google'))).inquiries[0].id,a.id);
+  const retryToken=crypto.randomUUID();const original=await ok(await receive({extras:{referrer:'Jiné'}},retryToken));assert.equal((await ok(await receive({extras:{referrer:'Jiné'}},retryToken))).id,original.id);assert.equal((await receive({extras:{referrer:'Google'}},retryToken)).status,409);
+  for(const referrer of INQUIRY_REFERRERS){const r=await ok(await receive({extras:{referrer}}));assert.equal((await ok(await call(env,'/api/inquiries/'+r.id))).inquiry.referrer,referrer);}
+ }finally{env.sqlite.close();}
+});
+
+test('Already received legacy website retry remains idempotent while fresh notices must match',async()=>{
+ const env=await setup();try{
+  env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
+  const token=crypto.randomUUID(),raw={...payload(token),source:'drzavlaha.cz'},headers={authorization:'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
+  const accepted=await ok(await call(env,'/api/inquiries/ingress',null,'POST',{...raw,consentText:INQUIRY_CONSENT},headers));
+  // Reconstruct the normalized payload hash from the previous release only for a synthetic historical fixture.
+  const normalized={firstName:raw.firstName,lastName:raw.lastName,company:'',phone:raw.phone,phoneKey:'777111222',email:raw.email,emailKey:raw.email,street:raw.street,city:raw.city,zip:raw.zip,address:[raw.street,raw.zip,raw.city].join(', '),latitude:null,longitude:null,category:raw.category,serviceType:raw.serviceType,description:raw.description,preferredDate:raw.preferredDate,extras:raw.extras,clientToken:token};
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalized)))),n=>n.toString(16).padStart(2,'0')).join('');
+  env.sqlite.prepare('UPDATE inquiries SET payload_hash=? WHERE id=?').run(digest,accepted.id);
+  const retry=await ok(await call(env,'/api/inquiries/ingress',null,'POST',raw,headers));assert.equal(retry.id,accepted.id);assert.equal(retry.replayed,true);
+  assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',{...raw,description:'Změněná poznámka'},headers)).status,409);
+  assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',raw,{...headers,'idempotency-key':crypto.randomUUID()})).status,400);
+  assert.equal((await submit(env,{email:'',street:''})).response.status,400);
+  assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
+ }finally{env.sqlite.close();}
 });

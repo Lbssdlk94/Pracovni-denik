@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.7 – Příprava napojení poptávek z Dr. Závlaha
+- Samostatný zákaznický zdroj, filtry, konverze podle zdroje a kompatibilní zobrazení dřívějších textových hodnot.
+- Příjem serverového formuláře podporuje chybějící e-mail a ulici; nové podání dokládá přesné znění souhlasu.
+- Žádné nové databázové migrace ani aktivace živé integrace.
+- [Dokumentace vydání](docs/RELEASE-WEB-0.9.7.md).
+
 ## 0.9.6 – Přehlednější schvalování zakázek a výkazů
 - Přímý filtr a zvýrazněné akce pro vedení, čekající výkazy před historií.
 - Schválení zeleně, vrácení k doplnění oranžově a kontrola modře.

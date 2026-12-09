@@ -1,4 +1,4 @@
-import {INQUIRY_CATEGORIES,INQUIRY_SERVICES} from './inquiry-catalog.js?v=contacts-v081';
+import {INQUIRY_CATEGORIES,INQUIRY_SERVICES} from './inquiry-catalog.js?v=referrals-v097';
 const root=document.querySelector('#poptavka');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c]));
 const headers={'content-type':'application/json','x-zavlahy-request':'1'};

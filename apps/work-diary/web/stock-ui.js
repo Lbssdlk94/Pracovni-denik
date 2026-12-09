@@ -1,5 +1,5 @@
-import {mountBarcodeScanner} from './barcode-scanner.js?v=approvals-v096';
-import {printQrLabels} from './qr-labels.js?v=approvals-v096';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=referrals-v097';
+import {printQrLabels} from './qr-labels.js?v=referrals-v097';
 import {MATERIAL_CODE_FORMATS,lookupMaterialCode,meterUnit,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=barcode-v089';
 import {normalizeMaterialCode} from './material-code-model.js?v=barcode-v089';
 import {materialXlsx} from './material-spreadsheet.js?v=catalog-v082';

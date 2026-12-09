@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {Miniflare} from 'miniflare';
+import {INQUIRY_CONSENT} from '../web/inquiry-catalog.js';
+const require=createRequire(import.meta.url);
+let chromium;try{({chromium}=require('playwright'));}catch{({chromium}=createRequire('/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json')('playwright'));}
+const workerPath='dist/server/index.js',installation='inst-isolated-referral',owner={id:'qa-owner',email:'owner@qa.test'},token='test-only-'.repeat(6);
+const headers={'x-workspace-client-version':'shared-directory-v1','x-work-time-client':'v1','x-zavlahy-request':'1'},auth={'oai-authenticated-user-id':owner.id,'oai-authenticated-user-email':owner.email},errors=[];
+const out=process.env.REFERRAL_QA_OUTPUT||'.qa/referral-v097';mkdirSync(out,{recursive:true});
+let mf,browser,server;
+try{
+ mf=new Miniflare({modules:true,scriptPath:workerPath,compatibilityDate:'2026-08-06',d1Databases:{DB:'qa-isolated'},r2Buckets:['BUCKET'],bindings:{TEAM_OWNER_EMAIL:owner.email,INSTALLATION_ID:installation,INQUIRY_INGRESS_TOKEN:token}});
+ const db=await mf.getD1Database('DB');for(const e of JSON.parse(readFileSync('drizzle/meta/_journal.json')).entries)for(const sql of readFileSync('drizzle/'+e.tag+'.sql','utf8').split('--> statement-breakpoint'))if(sql.trim())await db.prepare(sql).run();await db.prepare("UPDATE installation_state SET instance_id=? WHERE singleton='primary'").bind(installation).run();
+ const call=async(path,method='GET',value,extra=auth)=>{const r=await mf.dispatchFetch('http://test.local'+path,{method,headers:{...headers,...extra,'content-type':'application/json'},...(value===undefined?{}:{body:JSON.stringify(value)})});assert.equal(r.status,200,await r.clone().text());return r.json();};
+ await call('/api/me');
+ const lead=async(firstName,phone,referrer)=>call('/api/inquiries/ingress','POST',{firstName,lastName:'Test',phone,email:'',street:'',city:'Dobříš',category:'irrigation',serviceType:'service',source:'drzavlaha.cz',description:'Pouze izolovaná testovací poptávka.',extras:{referrer},consent:true,consentText:INQUIRY_CONSENT},{authorization:'Bearer '+token,'idempotency-key':crypto.randomUUID()});
+ const a=await lead('Google QA','+420 777 010 101','Google'),b=await lead('Doporučení QA','+420 777 010 102','Doporučení');
+ const preview=await call('/api/inquiries/'+a.id+'/convert','POST',{preview:true}),done=await call('/api/inquiries/'+a.id+'/convert','POST',{version:1,mode:'new',job:preview.suggestion});assert.equal(done.inquiry.status,'converted');
+ server=createServer(async(req,res)=>{try{const chunks=[];for await(const c of req)chunks.push(c);const r=await mf.dispatchFetch('http://127.0.0.1:'+server.address().port+req.url,{method:req.method,headers:{...req.headers,...headers,...auth},...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(chunks)})});res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));}catch(e){res.writeHead(500);res.end(e.message);}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ browser=await chromium.launch({executablePath:process.env.QA_CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
+ const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block'});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
+ await page.goto(base);await page.locator('.shell').waitFor();if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();await page.waitForTimeout(1200);if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
+ await page.locator('[data-page="inquiries"]:visible').first().click();await page.locator('.inquiry-statistics').waitFor();
+ assert.match(await page.locator('.inquiry-statistics').innerText(),/Google · 1 \/ 1 · 100 %/);
+ assert.match(await page.locator('.inquiry-statistics').innerText(),/Doporučení · 0 \/ 1 · 0 %/);
+ await page.screenshot({path:out+'/desktop-statistiky.png'});
+ await page.locator('#inquiry-filter-toggle').click();await page.locator('[name=referrer]').selectOption('Doporučení');await page.locator('#inquiry-advanced [type=submit]').click();
+ await page.locator('.inquiry-table [data-inquiry-open="'+b.id+'"]').waitFor();
+ assert.equal(await page.locator('.inquiry-table [data-inquiry-open="'+a.id+'"]').count(),0);
+ await page.locator('.inquiry-table [data-inquiry-open="'+b.id+'"]').click();await page.locator('#modal [data-inquiry-dialog]').waitFor();
+ assert.match(await page.locator('#modal').innerText(),/Jak jste na nás přišli: Doporučení/);assert.match(await page.locator('#modal').innerText(),/Technický zdroj: drzavlaha.cz/);
+ await page.screenshot({path:out+'/desktop-detail.png'});
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:out+'/mobil-detail.png'});
+ assert.equal(await page.locator('#modal [data-inquiry-dialog]').evaluate(el=>el.scrollWidth>el.clientWidth+5),false);
+ assert.deepEqual(errors,[]);console.log('PASS: reference statistics, desktop and mobile detail, filter, conversion, no browser errors.');
+}finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await mf?.dispose();}
