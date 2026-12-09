@@ -1,62 +1,62 @@
 import {createPricingUI} from './pricing-ui.js?v=pricing-v084';
-import {createStockUI} from './stock-ui.js?v=labels-v099';
+import {createStockUI} from './stock-ui.js?v=mobile-layout-v0911';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=handoff-v0910';
+import {createReleaseNotes} from './release-notes.js?v=worker-sections-v0911';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=referrals-v097';
+import {getLocale} from './i18n.js?v=mobile-layout-v0911';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=referrals-v097';
-import {createCompaniesUI} from './companies-ui.js?v=referrals-v097';
-import {createFormsUI} from './forms-ui.js?v=mobile-material-v098';
-import {createDispatchUI} from './dispatch-ui.js?v=referrals-v097';
+import {mountLanguageControls} from './i18n.js?v=mobile-layout-v0911';
+import {createCompaniesUI} from './companies-ui.js?v=mobile-layout-v0911';
+import {createFormsUI} from './forms-ui.js?v=mobile-layout-v0911';
+import {createDispatchUI} from './dispatch-ui.js?v=mobile-layout-v0911';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
-import {createTeamOfficeUI} from './team-office-ui.js?v=referrals-v097';
+import {createTeamOfficeUI} from './team-office-ui.js?v=mobile-layout-v0911';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=login-recovery-v098';
-import {createAccountUI} from './local-auth-ui.js?v=referrals-v097';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=mobile-layout-v0911';
+import {createAccountUI} from './local-auth-ui.js?v=mobile-layout-v0911';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=login-recovery-v098';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=mobile-layout-v0911';
 import {createOverviewUI} from './overview-ui.js?v=unified-v090';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createVehiclesUI} from './vehicles-ui.js?v=referrals-v097';
+import {createVehiclesUI} from './vehicles-ui.js?v=mobile-layout-v0911';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
 import {appDisplayName} from './app-brand.js?v=app-brand-v2';
 import {TEAM_ROLE_NAMES,assignableTeamRoles,canAssignTeamRole,canEditTeamMember} from './team-roles.js?v=workspace-roles-v1';
-import {createOperationsUI} from './operations-ui.js?v=referrals-v097';
+import {createOperationsUI} from './operations-ui.js?v=mobile-layout-v0911';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {createRecordLinksUI} from './record-links-ui.js?v=romanian-v47';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {createGardenHistoryUI} from './garden-history-ui.js?v=referrals-v097';
-import {createDevicePermissionsUI} from './device-permissions-ui.js?v=referrals-v097';
+import {createGardenHistoryUI} from './garden-history-ui.js?v=mobile-layout-v0911';
+import {createDevicePermissionsUI} from './device-permissions-ui.js?v=mobile-layout-v0911';
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
-import {createEmailSettingsUI} from './email-settings-ui.js?v=header-language-v51';
-import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=header-language-v51';
-import {createMaterialsUI} from './materials-ui.js?v=labels-v099';
-import {createReminderSettingsUI} from './reminder-settings-ui.js?v=referrals-v097';
+import {createEmailSettingsUI} from './email-settings-ui.js?v=mobile-layout-v0911';
+import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=mobile-layout-v0911';
+import {createMaterialsUI} from './materials-ui.js?v=mobile-layout-v0911';
+import {createReminderSettingsUI} from './reminder-settings-ui.js?v=mobile-layout-v0911';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
-import {createSubscriptionsUI} from './subscriptions-ui.js?v=referrals-v097';
-import {createServiceWorkUI} from './service-work-ui.js?v=mobile-material-v098';
-import {createCustomersUI} from './customers-ui.js?v=referrals-v097';
-import {createNotificationsUI} from './notifications-ui.js?v=handoff-v0910';
-import {createInquiriesUI} from './inquiries-ui.js?v=referrals-v097';
+import {createSubscriptionsUI} from './subscriptions-ui.js?v=mobile-layout-v0911';
+import {createServiceWorkUI} from './service-work-ui.js?v=mobile-layout-v0911';
+import {createCustomersUI} from './customers-ui.js?v=mobile-layout-v0911';
+import {createNotificationsUI} from './notifications-ui.js?v=mobile-layout-v0911';
+import {createInquiriesUI} from './inquiries-ui.js?v=mobile-layout-v0911';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=handoff-v0910';
+import {createJobsUI} from './jobs-ui.js?v=worker-sections-v0911';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=referrals-v097';
-import {createAccessUI} from './access-ui.js?v=referrals-v097';
+import {createAttendanceUI} from './attendance-ui.js?v=mobile-layout-v0911';
+import {createAccessUI} from './access-ui.js?v=mobile-layout-v0911';
 import {createPlanUI} from './plan-ui.js?v=romanian-v47';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
 import {gardenAddressLocation} from './nearby.js?v=workspace-roles-v1';
 import {appleMapLink} from './map-links.js?v=workspace-roles-v1';
-import {createNearbyUI} from './nearby-ui.js?v=referrals-v097';
+import {createNearbyUI} from './nearby-ui.js?v=mobile-layout-v0911';
 import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1';
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
-import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=referrals-v097';
+import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=mobile-layout-v0911';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
 import * as db from './cloud.js?v=login-recovery-v098';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
@@ -615,7 +615,10 @@ function updateVisibleViewport(){const v=window.visualViewport;if(!v)return;cons
 let diaryFieldFrame=null;
 function revealDiaryField(){
  diaryFieldFrame=null;const viewport=window.visualViewport,field=document.activeElement,dialog=field?.closest('dialog.job-diary-dialog[open]');
- if(!viewport||viewport.scale>1.05||!matchMedia('(max-width:760px)').matches||!document.documentElement.classList.contains('keyboard-open')||!field?.matches('[data-diary-form] input,[data-diary-form] textarea,[data-diary-form] select')||!dialog)return;
+ if(!viewport||viewport.scale>1.05||!matchMedia('(max-width:760px)').matches||!field?.matches('input,textarea,select'))return;
+ const report=field.closest('dialog[open] .technician-report .report-scroll-body');
+ if(report){const rect=field.getBoundingClientRect(),bounds=report.getBoundingClientRect(),top=Math.max(viewport.offsetTop,bounds.top)+8,bottom=Math.min(viewport.offsetTop+viewport.height,bounds.bottom)-8;if(bottom>top){if(field.matches('[data-material-query]')&&(viewport.height<520||document.documentElement.classList.contains('keyboard-open'))){report.scrollTop+=rect.top-top;}else if(rect.top<top)report.scrollTop+=rect.top-top;else if(rect.bottom>bottom)report.scrollTop+=Math.min(rect.bottom-bottom,rect.top-top);}return;}
+ if(!document.documentElement.classList.contains('keyboard-open')||!field.matches('[data-diary-form] input,[data-diary-form] textarea,[data-diary-form] select')||!dialog)return;
  const box=field.getBoundingClientRect(),bounds=dialog.getBoundingClientRect(),header=dialog.querySelector('.modal-head'),top=Math.max(viewport.offsetTop,bounds.top)+(header?.getBoundingClientRect().height||0)+12,bottom=Math.min(viewport.offsetTop+viewport.height,bounds.bottom)-16;
  if(bottom<=top)return;if(box.top<top)dialog.scrollTop+=box.top-top;else if(box.bottom>bottom)dialog.scrollTop+=Math.min(box.bottom-bottom,box.top-top);
 }
@@ -676,7 +679,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=handoff-v0910').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=worker-sections-v0911').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

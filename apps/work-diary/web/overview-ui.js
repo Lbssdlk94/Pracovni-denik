@@ -8,7 +8,7 @@ import {interfaceIcon as icon} from './interface-icons.js?v=close-controls-v57';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
 import {pragueToday,jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
 import {shortJobAddress} from './job-mobile-model.js?v=technician-v26';
-import {compareWorkJobs} from './job-workflow-model.js?v=workspace-roles-v1';
+import {compareWorkJobs} from './job-workflow-model.js?v=worker-sections-v0911';
 
 
 export function overviewVisitMarkup(job,esc,today=pragueToday(),{mobile=false}={}){

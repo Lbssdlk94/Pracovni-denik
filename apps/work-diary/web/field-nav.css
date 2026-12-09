@@ -353,50 +353,50 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
 .job-material-picker .job-material-add-qty input{width:100%;text-align:start}
 .job-material-picker [hidden]{display:none!important}
 @media(max-width:720px){
- .job-material-field-mode{min-width:0;max-width:100%;overflow-wrap:anywhere}
- .job-material-field-mode .job-material-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
- .job-material-field-mode .job-material-actions>button{flex:1 1 130px;min-width:0;min-height:50px;white-space:normal}
- .job-material-field-mode [data-material-scanner-panel]{flex:1 1 100%;min-width:0}
- .job-material-field-mode .job-material-manual{min-width:0;border:1px solid #d5e0d9;border-radius:16px;padding:12px;background:var(--paper,#fff)}
- .job-material-field-mode .material-picker-help{margin:0 0 10px;line-height:1.4}
- .job-material-field-mode .job-material-filters{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 8px;align-items:end}
- .job-material-field-mode .job-material-filters .field{margin:0;min-width:0}
- .job-material-field-mode .job-material-search{order:-1;grid-column:1/-1}
- .job-material-field-mode input,.job-material-field-mode select{font-size:16px!important;min-height:46px;min-width:0;width:100%;max-width:100%}
- .job-material-field-mode [data-material-suggestions]{display:grid;gap:6px;max-height:250px;overscroll-behavior:contain;margin:8px 0 12px}
- .job-material-field-mode .material-suggestion{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:56px;margin:0;padding:10px;border-radius:12px;min-width:0}
- .job-material-field-mode .material-suggestion>span:first-child{min-width:0;flex:1}
- .job-material-field-mode .material-suggestion strong{font-size:14px;white-space:normal}
- .job-material-field-mode .material-suggestion small{font-size:12px;margin-top:3px}
- .job-material-field-mode .job-material-suggestion-price{display:block;text-align:right;flex:0 0 auto;font-size:12px;font-weight:700;color:var(--ink,#174838)}
- .job-material-field-mode .material-suggestion[aria-pressed=true]{background:#e5f2e8;border-color:#397550;box-shadow:inset 0 0 0 1px #397550}
- .job-material-field-mode .job-material-selection{min-width:0;padding-top:10px;border-top:1px solid #d5e0d9}
- .job-material-field-mode .job-material-native{margin:0 0 12px}
- .job-material-field-mode .job-material-selected{display:block;border-radius:10px;padding:10px;margin:0 0 12px;background:#e5f2e8;color:#174838;font-weight:700;font-size:14px}
- .job-material-field-mode .job-material-change{display:block;min-height:44px;margin:-8px 0 4px auto;padding:8px}
- .job-material-field-mode .job-material-selection>.field{margin:0 0 8px}
- .job-material-field-mode .job-material-selection:not(.has-selection)>.field:not(.job-material-native),.job-material-field-mode .job-material-selection:not(.has-selection)>.job-material-add-actions{display:none}
- .job-material-field-mode .job-material-selection:not(.has-selection){padding-top:6px}
- .job-material-field-mode .job-material-selection.has-selection>.job-material-native{display:none}
- .job-material-field-mode .job-material-filters select{font-size:14px!important}
- .job-material-field-mode .job-material-add-qty,.job-material-field-mode .material-protocol-line .report-quantity{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:6px;max-width:none;width:100%;margin-top:5px}
- .job-material-field-mode [data-material-add-step],.job-material-field-mode .report-quantity .btn{display:block;width:48px;min-height:48px;font-size:20px;padding:0}
- .job-material-field-mode .report-quantity input{width:100%;text-align:center;min-height:48px;margin:0}
- .job-material-field-mode [data-material-quick-qty]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
- .job-material-field-mode [data-material-quick-qty] .btn{min-height:44px;padding:6px;font-size:13px;white-space:nowrap}
- .job-material-field-mode .job-material-add-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin:12px 0 0}
- .job-material-field-mode .job-material-add-actions .btn{min-height:50px;min-width:0;white-space:normal;padding:8px;font-size:14px}
- .job-material-field-mode .job-material-stock-note{margin:14px 0 10px;line-height:1.4}
- .job-material-field-mode [data-material-lines]{display:grid;gap:10px;min-width:0;margin:12px 0}
- .job-material-field-mode .material-protocol-line{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid #d5e0d9;border-radius:14px;background:var(--paper,#fff);min-width:0}
- .job-material-field-mode .material-protocol-line>div:first-child,.job-material-field-mode .material-protocol-line>.field{grid-column:1/-1;min-width:0;margin:0}
- .job-material-field-mode .material-protocol-line>div:first-child strong{font-size:16px;line-height:1.35;display:block}
- .job-material-field-mode .job-material-internal-id{display:none}
- .job-material-field-mode .job-material-line-amount{font-size:16px;min-width:0}
- .job-material-field-mode .job-material-remove{min-height:44px;padding:8px 12px;border-radius:10px;color:#a43e37;text-align:right}
- .job-material-field-mode .material-total:not(:empty){padding:12px;background:#e5f2e8;border-radius:12px;margin:12px 0;font-size:16px;color:#174838}
- .job-material-field-mode [data-material-scan-result] .actions{display:flex;flex-wrap:wrap;gap:8px}
- .job-material-field-mode [data-material-scan-result] .actions .btn{min-height:46px;flex:1;white-space:normal}
+ :is(.job-material-field-mode,.job-material-report-mode){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-actions>button{flex:1 1 130px;min-width:0;min-height:50px;white-space:normal}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-scanner-panel]{flex:1 1 100%;min-width:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-manual{min-width:0;border:1px solid #d5e0d9;border-radius:16px;padding:12px;background:var(--paper,#fff)}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-picker-help{margin:0 0 10px;line-height:1.4}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-filters{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 8px;align-items:end}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-filters .field{margin:0;min-width:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-search{order:-1;grid-column:1/-1}
+ :is(.job-material-field-mode,.job-material-report-mode) input,:is(.job-material-field-mode,.job-material-report-mode) select{font-size:16px!important;min-height:46px;min-width:0;width:100%;max-width:100%}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-suggestions]{display:grid;gap:6px;max-height:250px;overscroll-behavior:contain;margin:8px 0 12px}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-suggestion{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:56px;margin:0;padding:10px;border-radius:12px;min-width:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-suggestion>span:first-child{min-width:0;flex:1}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-suggestion strong{font-size:14px;white-space:normal}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-suggestion small{font-size:12px;margin-top:3px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-suggestion-price{display:block;text-align:right;flex:0 0 auto;font-size:12px;font-weight:700;color:var(--ink,#174838)}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-suggestion[aria-pressed=true]{background:#e5f2e8;border-color:#397550;box-shadow:inset 0 0 0 1px #397550}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selection{min-width:0;padding-top:10px;border-top:1px solid #d5e0d9}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-native{margin:0 0 12px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selected{display:block;border-radius:10px;padding:10px;margin:0 0 12px;background:#e5f2e8;color:#174838;font-weight:700;font-size:14px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-change{display:block;min-height:44px;margin:-8px 0 4px auto;padding:8px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selection>.field{margin:0 0 8px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selection:not(.has-selection)>.field:not(.job-material-native),:is(.job-material-field-mode,.job-material-report-mode) .job-material-selection:not(.has-selection)>.job-material-add-actions{display:none}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selection:not(.has-selection){padding-top:6px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-selection.has-selection>.job-material-native{display:none}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-filters select{font-size:14px!important}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-add-qty,:is(.job-material-field-mode,.job-material-report-mode) .material-protocol-line .report-quantity{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:6px;max-width:none;width:100%;margin-top:5px}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-add-step],:is(.job-material-field-mode,.job-material-report-mode) .report-quantity .btn{display:block;width:48px;min-height:48px;font-size:20px;padding:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .report-quantity input{width:100%;text-align:center;min-height:48px;margin:0}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-quick-qty]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-quick-qty] .btn{min-height:44px;padding:6px;font-size:13px;white-space:nowrap}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-add-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin:12px 0 0}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-add-actions .btn{min-height:50px;min-width:0;white-space:normal;padding:8px;font-size:14px}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-stock-note{margin:14px 0 10px;line-height:1.4}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-lines]{display:grid;gap:10px;min-width:0;margin:12px 0}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-protocol-line{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid #d5e0d9;border-radius:14px;background:var(--paper,#fff);min-width:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-protocol-line>div:first-child,:is(.job-material-field-mode,.job-material-report-mode) .material-protocol-line>.field{grid-column:1/-1;min-width:0;margin:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-protocol-line>div:first-child strong{font-size:16px;line-height:1.35;display:block}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-internal-id{display:none}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-line-amount{font-size:16px;min-width:0}
+ :is(.job-material-field-mode,.job-material-report-mode) .job-material-remove{min-height:44px;padding:8px 12px;border-radius:10px;color:#a43e37;text-align:right}
+ :is(.job-material-field-mode,.job-material-report-mode) .material-total:not(:empty){padding:12px;background:#e5f2e8;border-radius:12px;margin:12px 0;font-size:16px;color:#174838}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-scan-result] .actions{display:flex;flex-wrap:wrap;gap:8px}
+ :is(.job-material-field-mode,.job-material-report-mode) [data-material-scan-result] .actions .btn{min-height:46px;flex:1;white-space:normal}
 }
 
 @media(max-width:720px){
@@ -405,4 +405,99 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
  .technician-report[data-material-quick-mode]>.modal-actions [data-form-save]{flex:2.5}
  .technician-report[data-material-quick-mode]>.modal-actions [data-form-back]{flex:1}
  .technician-report[data-material-quick-mode] .job-material-common-note{margin:0 0 10px;font-size:13px}
+}
+
+/* Phone report: one bounded scroll area, not a sheet behind the iOS keyboard.
+   Scope overrides to internal report dialogs; desktop and other forms keep their layout. */
+@media(max-width:720px){
+ dialog#modal[open]:has(>form.technician-report){inset:calc(var(--visual-top,0px) + 6px) 6px auto;margin:0;width:calc(100dvw - 12px);max-width:calc(100dvw - 12px);height:calc(var(--visual-height,100dvh) - 12px);max-height:calc(var(--visual-height,100dvh) - 12px);padding:10px 12px max(8px,env(safe-area-inset-bottom));border-radius:16px;overflow:hidden;background:var(--pd-background,#f5f6f4)}
+ dialog#modal[open]:has(>form.technician-report)>.modal-head{position:static;flex:none;min-height:46px;margin:0;padding:0 0 6px;background:transparent;border-bottom:1px solid var(--pd-gray,#e1e7e4);gap:6px}
+ dialog#modal[open]:has(>form.technician-report)>.modal-head h2{font-size:16px}
+ #modal .technician-report{padding:0;gap:5px;min-height:0}
+ #modal .technician-report .report-scroll-body{flex:1 1 0;min-height:0;min-width:0;padding:4px 0 8px;overflow-y:auto;overflow-x:hidden;scroll-padding:8px 0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ #modal .technician-report .document-wizard{position:static;flex:none;padding:3px 0;margin:0;gap:6px;background:transparent}
+ #modal .technician-report .document-wizard strong{line-height:1.25;font-size:13px;min-width:0}
+ #modal .technician-report .document-wizard .btn{min-height:44px;font-size:13px;padding:7px 10px;white-space:nowrap}
+ #modal .technician-report .form-draft-status:not(:has(.actions,textarea)){padding:6px 8px;margin:0 0 6px;border-radius:8px}
+ #modal .technician-report .form-draft-status:not(:has(.actions,textarea)) p{min-height:0;margin:0;font-size:12px;line-height:1.35}
+ #modal .technician-report .form-draft-status:not(:has(.actions,textarea)) small{font-size:10px;line-height:1.3}
+ #modal .technician-report>.modal-actions{position:static;flex:none;min-height:0;padding:5px 0 0;margin:0;gap:6px;background:transparent;border-top:1px solid var(--pd-gray,#e1e7e4)}
+ #modal .technician-report>.modal-actions .btn{min-height:44px;font-size:13px;padding:8px 9px;line-height:1.25;white-space:normal}
+ #modal .technician-report[data-report-step]:not([data-material-quick-mode])>[data-form-grand-total]:empty,#modal .technician-report[data-report-step="material"]>[data-form-grand-total],#modal .technician-report[data-report-step="material"]:not([data-material-quick-mode])>.modal-actions [data-form-back]{display:none}
+ #modal .technician-report[data-report-step="material"] [data-report-context],#modal .technician-report[data-report-step="material"] [data-report-prefill]{display:none}
+ #modal .technician-report[data-report-step="material"] fieldset[data-question-type="materials"]{min-width:0;max-width:100%;margin:3px 0 8px;padding:8px;border:0;background:transparent;box-shadow:none;overflow:visible}
+ #modal .technician-report[data-report-step="material"] fieldset[data-question-type="materials"]>legend{font-size:14px;line-height:1.4;padding:0 2px;margin:0;max-width:100%;white-space:normal}
+ #modal .job-material-report-mode .job-material-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+ #modal .job-material-report-mode .job-material-actions>button{min-height:44px;padding:7px 6px;font-size:13px;line-height:1.25}
+ #modal .job-material-report-mode [data-material-scanner-panel]{grid-column:1/-1}
+ #modal .job-material-report-mode .job-material-manual{padding:8px;border-radius:10px;margin:6px 0}
+ #modal .job-material-report-mode .material-picker-help,#modal .job-material-report-mode .job-material-stock-note{font-size:12px;margin:6px 0;line-height:1.35}
+ #modal .job-material-report-mode .job-material-filters{gap:6px;margin:0}
+ #modal .job-material-report-mode .job-material-filters input,#modal .job-material-report-mode .job-material-filters select{font-size:16px!important;min-height:44px;padding:7px 8px}
+ #modal .job-material-report-mode .job-material-filters .field{font-size:12px}
+ #modal .job-material-report-mode [data-material-suggestions]{max-height:none;overflow:visible;gap:4px;margin:6px 0}
+ #modal .job-material-report-mode .material-suggestion{min-height:44px;padding:6px 8px;gap:5px}
+ #modal .job-material-report-mode .material-suggestion strong{font-size:14px;line-height:1.25}
+ #modal .job-material-report-mode .material-suggestion small{font-size:11px;margin:2px 0 0}
+ #modal .job-material-report-mode .job-material-manual.has-selection :is(.job-material-filters,[data-material-suggestions],.material-picker-help){display:none!important}
+ #modal .job-material-report-mode .job-material-selection{padding-top:5px;border:0}
+ #modal .job-material-report-mode .job-material-native{margin:0}
+ #modal .job-material-report-mode .job-material-selected{font-size:14px;margin:0 0 5px;padding:7px}
+ #modal .job-material-report-mode .job-material-change{margin:0 0 4px auto;padding:5px}
+ #modal .job-material-report-mode .job-material-add-actions{margin:6px 0 0}
+ #modal .job-material-report-mode .job-material-add-actions .btn{min-height:44px;font-size:13px;padding:7px 6px}
+ #modal .job-material-report-mode .material-protocol-line{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px;border-radius:10px}
+ #modal .job-material-report-mode .material-protocol-line .field{font-size:12px;margin:0}
+ #modal .job-material-report-mode .material-protocol-line>div:first-child strong{font-size:14px}
+ #modal .job-material-report-mode .report-quantity{grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
+ #modal .job-material-report-mode .report-quantity input,#modal .job-material-report-mode .report-quantity .btn{min-height:44px}
+ #modal .job-material-report-mode .report-quantity .btn{width:44px}
+ #modal .job-material-report-mode .job-material-remove{min-height:44px;padding:6px 9px;font-size:13px}
+ #modal .job-material-report-mode .job-material-line-amount{font-size:14px}
+ #modal .job-material-report-mode .material-total:not(:empty){font-size:14px;margin:6px 0;padding:8px}
+ #modal .job-material-report-mode [data-camera-panel]{display:grid;gap:5px}
+ #modal .job-material-report-mode [data-camera-controls]{order:-2;display:flex;gap:5px!important;flex-wrap:wrap}
+ #modal .job-material-report-mode [data-camera-controls] .btn{min-height:44px;padding:6px 8px;font-size:12px;flex:1;white-space:normal}
+ #modal .job-material-report-mode [data-camera-panel] video{height:auto;max-height:min(165px,26dvh)!important;max-height:min(165px,calc(var(--visual-height,100dvh) * .27))!important}
+ #modal .job-material-report-mode [data-camera-status]{margin:0;font-size:12px;line-height:1.3}
+ #modal .job-material-report-mode [data-camera-manual]{margin-top:0!important;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:end}
+ #modal .job-material-report-mode [data-camera-manual]>.field{margin:0;font-size:12px;min-width:0}
+ #modal .job-material-report-mode [data-camera-manual] button{min-height:44px;padding:6px 8px;font-size:12px}
+ #modal .job-material-report-mode [data-material-scanner-panel].has-result :is(video,[data-camera-manual]){display:none!important}
+ #modal .job-material-report-mode [data-material-scan-result] .note-box{padding:8px;margin:6px 0}
+ #modal .job-material-report-mode [data-material-scan-result] .note-box h4,#modal .job-material-report-mode [data-material-scan-result] .note-box p{margin:4px 0}
+ .keyboard-open #modal .technician-report[data-report-step="material"]>.modal-actions,.keyboard-open #modal .technician-report[data-report-step="material"] .document-wizard{display:none}
+}
+@media(max-width:720px) and (max-height:520px){
+ #modal .technician-report[data-report-step="material"]>.modal-actions,#modal .technician-report[data-report-step="material"] .document-wizard{display:none}
+}
+@media(max-width:720px){
+ #modal .job-material-report-mode .material-picker-help{display:none}
+ #modal .job-material-report-mode .job-material-stock-note{margin:3px 0 5px}
+ .keyboard-open #modal .job-material-report-mode .job-material-manual .job-material-filters .field:not(.job-material-search){display:none}
+}
+
+@media(max-width:720px) and (max-height:520px){#modal .job-material-report-mode .job-material-manual .job-material-filters .field:not(.job-material-search){display:none}}
+@media(max-width:720px){
+ #modal .technician-report[data-material-quick-mode] .job-material-common-note{padding:7px 9px;margin:4px 0 7px;font-size:12px;line-height:1.4;border-radius:8px}
+}
+
+/* Worker plan: retain accessible history without mixing it into upcoming work. */
+.worker-job-section{margin:12px 0;border:1px solid #d7e1db;border-radius:14px;background:var(--pd-surface,#fff);overflow:hidden;min-width:0}
+.worker-job-section>summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 12px;cursor:pointer;font-weight:700;list-style:none;color:var(--pd-text,#183b33)}
+.worker-job-section>summary::-webkit-details-marker{display:none}
+.worker-job-section>summary>.count{margin-left:auto;min-width:24px;text-align:center;border-radius:12px;background:#edf1eb;padding:3px 7px;font-size:12px}
+.worker-job-section>summary::after{content:'⌄';font-size:20px;line-height:1;color:#245c43;transform:rotate(-90deg)}
+.worker-job-section[open]>summary::after{transform:none}
+.worker-job-section-review>summary{background:#fff4df;color:#795419}
+.worker-job-section-done>summary{background:#edf6ee;color:#275d3c}
+.worker-job-section-body{padding:8px}
+.worker-job-section-body .jobs-day{margin:0 0 10px}
+@media(max-width:760px){
+ #jobs .worker-job-section-body{padding:5px}
+ #jobs .worker-job-section-body .visit-customer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+ #jobs .worker-job-section-body .visit-customer-row h2{grid-row:1;grid-column:1;overflow-wrap:break-word}
+ #jobs .worker-job-section-body .visit-customer-row .handoff-summary{grid-row:1;grid-column:2}
+ #jobs .worker-job-section-body .visit-customer-row .job-completion-compact{grid-row:2;grid-column:1/-1;margin:2px 0;min-width:0}
+ #jobs .worker-job-section-body .visit-card-actions .job-review-state{grid-column:1/-1}
 }

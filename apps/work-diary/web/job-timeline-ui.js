@@ -1,5 +1,5 @@
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
-import {protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
+import {protocolBadge} from './job-workflow-model.js?v=worker-sections-v0911';
 import {buildJobTimeline,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';
 import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
 import {planTimeSummary,planningGaps} from './planning-model.js?v=workspace-roles-v1';
