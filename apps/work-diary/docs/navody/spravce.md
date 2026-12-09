@@ -88,3 +88,7 @@ Ve správě formulářů nastavte povinnosti podle firmy a typu zakázky. Koneč
 ## Web 0.8.9 – kódy materiálu
 
 V katalogu spravujte jednoznačná přiřazení kódů a štítky. Používejte stejný QR materiálu v různých vozidlech, zásoby evidujte odděleně. [Návod verze](../RELEASE-WEB-0.8.9.md).
+
+## Web 0.9.0 – přehled vedení
+
+V Dnes přepínejte Celý tým a Moje práce; Povinnosti odkazují na existující záznamy a nevedou druhou evidenci. Správy a nastavení najdete v přehledných kategoriích. [Návod 0.9.0](../RELEASE-WEB-0.9.0.md).

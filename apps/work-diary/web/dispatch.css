@@ -227,3 +227,15 @@
 #dispatch-center .dispatch-message{border-radius:18px;padding:12px 14px}
 #dispatch-center .dispatch-compose textarea{border-radius:14px;background:var(--pd-background);color:var(--pd-text)}
 #dispatch-center .dispatch-icon-button{border-radius:50%;min-width:44px;min-height:44px}
+
+/* 0.9.0: maintain a visible close control on the approved white header. */
+#dispatch-center .dispatch-header [data-dispatch-close]{color:var(--pd-forest);background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:50%;width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center}
+#dispatch-center .dispatch-header [data-dispatch-close] svg{width:21px;height:21px}
+#dispatch-center .dispatch-latest{align-self:center;margin:6px;flex:0 0 auto}
+#dispatch-center .dispatch-target{outline:2px solid var(--pd-forest);outline-offset:2px}
+#dispatch-center .dispatch-history{scroll-padding:12px}
+#dispatch-center .dispatch-photo img{height:auto;aspect-ratio:4/3;object-fit:cover}
+.dispatch-photo-viewer>header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}
+.dispatch-photo-viewer>header button{color:inherit;background:transparent;border-color:currentColor;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
+#dispatch-center .dispatch-list-head button,#dispatch-center .dispatch-browse-item button{min-height:44px}
+@media(max-width:760px){#dispatch-center .dispatch-compose textarea{font-size:16px}#dispatch-center .dispatch-thread-head .dispatch-back{min-width:44px;min-height:44px}#dispatch-center .dispatch-browse-item button{margin:3px 4px 0 0}}

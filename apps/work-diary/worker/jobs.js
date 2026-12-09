@@ -57,6 +57,29 @@ export async function handleJobs(request,env,m,h){
  const closeoutMatch=path.match(/^\/api\/jobs\/([-\w]{1,100})\/closeout$/);if(closeoutMatch)return handleJobCloseout(request,env,m,closeoutMatch[1],h);
  const manager=['owner','administrator','admin'].includes(m.role),managerGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin'))";
  const scope=workspaceJobScope();
+ const historyMatch=path.match(/^\/api\/jobs\/([-\w]{1,100})\/history$/);
+ if(historyMatch&&method==='GET'){
+  const id=historyMatch[1],isManager=manager&&!request.headers.get('x-work-diary-preview-role'),selected=m._workspace?.selectedDiscipline;
+  const clauses=['j.id=?','j.deleted=0',scope],scopeArgs=[id,m.user_id];
+  if(['irrigation','garden'].includes(selected)){clauses.push('j.discipline=?');scopeArgs.push(selected);}
+  if(!isManager){clauses.push("(j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) aa WHERE aa.value=?)) AND j.service_approval='confirmed'");scopeArgs.push(m.user_id,m.user_id);}
+  const visible='SELECT j.id,j.created_at,j.updated_at,j.version FROM jobs j WHERE '+clauses.join(' AND ');
+  const job=await one(env.DB,visible,...scopeArgs);if(!job)fail(404,'Zakázka není dostupná.');
+  let after=null;const raw=url.searchParams.get('after');
+  if(raw){try{after=JSON.parse(raw);}catch{fail(400,'Neplatná stránka historie zakázky.');}if(!Number.isSafeInteger(after?.at)||after.at<0||typeof after.id!=='string'||after.id.length>150)fail(400,'Neplatná stránka historie zakázky.');}
+  // Existing immutable event tables are the history source. Do not create another ledger.
+  // Technician view is limited to their completion/handoff events; other incomplete
+  // attempts were already visible in the canonical job detail.
+  const eventScope=isManager?"(EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin')) OR e.actor_id=?)":"e.actor_id=?";
+  const handoffScope=isManager?"(EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin')) OR h.user_id=?)":"h.user_id=?";
+  const roleArgs=isManager?[m.user_id,m.user_id]:[m.user_id],handoffArgs=roleArgs;
+  const handoffSelect=h.features?.jobHandoffs===false?'':" UNION ALL SELECT 'handoff:'||h.id,h.at,'handoff',h.actor_name,h.note,NULL,h.status FROM job_handoff_events h WHERE h.job_id=(SELECT id FROM visible_job) AND "+handoffScope;
+  const historySql="WITH visible_job AS ("+visible+"), timeline AS (SELECT 'attempt:'||a.id event_id,a.ended_at at,'attempt' kind,a.actor_name actor_name,a.reason note,NULL value,NULL state FROM job_attempts a WHERE a.job_id=(SELECT id FROM visible_job) UNION ALL SELECT 'completion:'||e.id,e.at,e.kind,e.actor_name,e.note,e.value,NULL FROM job_completion_events e WHERE e.job_id=(SELECT id FROM visible_job) AND "+eventScope+handoffSelect+") SELECT * FROM timeline"+(after?' WHERE (at,event_id)<(?,?)':'')+" ORDER BY at DESC,event_id DESC LIMIT 81";
+  const rows=await all(env.DB,historySql,...scopeArgs,...roleArgs,...(handoffSelect?handoffArgs:[]),...(after?[after.at,after.id]:[]));
+  if(!await one(env.DB,visible,...scopeArgs))fail(404,'Zakázka není dostupná.');
+  const items=rows.slice(0,80).map(r=>({id:r.event_id,at:r.at,kind:r.kind,actorName:r.actor_name,note:r.note,value:r.value,state:r.state}));const last=items.at(-1);
+  return json({job:{id,createdAt:job.created_at,updatedAt:job.updated_at,version:job.version},items,nextCursor:rows.length>80?JSON.stringify({at:last.at,id:last.id}):null});
+ }
  let myTime=h.timeTracking&&h.features?.attendance!==false?await timeState(env,m.user_id,m):null;
  const {select,record}=jobProjection(m,h,myTime);
  const calendarDate=v=>typeof v==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;

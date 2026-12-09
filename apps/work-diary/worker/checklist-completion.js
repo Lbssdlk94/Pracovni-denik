@@ -111,7 +111,7 @@ function checklistData(job,e,{candidateReport=null,candidateStock=false}={}){
  for(const t of templates){const done=evidenceDocs.some(d=>d.templateId===t.id&&validChecklist(d));items.push({id:'template:'+t.id,label:t.name,route:'checklist',templateId:t.id,required:true,done,waived:false});}
  return {items,policyVersion:JSON.stringify([company,job.job_type,policyRow?.version||0,templates.map(t=>[t.id,t.version])])};
 }
-async function checklistProgressFor(env,m,job,options={}){
+export async function checklistProgressFor(env,m,job,options={}){
  const evidence=await checklistEvidence(env,job),data=checklistData(job,evidence,options),policyVersion=await subHash(data.policyVersion),exceptions=evidence.rows.settings.filter(r=>r.key.startsWith(checklistExceptionPrefix+job.id+':')).map(checklistJson).sort((a,b)=>b.at-a.at);
  const active=exceptions.filter(x=>x.jobVersion===job.version&&x.policyVersion===policyVersion),items=data.items.map(i=>({...i,waived:!i.done&&active.some(x=>x.stepIds.includes(i.id))})),missing=items.filter(i=>!i.done&&!i.waived),completedCount=items.filter(i=>i.done||i.waived).length;
  return {evidence,progress:{jobId:job.id,jobVersion:job.version,policyVersion,requiredCount:items.length,completedCount,percent:items.length?Math.round(completedCount/items.length*100):100,canComplete:!missing.length,canOverride:checklistManager(m),items,missing,exceptions:checklistManager(m)?exceptions:[]}};

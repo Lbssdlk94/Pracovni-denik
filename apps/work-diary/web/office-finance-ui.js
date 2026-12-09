@@ -1,7 +1,7 @@
-import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=finance-v086';
+import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=unified-v090';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=finance-v086';
-import {getLocale} from './i18n.js?v=barcode-v089';
-import {mountJobInvoices} from './job-invoices-ui.js?v=barcode-v089';
+import {getLocale} from './i18n.js?v=unified-v090';
+import {mountJobInvoices} from './job-invoices-ui.js?v=unified-v090';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);
@@ -10,7 +10,7 @@ const ofMinor=value=>{const s=String(value||'').replace(/\s/g,'').replace(',','.
 const ofStatus={open:'Čeká na úhradu',settled:'Uhrazeno',active:'Aktivní',paused:'Pozastaveno',closed:'Vyúčtováno',void:'Stornováno'};
 const ofCategory={material:'Materiál',vehicles:'Vozidla',tools:'Nářadí',services:'Služby',wages:'Odměny',other:'Ostatní'};
 export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth,onMonth,onRefresh,onPaint,onNewPayment,onOfficeDetail,onJob,rowMarkup,esc,showModal,modal,toast}){
- let view='overview',direction='all',history=false;
+ let view='overview',direction='all',history=false,cashTarget=null;
  const scope=()=>JSON.stringify([getSession()?.user,getSession()?.workspace,getSession()?.rolePreview]);
  const manager=()=>!!getSession()?.permissions?.manage&&!getSession()?.rolePreview?.active;
  const button=(action,id,label,disabled=false)=>`<button type="button" class="btn small" data-finance-action="${action}" data-finance-id="${esc(id)}" ${disabled?'disabled':''}>${label}</button>`;
@@ -19,7 +19,7 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
  const empty=columns=>`<tr><td colspan="${columns}" class="office-empty">V tomto výběru nejsou žádné záznamy.</td></tr>`;
  const table=(head,body)=>`<div class="office-table-scroll office-responsive-records"><table class="office-table"><thead><tr>${head.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')}</tr></thead><tbody>${body?body.replace(/<tr>([\s\S]*?)<\/tr>/g,(_,row)=>{let index=0;return '<tr>'+row.replace(/<td(?=[\s>])/g,()=>'<td data-field="'+esc(head[index]||'')+'" data-label="'+esc(head[index++]||'')+'"')+'</tr>'; }):empty(head.length)}</tbody></table></div>`;
 
- function clear(){view='overview';direction='all';history=false;}
+ function clear(){view='overview';direction='all';history=false;cashTarget=null;}
  function markup({personal=false}={}){
   const all=getData(),month=getMonth();if(!all)return '<p class="office-explanation">Finanční přehled se zobrazí po načtení aktuálních dat.</p>';
   const items=all.items||[],report=all.report||{},records=all.records||[];
@@ -59,8 +59,8 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
  }
  function bind(root){
   const cash=root.querySelector('[data-finance-cash]'),personalCash=root.querySelector('[data-personal-cash]');
-  if(cash&&manager())mountCashAndTerminals(cash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh});
-  if(personalCash)mountCashAndTerminals(personalCash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh,personal:true});
+  if(cash&&manager())mountCashAndTerminals(cash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh,focusTarget:cashTarget});
+  if(personalCash)mountCashAndTerminals(personalCash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh,personal:true,focusTarget:cashTarget});
   const overview=root.querySelector('[data-finance-overview-extras]');if(overview&&manager())loadOverviewExtras(overview);
   const receipts=root.querySelector('[data-finance-missing-receipts]');if(receipts&&manager())loadMissingReceipts(receipts);
   root.querySelectorAll('[data-finance-job-payments]').forEach(b=>b.onclick=()=>openJobPayments(b.dataset.financeJobPayments));
@@ -151,5 +151,5 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
    }else{blob=new Blob([csv],{type:'text/csv;charset=utf-8'});name='platby-'+month+'.csv';}
    if(who!==scope())return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){if(who===scope())toast(e.message,true);}finally{if(button.isConnected)button.disabled=false;}}
- return {markup,bind,clear,detail};
+ return {markup,bind,clear,detail,focus:(next,target=null)=>{view=next;cashTarget=target;},openInvoices};
 }

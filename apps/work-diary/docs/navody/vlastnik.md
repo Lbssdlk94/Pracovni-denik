@@ -84,3 +84,7 @@ V Docházce zkontrolujte celý měsíc, vyřešte chybějící záznamy a opravy
 ## Web 0.8.8 – checklisty
 
 Ve správě formulářů nastavte povinnosti podle firmy a typu zakázky. Konečné dokončení vyžaduje skutečný důkaz nebo výjimku s důvodem. [Návod verze](../RELEASE-WEB-0.8.8.md).
+
+## Web 0.9.0
+
+Používejte firemní přehled a centrální odvozené povinnosti. U každé kategorie nastavení jsou pouze dostupné moduly; oprávnění nadále kontroluje server. [Návod 0.9.0](../RELEASE-WEB-0.9.0.md).

@@ -11,7 +11,7 @@ const attendanceMonthShiftRange=row=>({startAt:row.start_at,endAt:row.end_at??ro
 function attendanceMonthParse(value,fallback){try{return JSON.parse(value??'null')??fallback;}catch{return fallback;}}
 function attendanceMonthJobAssigned(row){return [...new Set([row.assigned_to,...attendanceMonthParse(row.assigned_users,[])].filter(Boolean))];}
 function attendanceMonthClosureDTO(row,month,manager=true){return row?{month,state:row.state,version:row.version,changedAt:row.changed_at,...(manager?{changedBy:row.changed_by,reason:row.reason}:{})}:{month,state:'open',version:0,changedAt:null,...(manager?{changedBy:null,reason:''}:{})};}
-async function attendanceMonthPolicy(env){
+export async function attendanceMonthPolicy(env){
  const row=await attendanceMonthOne(env,"SELECT value,version FROM settings WHERE key='attendance-month-policy'");
  return {...attendanceMonthDefaults,...attendanceMonthParse(row?.value,{}),version:row?.version||0};
 }

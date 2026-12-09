@@ -76,3 +76,7 @@ V detailu zakázky jsou ověřené povinné kroky. Doplnění otevře přísluš
 ## Web 0.8.9 – skenování materiálu
 
 Materiál u zakázky lze vybrat podle kódu, zadat množství a sklad a potvrdit položku do stávajícího výkazu. Skenování samo zásobu neodepisuje. [Návod verze](../RELEASE-WEB-0.8.9.md).
+
+## Web 0.9.0 – Dnes a povinnosti
+
+Na telefonu se otevírá Dnes. Zvolte příchod/odchod, přidělenou návštěvu, materiál, účtenku nebo výkaz; stisk stavu připojení zobrazí čekající změny. Nepotvrzený skladový nebo finanční pohyb není hotový. [Návod 0.9.0](../RELEASE-WEB-0.9.0.md).

@@ -240,3 +240,30 @@ test('Dispatch 0.8 reactions, replies, pins and search share conversation permis
   }
  }finally{env.sqlite.close();}
 });
+
+test('Dispatch 0.9 opens an exact old notification target, searches Czech and Romanian text, and respects current membership',async()=>{
+ const env=environment(),base='/api/dispatch/conversations';
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call(env,'/api/me',people.owner));
+  for(const role of ['worker','reader']){
+   await ok(await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role}));
+   await ok(await call(env,'/api/me',people[role]));
+  }
+  await ok(await call(env,base,people.owner,'POST',{id:'090-thread',title:'Zkušební tým',memberIds:[people.worker.id]}));
+  const path=base+'/090-thread/messages',target=base+'/target?messageId=old-090';
+  await ok(await call(env,path,people.owner,'POST',{id:'old-090',text:'ŽÁDOST: PŘIJETÍ, ȘANTIER'}));
+  const time=Date.now()-100000;
+  env.sqlite.prepare('UPDATE dispatch_messages SET created_at=? WHERE id=?').run(time,'old-090');
+  const add=env.sqlite.prepare('INSERT INTO dispatch_messages(id,conversation_id,author_id,body,created_at) VALUES(?,?,?,?,?)');
+  for(let i=0;i<55;i++)add.run('new-090-'+i,'090-thread',people.owner.id,'Nová zpráva '+i,time+i+1);
+  assert.ok(!(await ok(await call(env,path,people.worker))).messages.find(m=>m.id==='old-090'));
+  const opened=await ok(await call(env,target,people.worker));
+  assert.equal(opened.conversation.id,'090-thread');assert.equal(opened.messages[0].id,'old-090');assert.equal(opened.nextCursor,null);
+  for(const word of ['žádost','přijetí','șantier'])assert.equal((await ok(await call(env,base+'/090-thread/search?q='+encodeURIComponent(word),people.worker))).messages[0].id,'old-090');
+  assert.equal((await call(env,target,people.reader)).status,404);
+  assert.equal((await call(env,base+'/090-thread/search?q=žádost',people.reader)).status,404);
+  env.sqlite.prepare('DELETE FROM dispatch_members WHERE conversation_id=? AND user_id=?').run('090-thread',people.worker.id);
+  assert.equal((await call(env,target,people.worker)).status,404);
+ }finally{env.sqlite.close();}
+});
