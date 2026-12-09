@@ -1,5 +1,5 @@
-import {mountBarcodeScanner} from './barcode-scanner.js?v=cash-handover-v0914';
-import {printQrLabels} from './qr-labels.js?v=cash-handover-v0914';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=zdenek-workflows-v0915';
+import {printQrLabels} from './qr-labels.js?v=zdenek-workflows-v0915';
 import {MATERIAL_CODE_FORMATS,lookupMaterialCode,meterUnit,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=labels-v099';
 import {normalizeMaterialCode} from './material-code-model.js?v=labels-v099';
 import {materialXlsx} from './material-spreadsheet.js?v=catalog-v082';

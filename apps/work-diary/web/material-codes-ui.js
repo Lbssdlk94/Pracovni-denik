@@ -1,6 +1,6 @@
 import {normalizeMaterialCode,materialLabelCode} from './material-code-model.js?v=labels-v099';
-import {mountBarcodeScanner} from './barcode-scanner.js?v=cash-handover-v0914';
-import {printFullMaterialLabels} from './qr-labels.js?v=cash-handover-v0914';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=zdenek-workflows-v0915';
+import {printFullMaterialLabels} from './qr-labels.js?v=zdenek-workflows-v0915';
 import {MATERIAL_CODE_FORMATS,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=labels-v099';
 const manager=session=>['owner','administrator','admin'].includes(session?.user?.role)&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const writer=session=>!!session?.permissions?.write&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
