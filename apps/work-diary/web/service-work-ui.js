@@ -1,13 +1,13 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=mobile-sections-v0912';
+import {getLocale} from './i18n.js?v=billed-time-v0913';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=mobile-sections-v0912';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=catalog-v082';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=mobile-sections-v0912';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=billed-time-v0913';
 import {createWorkChargesUI} from './work-charges-ui.js?v=pricing-v084';
 import {materialMoney} from './material-model.js?v=catalog-v082';
-import {createMaterialPicker} from './material-picker.js?v=mobile-sections-v0912';
+import {createMaterialPicker} from './material-picker.js?v=billed-time-v0913';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){

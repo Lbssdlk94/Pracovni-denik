@@ -1,4 +1,4 @@
-import {translate} from './i18n.js?v=mobile-sections-v0912';
+import {translate} from './i18n.js?v=billed-time-v0913';
 
 function qrLabelRows(labels){
  if(!Array.isArray(labels)||!labels.length||labels.length>200)throw Error('Vyberte 1 až 200 štítků.');
