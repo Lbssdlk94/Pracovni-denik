@@ -108,7 +108,7 @@ test('Picker clicks store minutes and rewrite each day end without touching work
   await new Promise(resolve=>server.listen(0, '127.0.0.1', resolve));
   let browser;
   try{
-    browser = await chromium.launch({executablePath:existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined,args:['--no-sandbox']});
+    browser = await chromium.launch({executablePath:process.env.QA_CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error=>errors.push(String(error)));

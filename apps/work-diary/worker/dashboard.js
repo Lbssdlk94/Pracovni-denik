@@ -36,7 +36,7 @@ export async function handleDashboard(request,env,m,h){
   nextJob=nextToday||(await selectJobs("j.due_date>? AND j.status NOT IN ('done','incomplete')",[day.date],1))[0]||null;
 
   if(attendanceEnabled&&(currentJob||(!company&&nextJob))){timeSnapshot=await timeDetail(env,m,currentJob||nextJob,fail,{compact:true});}
-  const types=[...(company?['approval']:[]),'material','protocol','overdue','incomplete',...(features.drivePhotos!==false?['photos']:[])];
+  const types=[...(company?['approval','closeoutReview']:[]),'material','protocol','overdue','incomplete',...(features.drivePhotos!==false?['photos']:[])];
   for(const type of types){const f=dashboardJobFilter(type,day.date);const c=await one(env.DB,'SELECT COUNT(*) n FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE '+scope+' AND ('+f.sql+')',...args,...f.args);if(c.n)attention.push({id:type,kind:'jobs',filter:type,count:c.n});}
  }
  if(features.defects!==false){

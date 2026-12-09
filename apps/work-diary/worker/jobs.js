@@ -116,7 +116,7 @@ export async function handleJobs(request,env,m,h){
   const disciplineFilter=url.searchParams.get('discipline');if(m._workspace&&disciplineFilter&&disciplineFilter!=='all'){clauses.push('j.discipline=?');args.push(disciplineFilter);}
   if(mapMode&&url.searchParams.get('mapUndated')==='1')clauses.push("(j.due_date='' AND NOT EXISTS(SELECT 1 FROM job_terms term WHERE term.job_id=j.id AND term.term_date<>''))");
   if(mapMode==='active'){clauses.push("(j.status<>'done' OR CAST(COALESCE((SELECT value FROM settings WHERE key='job-map-completed:'||j.id),j.updated_at) AS INTEGER)>=?)");args.push(attendanceDayBounds(Date.now()).start);}
-  const attention=url.searchParams.get('attention');if(attention){const f=dashboardJobFilter(attention,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}));if(!f)fail(400,'Neplatný filtr pozornosti.');clauses.push(f.sql);args.push(...f.args);}
+  const attention=url.searchParams.get('attention');if(attention){if(attention==='closeoutReview'&&!manager)fail(403,'Schvalování je pouze pro správce.');const f=dashboardJobFilter(attention,new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}));if(!f)fail(400,'Neplatný filtr pozornosti.');clauses.push(f.sql);args.push(...f.args);}
   if(protocol){clauses.push("j.status='done'");clauses.push(protocol==='unfinished'?"("+protocolStateSql+") IN ('missing','draft')":"("+protocolStateSql+")=?");if(protocol!=='unfinished')args.push(protocol);}
   if(jobType){clauses.push('j.job_type=?');args.push(jobType);}
   if(phaseSql)clauses.push(phaseSql);
