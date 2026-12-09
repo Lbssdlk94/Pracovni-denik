@@ -1,4 +1,4 @@
-import {getLanguage} from './i18n.js?v=hotfix-v094';
+import {getLanguage} from './i18n.js?v=guided-v095';
 import {FEATURE_OPTIONS,DEFAULT_FEATURES,featureEnabled,FEATURE_GROUPS,featureGroup,PROFESSION_SECTIONS,professionFeatureKeys,licensedFeature} from './features.js?v=fleet-photo-v1';
 export function settingsPage(session,{embedded=false}={}){
  const editable=session.permissions.manage;
