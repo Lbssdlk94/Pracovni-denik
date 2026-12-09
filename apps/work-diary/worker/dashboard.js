@@ -15,7 +15,7 @@ export async function handleDashboard(request,env,m,h){
  const selected=url.searchParams.get('discipline')||m._workspace?.selectedDiscipline||'all';
  if(!['all','irrigation','garden'].includes(selected))fail(400,'Neplatný obor.');
  if(m._workspace&&selected!=='all'&&!m._workspace.disciplines.includes(selected))fail(403,'Obor není dostupný.');
- const discipline=m._workspace&&selected!=='all'?selected:null;
+ const discipline=selected!=='all'?selected:null;
  const clauses=['j.deleted=0',workspaceJobScope()],args=[m.user_id];
  if(discipline){clauses.push('j.discipline=?');args.push(discipline);}
  if(!company){clauses.push('(j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) a WHERE a.value=?))');args.push(m.user_id,m.user_id);}
@@ -69,7 +69,8 @@ export async function handleDashboard(request,env,m,h){
  }
  let notices={notifications:[],unread:0};
  if(features.notifications!==false){const target=new URL(request.url);target.pathname='/api/notifications';target.search='';notices=await(await handleNotifications(new Request(target,request),env,m,h)).json();}
+ const obligations=null; // Loaded separately; startup is independent of checklist and ledger aggregation.
  const live=await one(env.DB,'SELECT role FROM members WHERE user_id=?',m.user_id);if(!live||live.role!==m.role)fail(403,'Oprávnění se změnila. Obnovte přihlášení.');
  if(m._workspace){const auth=await one(env.DB,"SELECT authorization_revision FROM workspaces WHERE id=? AND state IN ('active','read_only')",m._workspace.workspaceId);if(!auth||auth.authorization_revision!==m._workspace.authorizationVersion)fail(403,'Příslušnost se změnila. Obnovte přístup.');}
- return json({mode,asOf:now,day:day.date,complete:true,stats,people:company?people:[],todayJobs:todayJobs.map(record),todayTruncated:(stats.todayVisits||0)>todayJobs.length,activeJobs:activeJobs.map(j=>({...record(j),time:j._dashboardTime||null})),currentJob:currentJob?record(currentJob):null,nextJob:nextJob?record(nextJob):null,myState,timeSnapshot,attendance,attention,notifications:notices.notifications,unread:notices.unread});
+ return json({mode,asOf:now,day:day.date,complete:true,obligations,stats,people:company?people:[],todayJobs:todayJobs.map(record),todayTruncated:(stats.todayVisits||0)>todayJobs.length,activeJobs:activeJobs.map(j=>({...record(j),time:j._dashboardTime||null})),currentJob:currentJob?record(currentJob):null,nextJob:nextJob?record(nextJob):null,myState,timeSnapshot,attendance,attention,notifications:notices.notifications,unread:notices.unread});
 }

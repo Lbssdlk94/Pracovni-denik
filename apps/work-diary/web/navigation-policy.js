@@ -2,9 +2,9 @@
 export function navigationPolicy(session,{mobile=false,attendance=true}={}){
  const worker=session?.user?.role==='worker';
  return {
-  landing:worker&&mobile&&attendance?'attendance':'overview',
+  landing:'overview',
   showCustomers:!worker,
-  primary:worker?(attendance?['attendance','overview']:['overview']):['overview','customers'],
-  attendanceFirst:worker&&attendance
+  primary:worker?(attendance?['overview','attendance']:['overview']):['overview','customers'],
+  attendanceFirst:false
  };
 }

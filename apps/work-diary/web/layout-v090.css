@@ -1,0 +1,132 @@
+/* 0.9.0: cohesive, light workspace; reuse existing tokens and controls.
+ * Tables and list scrollports own their overflow, not the neighboring page.
+ * Functional selectors/permissions remain in the respective modules. */
+#app,.shell,.main{min-inline-size:0;max-inline-size:100%}
+@supports (overflow:clip){
+ html,body{overflow-x:clip}
+}
+#app .main > :not(.topbar,.role-preview,.job-side-panel){min-inline-size:0;max-inline-size:100%}
+#app .shell:not(.admin-shell) .main > .topbar{
+ /* Same light surface visually, but scrolled rows cannot overlap its text. */
+ background:var(--pd-background);
+ background:color-mix(in srgb,var(--pd-background) 94%,transparent);
+ -webkit-backdrop-filter:blur(12px);
+ backdrop-filter:blur(12px);
+}
+#app .main :is(.page-heading,.page-title,.directory-title,.office-header){gap:12px;min-inline-size:0}
+#app .main :is(.page-heading,.page-title,.directory-title,.office-header) > div{min-inline-size:0}
+#app .main :is(.page-heading,.page-title,.directory-title,.office-header) h1{
+ color:var(--pd-text);font-size:clamp(25px,2.6vw,32px);line-height:1.15;letter-spacing:-.6px;
+ overflow-wrap:anywhere;font-weight:700;margin:4px 0 8px
+}
+#app .main :is(.page-heading,.page-title,.directory-title,.office-header) p{
+ color:var(--pd-muted);font-size:14px;line-height:1.5;margin:0;overflow-wrap:anywhere
+}
+#app .main :is(.stock-table-scroll,.catalog-desktop,.catalog-preview,.office-table-scroll,.job-table-scroll,.jobs-week-scroll,.jobs-timeline-scroll,.attendance-matrix-scroll,.material-category-shortcuts,.finance-subnav){
+ max-inline-size:100%;min-inline-size:0;overscroll-behavior-x:contain;isolation:isolate
+}
+#app .main :is(.catalog-toolbar,.catalog-filters,.stock-toolbar,.jobs-filter-fields,.office-toolbar,.finance-filters,.inquiry-filters,.attendance-filters){
+ min-inline-size:0;max-inline-size:100%
+}
+#app .main :is(.catalog-toolbar,.catalog-filters,.stock-toolbar,.jobs-filter-fields,.office-toolbar,.finance-filters,.inquiry-filters,.attendance-filters) > *{min-inline-size:0;max-inline-size:100%}
+#app .main :is(.directory-search-input,.material-search-input,.inquiry-search-row,.jobs-searchbar) input{
+ min-inline-size:0;max-inline-size:100%
+}
+#app .main :is(.mini-empty,.note-box,.form-message){overflow-wrap:anywhere}
+#app .main :is(.stock-table,.catalog-table,.office-table,.job-table) tbody tr:last-child td{border-bottom:0}
+#app .main :is(.stock-table,.catalog-table,.office-table,.job-table) th{color:var(--pd-forest);background:var(--pd-sage-soft)}
+#app .main :is(.stock-table,.catalog-table,.office-table,.job-table) th:first-child{border-start-start-radius:0}
+#app .main :is(.stock-table,.catalog-table,.office-table,.job-table) td{vertical-align:middle}
+#app .main :is(.storage-card,.office-table-scroll,.catalog-desktop,.stock-table-scroll,.job-table-scroll){
+ border-color:var(--pd-gray)
+}
+@media (min-width:1050px){
+ #app .shell:not(.admin-shell){max-width:none;width:100%}
+ #app .main > :is(#jobs,#customers,#inquiries,#materials,#stock-page,#pricing-page,#document-page,#attendance,.office-workspace,.settings-workspace){width:100%;max-width:none}
+ #app .main :is(.catalog-desktop,.stock-table-scroll,.office-table-scroll,.job-table-scroll){border-radius:var(--pd-radius-control);background:var(--pd-surface)}
+ #app .main .catalog-desktop{border:1px solid var(--pd-gray)}
+ #app .main .settings-v090{max-width:none}
+ dialog#modal:has([data-stock-form],[data-pricing-form],.office-form){
+   width:min(900px,calc(100vw - 48px));max-width:calc(100vw - 48px);
+ }
+}
+@media (min-width:1921px){
+ #app .main .job-side-panel{right:16px}
+}
+@media (max-width:760px){
+ #app .main :is(.catalog-toolbar,.stock-toolbar,.office-toolbar,.finance-filters,.inquiry-filters,.attendance-filters) :is(.btn,select,input:not([type=checkbox],[type=radio])){
+  min-height:44px;max-inline-size:100%
+ }
+ #app .main :is(.stock-table-scroll,.catalog-desktop,.job-table-scroll,.attendance-matrix-scroll,.jobs-week-scroll,.jobs-timeline-scroll){overscroll-behavior-x:contain}
+ #app .main :is(.page-heading,.page-title,.directory-title,.office-header){flex-wrap:wrap}
+ #app .main :is(.page-heading,.page-title,.directory-title,.office-header) h1{font-size:clamp(24px,6.5vw,28px)}
+ #app .main :is(.catalog-toolbar,.catalog-filters,.stock-toolbar,.office-toolbar,.finance-filters,.inquiry-filters,.attendance-filters) > label{flex:1 1 140px}
+}
+
+/* Settings directory: no duplicate views; category body uses original binders. */
+#app .main .settings-v090{
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;
+ width:100%;max-width:none;margin:0 auto
+}
+#app .main .settings-v090>.page-title{grid-column:1/-1;margin:16px 0 6px}
+#app .settings-v090 .settings-category{
+ box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;
+ padding:12px 16px;border:1px solid var(--pd-gray);border-radius:var(--pd-radius-card);
+ background:var(--pd-surface);box-shadow:var(--pd-shadow-card);
+ scroll-margin-top:120px
+}
+#app .settings-v090 .settings-category > summary{
+ display:flex;align-items:center;gap:12px;justify-content:space-between;
+ min-height:44px;color:var(--pd-forest);font-size:16px;line-height:1.35;font-weight:650;
+ cursor:pointer;list-style:none;margin:0;padding:2px 0;overflow-wrap:anywhere;
+}
+#app .settings-v090 .settings-category > summary::after{content:'›';font-size:23px;line-height:1;flex:none}
+#app .settings-v090 .settings-category[open] > summary::after{transform:rotate(90deg)}
+#app .settings-v090 .settings-category > summary::-webkit-details-marker{display:none}
+#app .settings-v090 .settings-category > summary:focus-visible{outline:3px solid var(--pd-forest);outline-offset:3px;border-radius:10px}
+#app .settings-v090 .settings-category[open] > summary{margin-bottom:12px;border-bottom:1px solid var(--pd-gray);padding-bottom:10px}
+#app .settings-v090 .settings-category-body{display:grid;gap:12px;min-width:0}
+#app .settings-v090 .settings-category-body>*{min-width:0;max-width:100%}
+#app .settings-v090 .settings-category-body>.storage-card{
+ width:100%;max-width:none;min-width:0;margin:0;padding:14px;border:1px solid var(--pd-gray);
+ border-radius:var(--pd-radius-control);box-shadow:none
+}
+#app .settings-v090 .settings-category-body .storage-card{max-width:none}
+#app .settings-v090 .settings-category-body :is(p,.note-box){max-width:none;margin-block:0}
+#app .settings-v090 .settings-category-body .field{min-width:0;overflow-wrap:anywhere}
+#app .settings-v090 .settings-category-body .field>select{width:100%;min-height:44px;max-width:100%}
+#app .settings-v090 .settings-category-body .btn{white-space:normal;max-width:100%}
+#app .settings-v090 .settings-links{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+#app .settings-v090 .settings-page-link{justify-content:start;text-align:start;min-height:44px}
+#app .settings-v090 #application-features{margin-top:0}
+@media(min-width:1050px){
+ #app .main .settings-v090{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ #app .settings-v090 .settings-category{padding:16px 20px}
+ #app .settings-v090 .settings-category[open]:is([data-settings-category=companies],[data-settings-category=integrations],[data-settings-category=backup-security]){grid-column:1/-1}
+ #app .settings-v090 .settings-category-body>.storage-card{padding:20px}
+}
+@media(min-width:1500px){
+ #app .main .settings-v090{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* The outer card is already the action surface, so avoid nested borders and
+ * rotate a real chevron instead of the generic disclosure plus/minus. */
+#app .main .settings-v090 > details.settings-category{margin:0}
+#app .main .settings-v090 > details.settings-category > summary{
+ background:transparent;border:0;border-radius:0;box-shadow:none;padding:2px 0
+}
+#app .main .settings-v090 > details.settings-category[open] > summary{
+ background:transparent;border:0;border-bottom:1px solid var(--pd-gray);border-radius:0;box-shadow:none;padding:2px 0 10px
+}
+#app .main .settings-v090 > details.settings-category > summary:not(:has(> .interface-icon))::after{
+ content:'›';position:static;inset:auto;transform:none;display:inline-block;width:auto;height:auto;
+ flex:none;font-size:24px;line-height:1;font-weight:500
+}
+#app .main .settings-v090 > details.settings-category[open] > summary:not(:has(> .interface-icon))::after{content:'›';transform:rotate(90deg)}
+@media(max-width:760px){
+ /* On a single-company owner account, keep the brand and both circular
+  * controls together; the add-company action is a separate second row. */
+ #app .shell:not(.admin-shell) .main > .topbar:has(> [data-company-enable]){flex-wrap:wrap}
+ #app .topbar:has(> [data-company-enable]) > [data-company-enable]{order:7;flex:1 0 100%;min-height:38px;margin:0}
+ #app .topbar:has(> [data-company-enable]) > .role-pill{display:none}
+}

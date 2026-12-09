@@ -7,7 +7,7 @@ const inbox=async(env,p=people.worker)=>(await(await call(env,'/api/notification
 async function credentials(){const keys=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',keys.privateKey),publicKey=pushBase64(await crypto.subtle.exportKey('raw',keys.publicKey));return {keys,env:{WEB_PUSH_PUBLIC_KEY:publicKey,WEB_PUSH_PRIVATE_KEY:jwk.d,PUBLIC_APP_URL:'https://zavlahy.test'}};}
 async function device(){const keys=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);return {keys,value:{endpoint:'https://web.push.apple.com/Qtest-'+crypto.randomUUID(),keys:{p256dh:pushBase64(await crypto.subtle.exportKey('raw',keys.publicKey)),auth:pushBase64(crypto.getRandomValues(new Uint8Array(16)))}}};}
 test('Atomic job notifications are private, deduplicated, read per user, and recheck current permissions',async()=>{
- const env=await setup();assert.equal((await call(env,'/api/jobs/a',people.owner,'PUT',job())).status,200);let data=await inbox(env);assert.equal(data.unread,1);assert.equal(data.notifications[0].kind,'job_assigned');assert.equal((await inbox(env,people.reader)).unread,0);assert.equal((await inbox(env,people.owner)).unread,0);
+ const env=await setup();assert.equal((await call(env,'/api/jobs/a',people.owner,'PUT',job())).status,200);let data=await inbox(env);assert.equal(data.unread,1);assert.equal(data.notifications[0].kind,'job_assigned');assert.deepEqual(data.notifications[0].target,{page:'jobs',jobId:'a'});assert.equal((await inbox(env,people.reader)).unread,0);assert.equal((await inbox(env,people.owner)).unread,0);
  assert.equal((await call(env,'/api/jobs/a',people.owner,'PUT',job())).status,409);assert.equal((await inbox(env)).unread,1);
  const id=data.notifications[0].id;await call(env,'/api/notifications/read',people.reader,'POST',{ids:[id]});assert.equal((await inbox(env)).unread,1);await call(env,'/api/notifications/read',people.worker,'POST',{ids:[id]});assert.equal((await inbox(env)).unread,0);
  await call(env,'/api/jobs/a/status',people.worker,'PATCH',{version:1,status:'incomplete',incompleteReason:'Chybí díl'});assert.equal((await inbox(env,people.admin)).unread,1);assert.equal((await inbox(env,people.owner)).notifications[0].kind,'job_status');
@@ -20,7 +20,7 @@ test('Atomic job notifications are private, deduplicated, read per user, and rec
 test('Attendance requests and both review decisions notify the correct people without GPS',async()=>{
  const env=await setup(),now=Date.now(),base={shiftId:'manual',version:0,startAt:now-3600000,endAt:now-1800000,reason:'Zapomenutý příchod'};
  assert.equal((await call(env,'/api/attendance/corrections',people.worker,'POST',{...base,id:'edit'})).status,200);assert.equal((await call(env,'/api/attendance/corrections',people.worker,'POST',{...base,id:'edit'})).status,200);
- assert.equal((await inbox(env,people.owner)).unread,1);assert.equal((await inbox(env,people.admin)).unread,1);assert.equal((await inbox(env)).unread,0);
+ assert.equal((await inbox(env,people.owner)).unread,1);assert.equal((await inbox(env,people.admin)).unread,1);assert.equal((await inbox(env)).unread,0);const target=(await inbox(env,people.owner)).notifications[0].target;assert.equal(target.page,'attendance');assert.equal(target.recordId,'edit');assert.equal(target.userId,people.worker.id);assert.match(target.month,/^\d{4}-\d{2}$/);
  assert.equal((await call(env,'/api/attendance/corrections/edit/review',people.admin,'POST',{decision:'approve'})).status,200);assert.equal((await inbox(env)).notifications[0].title,'Docházka: žádost schválena');
  const before=(await inbox(env)).unread;assert.equal((await call(env,'/api/attendance/corrections/edit/review',people.admin,'POST',{decision:'approve'})).status,409);assert.equal((await inbox(env)).unread,before);
  await call(env,'/api/attendance/corrections',people.worker,'POST',{id:'del',kind:'delete',shiftId:'manual',version:1,reason:'Duplicitní záznam'});await call(env,'/api/attendance/corrections/del/review',people.owner,'POST',{decision:'reject'});
@@ -81,5 +81,22 @@ test('Checklist reminder uses existing job notification scope and cannot remain 
   assert.equal((await inbox(env,people.worker)).notifications.filter(n=>n.kind==='job_checklist').length,0);
   env.sqlite.prepare("UPDATE jobs SET assigned_to=?,status='done' WHERE id='qa-checklist'").run(people.worker.id);
   assert.equal((await inbox(env,people.worker)).notifications.filter(n=>n.kind==='job_checklist').length,0);
+ }finally{env.sqlite.close();}
+});
+
+test('Stock alert links target the authorised warehouse and exact balance, inventory, request or job',async()=>{
+ const env=await setup();try{
+  assert.equal((await call(env,'/api/stock/warehouses/qa-wh',people.owner,'PUT',{name:'QA sklad',kind:'other',responsibleId:people.owner.id,company:'both',active:true,version:0,operationId:crypto.randomUUID()})).status,200);
+  assert.equal((await call(env,'/api/jobs/stock-job',people.owner,'PUT',job({title:'QA',address:'',dueDate:''}))).status,200);
+  const fixtures=[['balance:qa-wh:mc_i_test','qa-wh',null,{page:'stock',warehouseId:'qa-wh',recordId:'mc_i_test',filter:'shortages'}],['inventory:qa-inv','qa-wh',null,{page:'stock',warehouseId:'qa-wh',recordId:'qa-inv',filter:'inventories'}],['request:qa-req','qa-wh',null,{page:'stock',warehouseId:'qa-wh',recordId:'qa-req',filter:'requests'}],['missing:qa-doc',null,'stock-job',{page:'jobs',jobId:'stock-job'}]];
+  for(const [i,[resource,warehouse,jobId]] of fixtures.entries()){
+   env.sqlite.prepare('INSERT INTO stock_alerts(id,warehouse_id,job_id,body,active,episode,updated_at) VALUES(?,?,?,?,1,?,?)').run(resource,warehouse,jobId,'QA','qa-ep-'+i,Date.now());
+   env.sqlite.prepare("INSERT INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) VALUES(?,?,?,'stock_alert',?,'QA','QA',?)").run('qa-note-'+i,'qa-event-'+i,people.owner.id,resource,Date.now());
+  }
+  const list=(await inbox(env,people.owner)).notifications;
+  for(const [resource,,,target] of fixtures)assert.deepEqual(list.find(n=>n.resourceId===resource)?.target,target);
+  assert.ok(!(await inbox(env,people.reader)).notifications.some(n=>n.kind==='stock_alert'));
+  env.sqlite.prepare("UPDATE stock_alerts SET active=0 WHERE id='balance:qa-wh:mc_i_test'").run();
+  assert.ok(!(await inbox(env,people.owner)).notifications.some(n=>n.resourceId==='balance:qa-wh:mc_i_test'));
  }finally{env.sqlite.close();}
 });

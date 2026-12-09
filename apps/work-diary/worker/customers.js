@@ -1,7 +1,7 @@
 import {customerAddressCandidates,fillCustomerAddressPositions} from './address-geocoding.js';
 import {validateAddressPosition} from './customer-position.js';
 import {parseAddressCandidates} from '../web/nearby.js';
-import {workspaceCustomerScope} from './workspace-policy.js';
+import {workspaceCustomerScope,workspaceJobScope} from './workspace-policy.js';
 import {gardenAddressLinks} from './garden-address-links.js';
 import {insertCustomerWithGarden} from './paired-records.js';
 import {validateBilling} from './protocol-billing.js';
@@ -23,6 +23,39 @@ export async function handleCustomers(request,env,m,h){
   const query=cleanText(url.searchParams.get('q')||'',100),cursor=url.searchParams.get('cursor');let after=null;if(cursor){try{after=JSON.parse(cursor);}catch{fail(400,'Neplatná stránka zákazníků.');}if(typeof after?.name!=='string'||after.name.length>160)fail(400,'Neplatná stránka zákazníků.');validId(after.id);}
   const args=[m.user_id],conditions=['c.deleted=0',...(url.searchParams.get('includeArchived')==='1'?[]:['c.directory_archived=0']),scope];const contactKind=url.searchParams.get('contactKind');if(contactKind&&contactKind!=='all'){if(!['customer','supplier','both'].includes(contactKind))fail(400,'Neplatný typ kontaktu.');conditions.push(contactKind==='both'?'c.contact_kind=?':"c.contact_kind IN (?,'both')");args.push(contactKind);}const filter=url.searchParams.get('discipline');if(filter&&filter!=='all'){if(filter==='both')conditions.push("(SELECT count(*) FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline IN ('irrigation','garden'))=2");else if(filter==='unassigned')conditions.push('NOT EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id)');else{if(!['irrigation','garden'].includes(filter))fail(400,'Neplatný obor.');conditions.push('EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline=?)');args.push(filter);}}if(query){conditions.push("(c.email LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phones LIKE ? ESCAPE '\\' OR c.addresses LIKE ? ESCAPE '\\' OR c.contacts LIKE ? ESCAPE '\\')");const pattern='%'+query.replace(/[\\%_]/g,'\\$&')+'%';args.push(pattern,pattern,pattern,pattern,pattern);}if(after){conditions.push('(c.name COLLATE NOCASE>? COLLATE NOCASE OR (c.name COLLATE NOCASE=? COLLATE NOCASE AND c.id>?))');args.push(after.name,after.name,after.id);}
   const rows=await all(env.DB,'SELECT c.*,(SELECT json_group_array(cd.discipline) FROM customer_disciplines cd WHERE cd.customer_id=c.id) AS disciplines FROM customers c WHERE '+conditions.join(' AND ')+' ORDER BY c.name COLLATE NOCASE,c.id LIMIT 101',...args),list=rows.slice(0,100),last=list.at(-1);return json({customers:list.map(dto),nextCursor:rows.length>100?JSON.stringify({name:last.name,id:last.id}):null});
+ }
+ const historyMatch=path.match(/^\/api\/customers\/([-\w]{1,100})\/history$/);
+ if(historyMatch&&method==='GET'){
+  const id=validId(historyMatch[1]),customer=await one(env.DB,'SELECT c.id FROM customers c WHERE c.id=? AND c.deleted=0 AND '+scope,id,m.user_id);
+  if(!customer)fail(404,'Zákazník nebyl nalezen nebo k němu nemáte přístup.');
+  const isManager=['owner','administrator','admin'].includes(m.role)&&!request.headers.get('x-work-diary-preview-role'),features=h.features||{},selected=m._workspace?.selectedDiscipline;
+  const chosen=['irrigation','garden'].includes(selected)?selected:null;
+  const pageSize=40,rawCursor=url.searchParams.get('after'),rawInquiryCursor=url.searchParams.get('inquiryAfter');
+  let after=null,inquiryAfter=null;
+  if(rawCursor){try{after=JSON.parse(rawCursor);}catch{fail(400,'Neplatná stránka historie zákazníka.');}if(!Number.isSafeInteger(after?.updatedAt)||after.updatedAt<0)fail(400,'Neplatná stránka historie zákazníka.');validId(after.id);}
+  if(rawInquiryCursor){try{inquiryAfter=JSON.parse(rawInquiryCursor);}catch{fail(400,'Neplatná stránka historie zákazníka.');}if(!Number.isSafeInteger(inquiryAfter?.createdAt)||inquiryAfter.createdAt<0)fail(400,'Neplatná stránka historie zákazníka.');validId(inquiryAfter.id);}
+  const clauses=['j.customer_id=?','j.deleted=0',workspaceJobScope()],args=[id,m.user_id];
+  // Explicit effective-role predicate also narrows role previews; no client-side-only filter.
+  if(!isManager){clauses.push("(j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) aa WHERE aa.value=?)) AND j.service_approval='confirmed'");args.push(m.user_id,m.user_id);}
+  if(chosen){clauses.push('j.discipline=?');args.push(chosen);}
+  if(after){clauses.push('(j.updated_at<? OR (j.updated_at=? AND j.id<?))');args.push(after.updatedAt,after.updatedAt,after.id);}
+  const includePhotos=features.drivePhotos!==false,includeFinancial=isManager&&features.finances!==false;
+  const photoProjection=includePhotos?"(SELECT COUNT(*) FROM service_photos sp WHERE sp.job_id=j.id AND sp.status='ready' AND sp.gallery_category IS NOT NULL)"+(features.googleDrive!==false&&env.WORKSPACE_ORGANIZATION_DISCIPLINE!=='garden'?"+(SELECT COUNT(*) FROM job_photos jp WHERE jp.job_id=j.id AND jp.status='complete')":""):"0";
+  const moneyScope="r.job_id=j.id AND (r.discipline=COALESCE(j.discipline,'irrigation') OR r.discipline IS NULL)";
+  const financeProjection=includeFinancial?",(SELECT COALESCE(SUM(json_extract(r.data,'$.amountMinor')),0) FROM office_records r WHERE "+moneyScope+" AND r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income') AS received_minor,(SELECT COALESCE(SUM(MAX(0,json_extract(r.data,'$.amountMinor')-json_extract(r.data,'$.paidMinor'))),0) FROM office_finance r WHERE "+moneyScope+" AND r.kind='bill' AND r.status<>'void' AND json_extract(r.data,'$.direction')='income') AS outstanding_minor":"";
+  const jobs=features.jobs===false||inquiryAfter?[]:await all(env.DB,"SELECT j.id,j.title,j.job_type,j.status,j.due_date,j.updated_at,j.discipline,j.address,pr.date AS service_date,("+photoProjection+") AS photo_count"+financeProjection+" FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE "+clauses.join(' AND ')+" ORDER BY j.updated_at DESC,j.id DESC LIMIT "+(pageSize+1),...args);
+  const items=jobs.slice(0,pageSize).map(j=>({id:j.id,title:j.title,jobType:j.job_type,status:j.status,dueDate:j.due_date,updatedAt:j.updated_at,discipline:j.discipline,address:j.address,serviceDate:j.service_date||null,photoCount:j.photo_count||0,...(includeFinancial&&j.received_minor!==null?{receivedMinor:j.received_minor,outstandingMinor:j.outstanding_minor}: {})}));
+  // The inquiry directory contains public and manually entered requests; use the same license policy as its own endpoint.
+  let inquiries=[],nextInquiryCursor=null;
+  if(isManager&&features.inquiries!==false&&!after){
+   const license=d=>"EXISTS(SELECT 1 FROM workspace_organizations o JOIN workspace_organization_policies p ON p.organization_id=o.id WHERE o.discipline='"+d+"' AND p.active=1 AND p.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000)";
+   const inquiryScope="(NOT EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) OR ((category='irrigation' AND "+license('irrigation')+") OR (category='garden' AND "+license('garden')+") OR (category='both' AND "+license('irrigation')+" AND "+license('garden')+")))";
+   const rows=await all(env.DB,"SELECT id,public_number,status,category,service_type,created_at FROM inquiry_directory WHERE customer_id=? AND "+inquiryScope+(chosen?" AND category IN (?,'both')":"")+(inquiryAfter?' AND (created_at<? OR (created_at=? AND id<?))':'')+" ORDER BY created_at DESC,id DESC LIMIT "+(pageSize+1),id,...(chosen?[chosen]:[]),...(inquiryAfter?[inquiryAfter.createdAt,inquiryAfter.createdAt,inquiryAfter.id]:[]));
+   inquiries=rows.slice(0,pageSize).map(r=>({id:r.id,number:r.public_number,status:r.status,category:r.category,serviceType:r.service_type,createdAt:r.created_at}));
+   const lastInquiry=inquiries.at(-1);if(rows.length>pageSize)nextInquiryCursor=JSON.stringify({createdAt:lastInquiry.createdAt,id:lastInquiry.id});
+  }
+  if((await one(env.DB,'SELECT role FROM members WHERE user_id=?',m.user_id))?.role!==m.role)fail(403,'Oprávnění se změnila. Obnovte přístup.');
+  const last=items.at(-1);return json({jobs:items,inquiries,nextInquiryCursor,hasInquiries:isManager&&features.inquiries!==false,hasFinancialHistory:includeFinancial,nextCursor:jobs.length>pageSize?JSON.stringify({updatedAt:last.updatedAt,id:last.id}):null});
  }
  const match=path.match(/^\/api\/customers\/([-\w]{1,100})$/);if(!match)fail(404,'Zákazník nebyl nalezen.');const id=match[1],find=()=>one(env.DB,'SELECT c.*,(SELECT json_group_array(cd.discipline) FROM customer_disciplines cd WHERE cd.customer_id=c.id) AS disciplines FROM customers c WHERE c.id=? AND c.deleted=0 AND '+scope,id,m.user_id);
  if(method==='GET'){const row=await find();if(!row)fail(404,'Zákazník nebyl nalezen nebo k němu nemáte přístup.');const gardens=h.features?.gardens===false?[]:await all(env.DB,'SELECT g.id,g.name,g.address,g.version,g.customer_id FROM gardens g JOIN customers c ON c.id=g.customer_id WHERE c.id=? AND c.deleted=0 AND g.deleted=0 AND '+scope+' ORDER BY g.name COLLATE NOCASE,g.id',id,m.user_id);return json({customer:{...dto(row),gardens:(await gardenAddressLinks(env,m,gardens,{all,features:h.features||{}})).map(({customer_id,...g})=>g)}});}

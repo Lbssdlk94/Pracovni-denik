@@ -16,6 +16,7 @@ export async function handleDispatch(request,env,m,h){
  const projection="c.*, CASE WHEN c.kind='direct' THEN (SELECT p.name FROM dispatch_members dm JOIN members p ON p.user_id=dm.user_id WHERE dm.conversation_id=c.id AND dm.user_id<>? LIMIT 1) END AS peer_name";
  const unread="(SELECT count(*) FROM dispatch_messages msg WHERE msg.conversation_id=c.id AND msg.author_id<>? AND NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=msg.id AND dr.user_id=?))";
  const receiptProjection="CASE WHEN msg.author_id=? THEN (SELECT count(*) FROM dispatch_reads dr JOIN members reader ON reader.user_id=dr.user_id WHERE dr.message_id=msg.id AND reader.user_id<>msg.author_id AND "+dispatchScope('reader')+" AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=reader.user_id))) ELSE 0 END AS read_count";
+ const foldSQL=column=>[...('ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽĂÂÎȘȚŞŢ')].reduce((value,ch)=>"replace("+value+",'"+ch+"','"+ch.toLocaleLowerCase('cs')+"')",'lower('+column+')');
  const directScope=()=>m._workspace?url.searchParams.get('discipline')||m._workspace.selectedDiscipline:'local';
  const eligible=(discipline,id)=>read("SELECT actor.user_id FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id=? AND "+dispatchScope(),discipline,id);
  const directDiscipline=()=>{const d=directScope();if(!['local','irrigation','garden'].includes(d)||m._workspace&&d==='local')fail(400,'Vyberte pracovní obor.');return d;};
@@ -52,11 +53,23 @@ export async function handleDispatch(request,env,m,h){
  };
  const respond=v=>{const r=json(v);r.headers.set('cache-control','no-store');return r;};
  if(!['owner','administrator','admin','worker','reader'].includes(m.role))fail(403,'Dispečink není dostupný.');
+ // Resolve notification/search deep links with the same current membership gate as reads.
+ if(path==='/api/dispatch/conversations/target'&&method==='GET'){
+  const mid=url.searchParams.get('messageId');if(!idOk(mid))fail(400,'Vyberte zprávu.');
+  const anchor=await read("SELECT msg.id,msg.conversation_id,msg.created_at FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=? AND "+dispatchAccess,mid,actor);
+  if(!anchor)fail(404,'Zpráva není dostupná.');
+  const c=await read("SELECT "+projection+","+unread+" AS unread_count FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,actor,actor,actor,anchor.conversation_id,actor);
+  if(!c)fail(404,'Zpráva není dostupná.');
+  const result=await rows("SELECT msg.*,author.name AS author_name,"+receiptProjection+" FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND "+dispatchAccess+" AND (msg.created_at<? OR (msg.created_at=? AND msg.id<=?)) ORDER BY msg.created_at DESC,msg.id DESC LIMIT 51",actor,c.id,actor,anchor.created_at,anchor.created_at,mid);
+  if(!result.some(r=>r.id===mid))fail(404,'Zpráva není dostupná.');
+  const page=result.slice(0,50),last=page.at(-1);
+  return respond({conversation:dto(c),messages:await Promise.all(page.map(message)),nextCursor:result.length>50?btoa(JSON.stringify([last.created_at,last.id])):null});
+ }
  if(path==='/api/dispatch/conversations/people'&&method==='GET'){
   const discipline=directDiscipline();
   if(!await eligible(discipline,actor))fail(403,'K oboru nemáte přístup.');
   const q=(url.searchParams.get('q')||'').trim().slice(0,100);
-  const people=await rows("SELECT actor.user_id AS id,actor.name FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id<>? AND "+dispatchScope()+" AND instr(lower(actor.name),lower(?))>0 ORDER BY actor.name COLLATE NOCASE,actor.user_id LIMIT 100",discipline,actor,q);
+  const people=await rows("SELECT actor.user_id AS id,actor.name FROM members actor CROSS JOIN (SELECT ? AS discipline) c WHERE actor.user_id<>? AND "+dispatchScope()+" AND instr("+foldSQL("actor.name")+",?)>0 ORDER BY actor.name COLLATE NOCASE,actor.user_id LIMIT 100",discipline,actor,q.toLocaleLowerCase('cs'));
   return respond({people});
  }
  if(path==='/api/dispatch/conversations/direct'&&method==='POST'){
@@ -111,7 +124,7 @@ export async function handleDispatch(request,env,m,h){
   if(!await read("SELECT c.id FROM dispatch_conversations c WHERE c.id=? AND "+dispatchAccess,cid,actor))fail(404,'Konverzace není dostupná.');
   const q=(url.searchParams.get('q')||'').trim().slice(0,100);
   if(kind==='search'&&!q)return respond({messages:[]});
-  const found=await rows("SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND "+dispatchAccess+(kind==='pinned'?" AND EXISTS(SELECT 1 FROM dispatch_pins p WHERE p.message_id=msg.id)":" AND instr(lower(msg.body),lower(?))>0")+" ORDER BY msg.created_at DESC,msg.id DESC LIMIT 50",cid,actor,...(kind==='search'?[q]:[]));
+  const found=await rows("SELECT msg.*,author.name AS author_name FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN members author ON author.user_id=msg.author_id WHERE c.id=? AND "+dispatchAccess+(kind==='pinned'?" AND EXISTS(SELECT 1 FROM dispatch_pins p WHERE p.message_id=msg.id)":" AND instr("+foldSQL("CASE WHEN substr(msg.body,1,20)='[dispatch-urgent:v1]' THEN CASE WHEN (substr(msg.body,22,17) IN ('[dispatch-job:v1:','[dispatch-job:v2:') OR substr(msg.body,22,18)='[dispatch-file:v1:') THEN substr(msg.body,22+instr(substr(msg.body,22),char(10))) ELSE substr(msg.body,22) END WHEN (substr(msg.body,1,17) IN ('[dispatch-job:v1:','[dispatch-job:v2:') OR substr(msg.body,1,18)='[dispatch-file:v1:') THEN substr(msg.body,instr(msg.body,char(10))+1) ELSE msg.body END")+",?)>0")+" ORDER BY msg.created_at DESC,msg.id DESC LIMIT 50",cid,actor,...(kind==='search'?[q.toLocaleLowerCase('cs')]:[]));
   const results=await Promise.all(found.map(message));return respond({messages:kind==='search'?results.filter(r=>r.text.toLocaleLowerCase('cs').includes(q.toLocaleLowerCase('cs'))):results});
  }
  const acknowledge=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages\/([-\w]{1,100})\/acknowledge$/);
@@ -187,7 +200,7 @@ export async function handleDispatch(request,env,m,h){
  if(jobPicker&&method==='GET'){
   if(h.features?.jobs===false)fail(403,'Zakázky jsou vypnuté.');
   const q=(url.searchParams.get('q')||'').trim().slice(0,100);
-  const jobs=await rows("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline) AND instr(lower(j.title),lower(?))>0 ORDER BY j.due_date DESC,j.id LIMIT 50",jobPicker[1],actor,actor,q);
+  const jobs=await rows("SELECT j.id,j.title,j.due_date,j.planned_start,j.status FROM jobs j CROSS JOIN dispatch_conversations c WHERE c.id=? AND "+dispatchAccess+" AND "+workspaceJobScope()+" AND j.deleted=0 AND (c.discipline='local' OR c.discipline=j.discipline) AND instr("+foldSQL("j.title")+",?)>0 ORDER BY j.due_date DESC,j.id LIMIT 50",jobPicker[1],actor,actor,q.toLocaleLowerCase('cs'));
   return respond({jobs:jobs.map(j=>({id:j.id,title:j.title,dueDate:j.due_date,plannedStart:j.planned_start,status:j.status}))});
  }
  const match=path.match(/^\/api\/dispatch\/conversations\/([-\w]{1,100})\/messages$/);

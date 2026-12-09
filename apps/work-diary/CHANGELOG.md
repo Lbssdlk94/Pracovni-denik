@@ -1,6 +1,13 @@
 # Změny webové aplikace
 
-## 0.8.9 – QR a čárové kódy (k revizi, nenasazeno)
+## 0.9.0 – Sjednocení a optimalizace aplikace (k revizi, nenasazeno)
+
+- Úvodní přehled podle role, povinnosti ze stávajících záznamů a přímé akce technika.
+- Propojené detaily zakázek a zákazníků, Dispečink, uspořádaná nastavení.
+- Rychlejší načítání, viditelná offline fronta a zachované původní účetní/skladové transakce.
+- [Dokumentace vydání](docs/RELEASE-WEB-0.9.0.md).
+
+## 0.8.9 – QR a čárové kódy (PR #58 sloučen, nenasazeno)
 
 - Správa více kódů materiálu a vlastní QR štítky.
 - Skenování při výběru materiálu a ruční alternativa, vazba na stávající skladové pohyby.

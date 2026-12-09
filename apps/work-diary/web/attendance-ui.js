@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=barcode-v089';
+import {getLocale} from './i18n.js?v=unified-v090';
 import {attendanceControlsMarkup,attendanceIssueLabels,payrollMarkup,bindAttendanceV087} from './attendance-v087-ui.js?v=attendance-v087';
 import {attendanceMonthMarkup,attendanceMonthModel,attendanceBreaksForDay} from './attendance-month.js?v=attendance-v087';
 import {attendanceLocal,attendanceInstant,attendanceDayBounds,attendanceDuration,attendanceHours,attendanceOverview} from './attendance-model.js?v=workspace-roles-v1';
@@ -88,5 +88,11 @@ export function createAttendanceUI({db,esc,getSession,showModal,closeModal,toast
  }
  function paintOverview(){const root=document.querySelector('#overview-attendance-slot');if(!root)return;root.innerHTML=overviewMarkup();for(const b of root.querySelectorAll('[data-home-punch]'))b.onclick=()=>punch(b.dataset.homePunch);}
  async function mountOverview(){if(!document.querySelector('#overview-attendance-slot'))return;paintOverview();const me=getSession()?.user.id;if(!me)return;const currentMonth=attendanceLocal(Date.now()).slice(0,7);if(userId!==me||month!==currentMonth||dataActor!==actor()){if(punching)return;epoch++;flight=null;data=null;userId=me;month=currentMonth;}await load();}
- return {markup,bind,clear,refresh:load,paintOverview,mountOverview};
+ async function focusObligation(route={}){
+  if(route.month&&/^\d{4}-\d{2}$/.test(route.month))month=route.month;
+  userId=manager()&&route.userId?route.userId:(manager()?'all':getSession()?.user.id||'');
+  await load();if(flight)await flight;
+  const exact=route.recordId&&[...document.querySelectorAll('[data-pending-shift-edit],[data-attendance-manager-delete],[data-attendance-delete],[data-attendance-correction],[data-correction-id]')].find(e=>Object.values(e.dataset).includes(route.recordId));const target=exact?.closest('.attendance-row')||document.querySelector('.attendance-review-queue')||document.querySelector('[data-attendance-issues]')||document.querySelector('.attendance-month-board');target?.scrollIntoView({block:'start'});
+ }
+ return {markup,bind,clear,refresh:load,paintOverview,mountOverview,focusObligation};
 }

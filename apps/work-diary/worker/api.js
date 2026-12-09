@@ -14,6 +14,7 @@ import {handleJobPayments} from './job-payments.js';
 import {handleChecklistCompletion} from './checklist-completion.js';
 import {handleTeamOffice} from './team-office.js';
 import {handleDashboard} from './dashboard.js';
+import {handleObligations} from './obligations.js';
 import {validateRolePreviewRequest,denyRolePreviewMutation} from './role-preview.js';
 import {passwordOnly,handleLocalPublicAuth,handleLocalSelf,handleLocalAccounts} from './local-auth.js';
 import {handleWorkspaceTransfer} from './workspace-transfer.js';
@@ -340,6 +341,7 @@ async function workspaceRawApi(request,env,ctx){
     if(/^\/api\/jobs\/[-\w]+\/handoffs$/.test(path)){const {features}=await featureSettingsOnce();if(!features.jobs)fail(403,'Zakázky jsou vypnuté.');const response=await handleJobHandoffs(request,env,m,{body,fail,json,validId,cleanText});if(method!=='GET')deliver();return response;}
     if(path==='/api/jobs/schedule'){const {features}=await featureSettingsOnce();if(!features.jobs)fail(403,'Zakázky jsou vypnuté.');const response=await handleJobPlanner(request,env,m,{body,fail,json,validId});deliver();return response;}
     if(/^\/api\/jobs\/[-\w]{1,100}\/time(?:\/|$)/.test(path)){await runAttendanceRules(env,{reminders:false});const {features}=await featureSettingsOnce();if(!features.jobs||features.attendance===false)fail(403,'Pracovní doba vyžaduje zakázky a docházku.');const response=await handleJobTime(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,features});if(method!=='GET')deliver();return response;}
+    if(path==='/api/obligations'&&method==='GET'){const {features}=await featureSettingsOnce();return await handleObligations(request,env,m,{all,one,json,fail,body,execute,features,timeTracking:true});}
     if(path==='/api/overview'&&method==='GET'){const {features}=await featureSettingsOnce();return await handleDashboard(request,env,m,{all,one,json,fail,body,execute,features,timeTracking:true});}
     if(path==='/api/preferences/language'||/^\/api\/jobs\/[-\w]{1,100}\/translation$/.test(path)){const {features}=await featureSettingsOnce();return await handleLanguage(request,env,m,{json,fail,body,features});}
     if(path==='/api/checklists/completion-rules'||/^\/api\/jobs\/[-\w]{1,100}\/checklist-completion(?:\/(?:exception|remind))?$/.test(path)){const {features}=await featureSettingsOnce();if(features.jobs===false)fail(403,'Zakázky jsou vypnuté.');return await handleChecklistCompletion(request,env,m,{body,fail,json,validId,cleanText,features});}

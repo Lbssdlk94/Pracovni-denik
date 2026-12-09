@@ -101,7 +101,7 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
 export function cashPaymentsMarkup(data,esc,{canManage=false}={}){
  const balances=data.balances||[],handover=data.handover||[];
  return '<p class="office-explanation">Hotovost u techniků jsou přijaté peníze zákazníků. Předání firmě je interní přesun a nezvyšuje příjmy.</p>'+
- '<h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>[text(r.ownerName,esc),company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
+ '<h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>['<span data-no-i18n data-cash-user="'+esc(r.ownerId)+'" data-cash-discipline="'+esc(r.discipline)+'">'+text(r.ownerName,esc)+'</span>',company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
  '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Datum převzetí','Poznámka','Akce'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':'Čeká na převzetí',r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc),canManage&&r.status==='pending'?'<button type="button" class="btn small" data-cash-confirm="'+i+'">Potvrdit převzetí</button>':'—']),esc)+'<div data-cash-editor></div>';
 }
 export function terminalPaymentsMarkup(data,esc,{canManage=false}={}){
@@ -113,13 +113,13 @@ export function terminalPaymentsMarkup(data,esc,{canManage=false}={}){
 
 // This view uses the server's assigned-user and company scopes. Switching account,
 // workspace or role discards the asynchronous result before it can reveal balances.
-export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMonth=()=>today().slice(0,7),onChanged=()=>{},signal,personal=false}){
+export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMonth=()=>today().slice(0,7),onChanged=()=>{},signal,personal=false,focusTarget=null}){
  if(!root)return;
  const who=scope(getSession),canManage=()=>manage(getSession)&&!personal;
  const live=()=>{if(who!==scope(getSession)||!visible(getSession)||(!personal&&!canManage())){if(root.isConnected)root.replaceChildren();return false;}return root.isConnected&&!signal?.aborted;};
  if(!live())return;
  const permittedDisciplines=new Set(getSession()?.workspace?.disciplines||[]);
- let cash=null,terminal=null,generation=0,selectedCompany='all',date=getMonth()===today().slice(0,7)?today():getMonth()+'-01';
+ let cash=null,terminal=null,generation=0,focusPending=focusTarget,selectedCompany='all',date=getMonth()===today().slice(0,7)?today():getMonth()+'-01';
  root.innerHTML='<section><h2>Pokladna technika</h2><p role="status" data-cash-note></p><div data-cash-body></div></section>'+ (canManage()?'<section><h2>Uzávěrka platebního terminálu</h2><label class="field">Den uzávěrky'+dateInput(date,esc)+'</label><p role="status" data-terminal-note></p><div data-terminal-body></div></section>':'')+
  '<button class="btn small" type="button" data-payments-reload>Obnovit pokladnu</button>';
  if(canManage()){
@@ -132,6 +132,7 @@ export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMo
  const paintCash=()=>{
   if(!live()||!cash)return;
   const data={...cash,balances:filterRows(cash.balances),handover:filterRows(cash.handover)};cashHost.innerHTML=cashPaymentsMarkup(data,esc,{canManage:canManage()&&cash.canManage});
+  if(focusPending){const target=[...cashHost.querySelectorAll('[data-cash-user]')].find(v=>v.dataset.cashUser===focusPending.userId&&(!focusPending.discipline||v.dataset.cashDiscipline===focusPending.discipline));if(target)target.closest('tr')?.scrollIntoView({block:'center'});focusPending=null;}
   cashHost.querySelectorAll('[data-cash-handover]').forEach(b=>b.onclick=()=>cashEditor(data.balances[Number(b.dataset.cashHandover)]));
   cashHost.querySelectorAll('[data-cash-confirm]').forEach(b=>b.onclick=()=>confirmCash(data.handover[Number(b.dataset.cashConfirm)]));
  };

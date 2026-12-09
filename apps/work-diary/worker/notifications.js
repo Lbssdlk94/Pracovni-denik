@@ -71,6 +71,29 @@ export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){co
   await notificationRun(db,"UPDATE push_deliveries SET state=?,next_attempt_at=?,last_error=?,lease_until=0,lease_token=NULL WHERE id=? AND lease_token=?",status>=200&&status<300?'sent':'pending',Date.now()+Math.min(3600000,30000*2**row.attempts),status>=200&&status<300?'':String(status)+':'+reason,deliveryId,token);
  }));}
 }
+// A target contains only IDs already authorised by notificationAccess; destination modules
+// independently recheck access before showing any details.
+function notificationTarget(row){
+ const kind=row.kind,id=row.resource_id;
+ if(kind==='dispatch_message')return {page:'dispatch',recordId:id};
+ if(kind.startsWith('job_'))return {page:'jobs',jobId:id};
+ if(kind==='vehicle_deadline')return {page:'vehicles',recordId:id};
+ if(kind.startsWith('inquiry_'))return {page:'inquiries',recordId:id};
+ if(kind==='stock_alert'){
+  if(row.target_job_id)return {page:'jobs',jobId:row.target_job_id};
+  const warehouseId=row.target_warehouse_id;
+  const prefix='balance:'+warehouseId+':';
+  if(warehouseId&&id.startsWith(prefix))return {page:'stock',warehouseId,recordId:id.slice(prefix.length),filter:'shortages'};
+  if(id.startsWith('inventory:'))return {page:'stock',warehouseId,recordId:id.slice(10),filter:'inventories'};
+  if(id.startsWith('request:'))return {page:'stock',warehouseId,recordId:id.slice(8),filter:'requests'};
+  return {page:'stock',warehouseId,filter:'shortages'};
+ }
+ if(kind.startsWith('attendance_')){
+  const month=row.target_shift_start?new Date(row.target_shift_start).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}).slice(0,7):undefined;
+  return {page:'attendance',recordId:id,userId:row.target_user_id||(kind==='attendance_start_reminder'?id:undefined),month};
+ }
+ return null;
+}
 export async function handleNotifications(request,env,m,h){
  const notificationFeatureGate=notificationGate(h.features||normalizeFeatures({vehicles:false}))+(h.features?.dispatch===false?" AND n.kind<>'dispatch_message'":"");
  const {body,fail,json,one,all,execute}=h,url=new URL(request.url),path=url.pathname,method=request.method;
@@ -79,9 +102,9 @@ export async function handleNotifications(request,env,m,h){
  if(path==='/api/notifications'&&method==='GET'){
   const cursor=url.searchParams.get('before');if(cursor&&(!/^\d{1,16}:[a-f0-9]{32}$/.test(cursor)||!Number.isSafeInteger(Number(cursor.split(':')[0]))))fail(400,'Neplatná stránka upozornění.');
   const filter=cursor?' AND (n.created_at<? OR (n.created_at=? AND n.id<?))':'',args=cursor?[Number(cursor.split(':')[0]),Number(cursor.split(':')[0]),cursor.split(':')[1]]:[];
-  const rows=await all(env.DB,`SELECT n.* FROM notifications n WHERE n.user_id=? AND ${notificationAccess} AND ${notificationFeatureGate}${filter} ORDER BY n.created_at DESC,n.id DESC LIMIT 51`,m.user_id,...args),list=rows.slice(0,50),last=list.at(-1);
+  const rows=await all(env.DB,`SELECT n.*,sa.warehouse_id AS target_warehouse_id,sa.job_id AS target_job_id,COALESCE(ac.user_id,sh.user_id) AS target_user_id,COALESCE(sh.start_at,ac.proposed_start_at,ac.created_at) AS target_shift_start FROM notifications n LEFT JOIN stock_alerts sa ON n.kind='stock_alert' AND sa.id=n.resource_id LEFT JOIN attendance_corrections ac ON n.kind IN ('attendance_request','attendance_review') AND ac.id=n.resource_id LEFT JOIN attendance_shifts sh ON ((n.kind IN ('attendance_missing_departure','attendance_end_reminder') AND sh.id=n.resource_id) OR (ac.id IS NOT NULL AND sh.id=ac.shift_id)) WHERE n.user_id=? AND ${notificationAccess} AND ${notificationFeatureGate}${filter} ORDER BY n.created_at DESC,n.id DESC LIMIT 51`,m.user_id,...args),list=rows.slice(0,50),last=list.at(-1);
   const count=await one(env.DB,`SELECT COUNT(*) AS count FROM notifications n WHERE n.user_id=? AND n.read_at IS NULL AND ${notificationAccess} AND ${notificationFeatureGate}`,m.user_id);
-  return json({notifications:list.map(r=>({id:r.id,kind:r.kind,resourceId:r.resource_id,title:r.title,body:r.body,createdAt:r.created_at,readAt:r.read_at})),unread:count.count,nextCursor:rows.length>50?last.created_at+':'+last.id:null});
+  return json({notifications:list.map(r=>({id:r.id,kind:r.kind,resourceId:r.resource_id,title:r.title,body:r.body,createdAt:r.created_at,readAt:r.read_at,target:notificationTarget(r)})),unread:count.count,nextCursor:rows.length>50?last.created_at+':'+last.id:null});
  }
  if(path==='/api/notifications/read'&&method==='POST'){
   const b=await body(request,4000);if(b.all!==true&&(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50||b.ids.some(id=>typeof id!=='string'||!/^([a-f0-9]{32})$/.test(id))))fail(400,'Vyberte upozornění.');

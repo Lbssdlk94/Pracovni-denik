@@ -1,0 +1,29 @@
+/* Shared, read-only history and section shortcuts on the approved detail cards. */
+#modal .customer-history-row{background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:12px;padding:12px;margin:8px 0;min-width:0}
+#modal .customer-history-row p{margin:4px 0;color:var(--pd-muted);font-size:13px;overflow-wrap:anywhere}
+#modal .customer-history-row .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#modal .customer-history-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#modal .customer-history-heading strong{overflow-wrap:anywhere;min-width:0;flex:1}
+#modal .customer-history-finance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#modal .customer-history-finance span{border-radius:10px;padding:8px;background:var(--pd-sage-soft);font-size:12px;min-width:0;overflow-wrap:anywhere}
+#modal .customer-history-finance strong{display:block;font-size:14px;color:var(--pd-text);margin-top:3px}
+.job-workspace-nav{display:flex;gap:6px;min-width:0;flex-wrap:wrap;margin:12px 0}
+.job-workspace-nav .btn{min-height:42px;display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:7px 10px}
+.job-workspace-nav .interface-icon{width:17px;height:17px;flex-shrink:0}
+.jobs-attention-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.job-document-section,[data-job-checklist-progress]{scroll-margin-top:78px}
+@media(max-width:760px){
+ .job-workspace-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .job-workspace-nav .btn{white-space:normal;text-align:start;min-width:0;max-width:100%}
+}
+@media(min-width:1000px){
+ dialog#modal:has([data-customer-view]){width:min(900px,calc(100vw - 64px));max-width:calc(100vw - 64px)}
+ #modal .customer-profile-sections{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+ #modal .customer-profile-section:has([data-customer-history]),#modal .customer-profile-sections>.note-box{grid-column:1/-1}
+ #modal [data-customer-history]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px}
+ #modal [data-customer-history]>:is(h3,.mini-empty,[data-history-more]){grid-column:1/-1}
+ #modal [data-customer-history] .customer-history-row{margin:0}
+}
+#modal .job-history-event{display:grid;gap:4px;padding:10px 12px;margin:7px 0;border:1px solid var(--pd-gray);border-radius:12px;background:var(--pd-surface);min-width:0}
+#modal .job-history-event small{color:var(--pd-muted)}
+#modal .job-history-event p{margin:0;overflow-wrap:anywhere}
