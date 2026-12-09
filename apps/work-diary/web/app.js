@@ -1,7 +1,7 @@
 import {createPricingUI} from './pricing-ui.js?v=pricing-v084';
 import {createStockUI} from './stock-ui.js?v=referrals-v097';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=referrals-v097';
+import {createReleaseNotes} from './release-notes.js?v=mobile-material-v098';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
 import {getLocale} from './i18n.js?v=referrals-v097';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
@@ -9,18 +9,18 @@ import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgra
 installFeedback();
 import {mountLanguageControls} from './i18n.js?v=referrals-v097';
 import {createCompaniesUI} from './companies-ui.js?v=referrals-v097';
-import {createFormsUI} from './forms-ui.js?v=referrals-v097';
+import {createFormsUI} from './forms-ui.js?v=mobile-material-v098';
 import {createDispatchUI} from './dispatch-ui.js?v=referrals-v097';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
 import {createTeamOfficeUI} from './team-office-ui.js?v=referrals-v097';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=referrals-v097';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=login-recovery-v098';
 import {createAccountUI} from './local-auth-ui.js?v=referrals-v097';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=referrals-v097';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=login-recovery-v098';
 import {createOverviewUI} from './overview-ui.js?v=unified-v090';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {createVehiclesUI} from './vehicles-ui.js?v=referrals-v097';
@@ -40,12 +40,12 @@ import {createMaterialsUI} from './materials-ui.js?v=referrals-v097';
 import {createReminderSettingsUI} from './reminder-settings-ui.js?v=referrals-v097';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {createSubscriptionsUI} from './subscriptions-ui.js?v=referrals-v097';
-import {createServiceWorkUI} from './service-work-ui.js?v=referrals-v097';
+import {createServiceWorkUI} from './service-work-ui.js?v=mobile-material-v098';
 import {createCustomersUI} from './customers-ui.js?v=referrals-v097';
 import {createNotificationsUI} from './notifications-ui.js?v=referrals-v097';
 import {createInquiriesUI} from './inquiries-ui.js?v=referrals-v097';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=referrals-v097';
+import {createJobsUI} from './jobs-ui.js?v=mobile-material-v098';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
 import {createAttendanceUI} from './attendance-ui.js?v=referrals-v097';
 import {createAccessUI} from './access-ui.js?v=referrals-v097';
@@ -58,7 +58,7 @@ import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1'
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=referrals-v097';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
-import * as db from './cloud.js?v=hotfix-v094';
+import * as db from './cloud.js?v=login-recovery-v098';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
 import {preparePhoto,annotatedPhoto,download,blobToDataURL} from './export.js?v=workspace-roles-v1';
 
@@ -456,7 +456,7 @@ function queueAncillaryRefresh(includeRecords=['home','editor'].includes(page)){
   const results=await Promise.allSettled([refreshPhotos?db.refreshRecords({reconnect:false}):Promise.resolve(records),db.syncPendingChanges()]);
   if(generation!==sessionGeneration||!sessionInfo)return;
   const denied=results.find(r=>r.status==='rejected'&&r.reason.status===401);
-  if(denied){await db.lockSession();sessionInfo=null;clearURLs();showLogin(denied.reason);return;}
+  if(denied){await db.lockSession({sessionExpired:true});sessionInfo=null;clearURLs();showLogin(denied.reason);return;}
   records=results[0].status==='rejected'&&results[0].reason.status===403?[]:await db.getRecords();if(refreshPhotos){recordsLoading=false;recordsLoadError=results[0].status==='rejected'?results[0].reason.message:'';}
   serviceStats=await db.pendingSummary();
   if(generation!==sessionGeneration||!sessionInfo)return;
@@ -487,7 +487,7 @@ async function runSynchronization(){
   return true;
  }catch(error){
   if(generation!==sessionGeneration)return false;
-  if(error.status===401){await db.lockSession();sessionInfo=null;clearURLs();inviteText='';showLogin(error);return false;}
+  if(error.status===401){await db.lockSession({sessionExpired:true});sessionInfo=null;clearURLs();inviteText='';showLogin(error);return false;}
   if(error.status===403){connectionRecovery.stop();updateConnection('Změněný přístup · otevřete deník znovu');if(synchronizationShow)report(error);return false;}
   updateConnection(navigator.onLine?'Server nyní neodpovídá · zkouším obnovit spojení':'Offline · neodeslané změny zůstávají v telefonu');
   connectionRecovery.failed();if(synchronizationShow)report(error);return false;
@@ -540,7 +540,7 @@ function refreshStartupReferences(generation){
  ]).then(async results=>{
   if(generation!==sessionGeneration||!sessionInfo)return;
   const denied=results.find(result=>result.status==='rejected'&&result.reason.status===401);
-  if(denied){await db.lockSession();if(generation!==sessionGeneration)return;sessionInfo=null;clearURLs();showLogin(denied.reason);return;}
+  if(denied){await db.lockSession({sessionExpired:true});if(generation!==sessionGeneration)return;sessionInfo=null;clearURLs();showLogin(denied.reason);return;}
   if(results[0].status==='rejected'&&results[0].reason.status===403)gardens=[];
   if(results[1].status==='rejected'&&results[1].reason.status===403)zones=[];
   if(results.some(result=>result.status==='rejected')){updateConnection('Připojeno · část údajů čeká na obnovení');connectionRecovery.failed();}
@@ -578,7 +578,7 @@ async function start(){
   if(sessionInfo.user.role==='owner')legacyDb.getRecords().then(rows=>{if(generation===sessionGeneration)legacyRecords=rows.filter(r=>!records.some(other=>other.id===r.id));}).catch(()=>{});
  }catch(error){
   if(generation!==sessionGeneration)return;
-  if([401,403].includes(error.status)&&error.code!=='connection_timeout'){await db.lockSession().catch(()=>{});showLogin(error);return;}
+  if([401,403].includes(error.status)&&error.code!=='connection_timeout'){await db.lockSession({sessionExpired:error.status===401}).catch(()=>{});showLogin(error);return;}
   if(error.code==='local_storage'){startupError(error);return;}
   try{
    sessionInfo=await db.offlineSession();if(!sessionInfo){startupError(error);return;}page=new URLSearchParams(location.search).has('drive')?'settings':landingPage();
@@ -631,7 +631,7 @@ window.addEventListener('workspace-access-freeze',()=>{
 });
 window.addEventListener('workspace-access-reset',()=>{location.replace(location.pathname+location.search);});
 
-window.addEventListener('workspace-recovery-failed',event=>{app.innerHTML='<main class="login-page"><h1>Změněný přístup</h1><p role="alert">Neodeslanou práci se zatím nepodařilo zabezpečit. '+esc(event.detail.message)+'</p><p>Místní zápisy nebyly smazány. Přístup k nim je zablokovaný; připojte se a zkuste aplikaci znovu otevřít.</p><button class="btn" data-workspace-retry>Obnovit aplikaci</button></main>';app.querySelector('[data-workspace-retry]').onclick=()=>location.reload();});
+window.addEventListener('workspace-recovery-failed',event=>{app.innerHTML='<main class="login-page"><h1>Změněný přístup</h1><p role="alert">Neodeslanou práci se zatím nepodařilo zabezpečit. '+esc(event.detail.message)+'</p><p>Místní zápisy nebyly smazány. Přístup k nim je zablokovaný; připojte se a zkuste aplikaci znovu otevřít.</p><p>Přihlaste se původním účtem. Pokud se přístup skutečně změnil, obnovu neodeslaných zápisů musí připravit vlastník.</p><div class="actions"><a class="btn primary" href="?login=1">Přihlásit se znovu</a><button class="btn" data-workspace-retry>Obnovit aplikaci</button></div></main>';app.querySelector('[data-workspace-retry]').onclick=()=>location.reload();});
 
 window.addEventListener('workspace-capture-extra',event=>{if(dirty&&draft)event.detail.push({key:'shaft-editor:'+draft.id,record:{...draft,markers:draft.markers.map(value=>({...value}))}});for(const value of planUI.recoveryDrafts())event.detail.push({key:'plan-markers:'+value.gardenId,record:value});});
 
@@ -676,7 +676,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=documents-v085').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=mobile-material-v098').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

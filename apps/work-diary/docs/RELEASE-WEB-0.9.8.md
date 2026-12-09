@@ -1,0 +1,13 @@
+# Web 0.9.8 – Materiál v zakázce na telefonu
+
+V servisním protokolu a v pracovních výkazech otevřete **Přidat materiál** (nebo **Skenovat materiál**). U role Pracovník na telefonu vyberte výsledek podle názvu, kódu nebo kategorie, zkontrolujte položku a množství a potvrďte tlačítkem **Přidat materiál**. Samotné klepnutí na výsledek položku nezapíše. Metráž nabízí volby 1, 5, 10 a 25 m; lze také použít plus/minus nebo zadat desetinné množství. Přidané položky jsou na kartách s množstvím, skladem, cenou (podle oprávnění) a odebráním.
+
+Skenování, skladová rezervace/spotřeba, historické ceny ani oprávnění se nemění. Rozpracovaný zápis zásoby nemění. Správce a vlastník mají zachované dosavadní přidávání; Čtenář nic neupravuje. Přímý vstup do materiálu z průvodce technika nabízí uložení a návrat k zakázce. Na počítači zůstává okamžité přidání z hledaných výsledků jako dříve. Neobsahuje změnu produkčních dat, integrací ani databázové migrace.
+
+Ověření: izolovaný prohlížeč, syntetický katalog, šířky 320/360/390/430 px a desktop, výběr a explicitní přidání, rychlá metráž, změna množství, odebrání, absence vodorovného přetečení. Ověřen také skutečný průchod pracovníka v izolovaném prohlížeči: Zakázka → Materiál → výběr → množství → uložit a vrátit se; stejný materiál v dalších rozepsaných a novém výkazu, bez skladového pohybu při rozpracování. Fyzické telefony a kamera vyžadují pilot.
+
+## Bezpečné obnovení přihlášení
+- Vypršení relace při ověřování účtu vede k přihlašovací obrazovce a trvale uzamkne místní data do opětovného ověření původního účtu. Rozpracované záznamy a formuláře se automaticky neodstraňují.
+- Při skutečné změně oprávnění se zachová dosavadní šifrovaná obnova. Jestliže chybí klíč, místní zápisy zůstanou nedotčené a uzamčené i po obnovení stránky. Pokud je dostupný již ověřený veřejný klíč stejného pracovního prostoru, použije se k bezpečnému uložení balíčku.
+- Obrazovka Změněný přístup nabízí přihlášení původním účtem. Původní vlastník může v nastavení obnovy připravit chybějící klíč existujícím oprávněným postupem; existující soukromý klíč se nenahrazuje. Samostatný šifrovací klíč nastavený provozovatelem v tajných proměnných hostingu umožní první vytvoření bezpečného klíče při ověřeném vstupu do pracovního prostoru; privátní obnovu nadále smí provádět pouze původní vlastník. Starší zašifrované klíčenky se nemění. Jiný účet nesmí převzít rozpracované zápisy.
+- Izolovaně ověřeno: vypršení relace, opětovné ověření stejným účtem, místní formulář a zápis zachovány, skutečné zamítnutí bez klíče zůstane uzamčeno i po restartu, obnovení se zachovaným veřejným klíčem, oprávnění vlastníka. Na konkrétním telefonu nutné ověřit přihlášení v provozu. Nemažte data aplikace ani ji neodinstalovávejte.

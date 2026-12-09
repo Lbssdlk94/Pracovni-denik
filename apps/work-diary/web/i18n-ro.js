@@ -1,6 +1,21 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Bezpečné obnovení přihlášení":"Restabilirea sigură a autentificării",
+"Přihlaste se znovu původním účtem bez smazání neodeslané práce.":"Autentificați-vă din nou cu contul inițial fără a șterge lucrul nesincronizat.",
+"Obnovovací klíč je připravený. Znovu otevřete aplikaci na původním zařízení.":"Cheia de recuperare este pregătită. Redeschideți aplicația pe dispozitivul inițial.",
+"Obnovovací klíč není dostupný.":"Cheia de recuperare nu este disponibilă.",
+"Připravit obnovovací klíč":"Pregătește cheia de recuperare",
+"Chybí obnovovací klíč. Připraví ho původní vlastník společného prostoru.":"Lipsește cheia de recuperare. Proprietarul inițial al spațiului de lucru o poate pregăti.",
+"Přihlásit se znovu":"Autentifică-te din nou",
+"Přihlaste se původním účtem. Pokud se přístup skutečně změnil, obnovu neodeslaných zápisů musí připravit vlastník.":"Autentificați-vă cu contul inițial. Dacă accesul s-a schimbat într-adevăr, proprietarul trebuie să pregătească recuperarea înregistrărilor nesincronizate.",
+"Uložit materiál a vrátit se":"Salvează materialele și revino",
+"Materiál stačí uložit jednou. Další rozepsané výkazy a protokoly načtou společný podklad.":"Materialele se salvează o singură dată. Celelalte rapoarte și procese-verbale în lucru preiau baza comună.",
+"Snížit množství":"Redu cantitatea",
+"Zvýšit množství":"Mărește cantitatea",
+"Změnit":"Schimbă",
+"Materiál na telefonu":"Materiale pe telefon",
+"Vyberte položku, nastavte množství a potvrďte ji velkým tlačítkem.":"Selectați articolul, stabiliți cantitatea și confirmați cu butonul mare.",
 "Úspěšnost podle technického zdroje":"Rata de succes după sursa tehnică",
 "Technický zdroj:":"Sursă tehnică:",
 "ELSE NULL END ELSE NULL END":"ELSE NULL END ELSE NULL END",

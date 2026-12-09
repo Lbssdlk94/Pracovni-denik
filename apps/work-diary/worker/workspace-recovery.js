@@ -1,9 +1,15 @@
 import {driveOpen,driveSeal} from './drive-core.js';
 import {workspaceBase64,workspaceCipherHash,workspaceRecoveryAES,openWorkspaceRecoveryPart} from '../web/workspace-recovery-crypto.js';
 const wrKeyName = 'workspace-recovery-keyring';
+// Independent recovery wrapping secret. Existing Drive-wrapped keyrings stay
+// on their original key; never rotate or silently fall back for a new envelope.
+const wrEnvelopePrefix='wr1:';
+const wrSecretEnv=env=>({DRIVE_TOKEN_ENCRYPTION_KEY:env.WORKSPACE_RECOVERY_ENCRYPTION_KEY});
+async function wrSeal(env,value){return env.WORKSPACE_RECOVERY_ENCRYPTION_KEY?wrEnvelopePrefix+await driveSeal(wrSecretEnv(env),value,wrKeyName):await driveSeal(env,value,wrKeyName);}
+async function wrOpen(env,value){return value.startsWith(wrEnvelopePrefix)?driveOpen(wrSecretEnv(env),value.slice(wrEnvelopePrefix.length),wrKeyName):driveOpen(env,value,wrKeyName);}
 async function wrKeyring(env) {
   const row = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(wrKeyName).first();
-  return row ? driveOpen(env, row.value, wrKeyName) : null;
+  return row ? wrOpen(env,row.value) : null;
 }
 export async function ensureWorkspaceRecoveryKey(env) {
   const old = await wrKeyring(env);
@@ -13,13 +19,16 @@ export async function ensureWorkspaceRecoveryKey(env) {
   const privateKey = workspaceBase64(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey)));
   const id = (await workspaceCipherHash(new TextEncoder().encode(publicKey))).slice(0, 24);
   const value = {current: id, keys: {[id]: {publicKey, privateKey, createdAt: Date.now()}}};
-  await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value,version) VALUES(?,?,1)').bind(wrKeyName, await driveSeal(env, value, wrKeyName)).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO settings(key,value,version) VALUES(?,?,1)').bind(wrKeyName, await wrSeal(env,value)).run();
   return wrKeyring(env);
 }
-export async function workspaceRecoveryPublicInfo(env) {
+export async function workspaceRecoveryPublicInfo(env,{provision=false}={}) {
   const workspace = await env.DB.prepare('SELECT id FROM workspaces LIMIT 1').first();
   if (!workspace) return null;
-  const ring = await wrKeyring(env);
+  let ring = await wrKeyring(env);
+  // Deployment operator explicitly opted into first-time initialization by
+  // configuring the dedicated secret. Only authenticated /api/me invokes it.
+  if(!ring&&provision&&env.WORKSPACE_RECOVERY_ENCRYPTION_KEY)ring=await ensureWorkspaceRecoveryKey(env);
   if (!ring) return null;
   return {workspaceId: workspace.id, key: {id: ring.current, publicKey: ring.keys[ring.current].publicKey}};
 }
