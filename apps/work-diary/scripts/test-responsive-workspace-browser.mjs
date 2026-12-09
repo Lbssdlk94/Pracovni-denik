@@ -57,6 +57,7 @@ try{
     if(mr.x<0||mr.right>innerWidth+1)issues.push('workspace outside viewport '+JSON.stringify({left:mr.x,right:mr.right}));
     if(innerWidth>=1440&&Math.abs(innerWidth-mr.right)>3)issues.push('unused desktop main width '+(innerWidth-mr.right));
     if(innerWidth<=760){
+      const jobs=document.querySelector('#jobs');if(jobs&&['timeline','week','table','workload'].includes(jobs.dataset.activeView))issues.push('desktop-only view persists on mobile');
       for(const e of main.querySelectorAll(':scope > :not(.topbar,.role-preview,.job-side-panel)')){
        if(!e.getClientRects().length)continue;const r=e.getBoundingClientRect();
        if(r.left<mr.left-1||r.right>mr.right+1)issues.push('page child exceeds workspace '+(e.id||e.className));
