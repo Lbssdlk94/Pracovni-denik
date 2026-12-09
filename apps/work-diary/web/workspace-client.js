@@ -2,6 +2,14 @@ import {workspaceInventory,workspaceSameAccount,planWorkspaceReconciliation} fro
 import {sealWorkspaceRecovery} from './workspace-recovery-crypto.js?v=shared-directory-v1';
 
 const STORES=['records','gardens','services','serviceWork','defects'];
+// Only a public key pinned to the same, verified workspace can seal the local bundle.
+const workspaceId=session=>session?.workspace?.workspaceId||session?.recovery?.workspaceId||null;
+const usableRecovery=(info,id)=>!!id&&info?.workspaceId===id&&typeof info.key?.id==='string'&&!!info.key.id&&typeof info.key?.publicKey==='string'&&!!info.key.publicKey;
+async function recoveryFor(handlers,id,...cached){
+  if(cached.some(info=>usableRecovery(info,id)))return cached.find(info=>usableRecovery(info,id));
+  try{const info=await handlers.recoveryInfo();if(usableRecovery(info,id))return info;}catch{/* No key: keep the local work locked, never discard it. */}
+  return null;
+}
 
 export async function verifyWorkspaceInventory(send,inventory){
   const manifest={allowed:Object.fromEntries(STORES.map(store=>[store,[]])),requestedCounts:Object.fromEntries(STORES.map(store=>[store,inventory[store].length])),completeForRequestedIds:true,jobVersions:{}};
@@ -40,10 +48,11 @@ export function createWorkspaceClient(handlers){
     if(rebased){plan.resetSettings=true;plan.reduced=true;}
     if(plan.reduced||plan.revoked.length){
       const drafts=await handlers.captureDrafts();
-      const recovery=next.recovery||await handlers.recoveryInfo();
+      const entries=[...plan.revoked,...drafts.map(record=>({kind:'formDraft',record}))];
+      const id=workspaceId(next),recovery=entries.length?await recoveryFor(handlers,id,next.recovery,workspaceId(previous)===id?previous?.recovery:null):null;
       const archives=[];
-      handlers.beginReduction?.();
-      for(const entry of [...plan.revoked,...drafts.map(record=>({kind:'formDraft',record}))])archives.push(await sealWorkspaceRecovery(recovery,next.user.id,{originalIdentity:{userId:previous?.user?.id,installationId:previous?.installation?.id},...entry}));
+      await handlers.beginReduction?.();
+      for(const entry of entries)archives.push(await sealWorkspaceRecovery(recovery,next.user.id,{originalIdentity:{userId:previous?.user?.id,installationId:previous?.installation?.id},...entry}));
       await handlers.replace({plan,current:next,archives});
       await handlers.onReduced({archives:archives.length,rebased});
     }else if(!previous?.workspace)await handlers.replace({plan,current:next,archives:[]});
@@ -60,12 +69,13 @@ export function createWorkspaceClient(handlers){
       }).finally(()=>{flight=null;}),flight);
     },
     async revoke(session){
-      const recovery=await handlers.recoveryInfo();
-      if(!recovery?.workspaceId)return false;
+      let id=workspaceId(session),discovered=null;if(!id){try{discovered=await handlers.recoveryInfo();id=discovered?.workspaceId||null;}catch{}if(!id)return false;}
       const caches=await handlers.readCaches(),drafts=await handlers.captureDrafts(),archives=[];
-      handlers.beginReduction?.();
-      for(const store of STORES)for(const record of caches[store]||[])if(record.pending||record._pending)archives.push(await sealWorkspaceRecovery(recovery,session.user.id,{kind:store,record,originalIdentity:{userId:session.user.id,installationId:session.installation?.id}}));
-      for(const record of drafts)archives.push(await sealWorkspaceRecovery(recovery,session.user.id,{kind:'formDraft',record}));
+      const entries=STORES.flatMap(kind=>(caches[kind]||[]).filter(record=>record.pending||record._pending).map(record=>({kind,record})));
+      entries.push(...drafts.map(record=>({kind:'formDraft',record})));
+      const recovery=entries.length?await recoveryFor(handlers,id,session.recovery,discovered):null;
+      await handlers.beginReduction?.();
+      for(const entry of entries)archives.push(await sealWorkspaceRecovery(recovery,session.user.id,{...entry,originalIdentity:{userId:session.user.id,installationId:session.installation?.id}}));
       await handlers.replace({plan:{keep:Object.fromEntries(STORES.map(store=>[store,[]])),resetSettings:true,reduced:true},current:null,archives});
       try{await handlers.onReduced({archives:archives.length,revoked:true});}
       catch(error){if(error?.code!=='workspace_reload')throw error;} // Already handled by the host callback.

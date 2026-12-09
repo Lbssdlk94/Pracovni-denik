@@ -53,3 +53,24 @@ test('encryption failure never falsely reports successful recovery or erases ori
  const client=createWorkspaceClient({readCaches:async()=>caches,readSeen:async()=>({}),send:manifestSend(current,()=>false),captureDrafts:async()=>[],recoveryInfo:async()=>null,replace:async()=>{replaced=true;}});
  await assert.rejects(client.reconcile(previous,current),/klíč/);assert.equal(replaced,false);assert.equal(caches.records[0]._pending,true);
 });
+
+test('Empty revoked workspace can be locked and cleared without creating a recovery key',async()=>{
+ const previous=session();let replacement;const events=[];
+ const client=createWorkspaceClient({readCaches:async()=>empty(),captureDrafts:async()=>[],recoveryInfo:async()=>null,beginReduction:async()=>{events.push('lock');},replace:async value=>{events.push('replace');replacement=value;},onReduced:async()=>{}});
+ assert.equal(await client.revoke(previous),true);assert.deepEqual(events,['lock','replace']);assert.equal(replacement.current,null);assert.equal(replacement.archives.length,0);
+});
+test('A missing recovery key leaves all pending work untouched and invokes the protective lock',async()=>{
+ const previous=session(),caches=empty(),events=[];caches.records=[{id:'unsent',_pending:true,work:'draft'}];const drafts=[{key:'form-draft:pending',record:{work:'form draft'}}];
+ const client=createWorkspaceClient({readCaches:async()=>caches,captureDrafts:async()=>drafts,recoveryInfo:async()=>null,beginReduction:async()=>events.push('lock'),replace:async()=>events.push('replace'),onReduced:async()=>events.push('reset')});
+ await assert.rejects(client.revoke(previous),/klíč/);assert.deepEqual(events,['lock']);assert.equal(caches.records[0].work,'draft');assert.equal(drafts[0].record.work,'form draft');
+});
+test('A previously verified same-workspace public key preserves pending work during a temporary key lookup outage',async()=>{
+ const {info,privateKey}=await keyInfo(),previous={...session(),recovery:info},caches=empty();caches.records=[{id:'unsent',_pending:true,work:'draft'}];let replacement;
+ const client=createWorkspaceClient({readCaches:async()=>caches,captureDrafts:async()=>[],recoveryInfo:async()=>{throw Error('Offline');},beginReduction:async()=>{},replace:async value=>{replacement=value;},onReduced:async()=>{}});
+ assert.equal(await client.revoke(previous),true);assert.equal(replacement.archives.length,1);const bundle=replacement.archives[0];assert.equal(bundle.manifest.workspaceId,info.workspaceId);const aes=await workspaceRecoveryAES(privateKey,bundle.manifest),body=await openWorkspaceRecoveryPart(aes,bundle.manifest,0,new Uint8Array(await bundle.parts[0].blob.arrayBuffer()));assert.match(new TextDecoder().decode(body),/draft/);
+});
+test('A key for another workspace is not used and pending records are never erased',async()=>{
+ const {info}=await keyInfo(),previous={...session(),recovery:{...info,workspaceId:'foreign'}},caches=empty();caches.records=[{id:'unsent',_pending:true}];let replaced=false;
+ const client=createWorkspaceClient({readCaches:async()=>caches,captureDrafts:async()=>[],recoveryInfo:async()=>({...info,workspaceId:'foreign'}),replace:async()=>{replaced=true;}});
+ await assert.rejects(client.revoke(previous),/klíč/);assert.equal(replaced,false);
+});

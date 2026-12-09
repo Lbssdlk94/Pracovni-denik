@@ -5,8 +5,8 @@ import {api} from '../worker/api.js';
 import {sealWorkspaceRecovery, workspaceRecoveryAES, openWorkspaceRecoveryPart} from '../web/workspace-recovery-crypto.js';
 import {driveOpen} from '../worker/drive-core.js';
 const context = {waitUntil: value => value.catch(() => {})};
-async function fixture() {
-  const e = environment(); e.DRIVE_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64url');
+async function fixture({dedicated=false,skipSetup=false}={}) {
+  const e = environment(); if(dedicated)e.WORKSPACE_RECOVERY_ENCRYPTION_KEY=Buffer.alloc(32,12).toString('base64url');else e.DRIVE_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64url');
   const call = async (path, person = people.owner, method = 'GET', value) => {
     const response = await api(request(path, person, method, value), e, context);
     assert.equal(response.status, 200, await response.clone().text()); return response.json();
@@ -22,7 +22,7 @@ async function fixture() {
     e.sqlite.prepare("INSERT INTO member_disciplines VALUES(?,'irrigation')").run(p.id);
   }
   e.sqlite.exec("UPDATE workspaces SET state='active'");
-  const info=(await call('/api/workspace/recovery/setup',people.owner,'POST',{})).recovery;
+  const info=skipSetup?null:(await call('/api/workspace/recovery/setup',people.owner,'POST',{})).recovery;
   const binary = (path, person, blob) => api(new Request('https://zavlahy.test'+path,{method:'PUT',headers:{'oai-authenticated-user-id':person.id,'oai-authenticated-user-email':person.email,'x-zavlahy-request':'1','content-type':'application/octet-stream'},body:blob}),e,context);
   return {...e,call,binary,info};
 }
@@ -72,5 +72,37 @@ test('revoked-writer recovery uploads are opaque and idempotent; only original w
   assert.equal(e.sqlite.prepare('SELECT count(*) n FROM jobs').get().n,0);
   assert.equal(e.sqlite.prepare('SELECT count(*) n FROM service_reports').get().n,0);
   for(const bytes of e.objects.values())assert.ok(!new TextDecoder().decode(bytes).includes('Neodeslaná oprava'));
+ }finally{e.sqlite.close();}
+});
+
+test('Only the original owner can initialize the recovery key; repeated setup does not rotate an existing key',async()=>{
+ const e=await fixture();try{
+  const previous=e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get();
+  for(const person of [people.admin,people.worker,people.reader]) assert.equal((await api(request('/api/workspace/recovery/setup',person,'POST',{}),e,context)).status,403);
+  const again=await e.call('/api/workspace/recovery/setup',people.owner,'POST',{});assert.equal(again.recovery.key.id,e.info.key.id);
+  assert.deepEqual(e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get(),previous);
+ }finally{e.sqlite.close();}
+});
+
+test('Dedicated wrapping secret enables first-time recovery without changing Drive encryption or rotating the key',async()=>{
+ const e=await fixture({dedicated:true});try{
+  const row=e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get();assert.ok(row.value.startsWith('wr1:'));
+  const again=await e.call('/api/workspace/recovery/setup',people.owner,'POST',{});assert.equal(again.recovery.key.id,e.info.key.id);
+  assert.deepEqual(e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get(),row);
+  const bundle=await sealWorkspaceRecovery(e.info,people.worker.id,{work:'synthetic recovery'}),ring=await driveOpen({DRIVE_TOKEN_ENCRYPTION_KEY:e.WORKSPACE_RECOVERY_ENCRYPTION_KEY},row.value.slice(4),'workspace-recovery-keyring');
+  const aes=await workspaceRecoveryAES(ring.keys[e.info.key.id].privateKey,bundle.manifest);
+  const value=await openWorkspaceRecoveryPart(aes,bundle.manifest,0,new Uint8Array(await bundle.parts[0].blob.arrayBuffer()));assert.match(new TextDecoder().decode(value),/synthetic recovery/);
+ }finally{e.sqlite.close();}
+});
+
+test('Explicit deployment recovery secret provisions only on authenticated workspace entry, without granting recovery access',async()=>{
+ const e=await fixture({dedicated:true,skipSetup:true});try{
+  const publicBefore=await api(request('/api/workspace/recovery-key'),e,context);assert.equal((await publicBefore.json()).recovery,null);
+  const me=await e.call('/api/me',people.worker);assert.ok(me.recovery?.key?.publicKey);
+  const row=e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get();assert.ok(row.value.startsWith('wr1:'));
+  const publicAfter=await api(request('/api/workspace/recovery-key'),e,context);assert.equal((await publicAfter.json()).recovery.key.id,me.recovery.key.id);
+  const meAgain=await e.call('/api/me',people.worker);assert.equal(meAgain.recovery.key.id,me.recovery.key.id);
+  assert.deepEqual(e.sqlite.prepare("SELECT value,version FROM settings WHERE key='workspace-recovery-keyring'").get(),row);
+  assert.equal((await api(request('/api/workspace/recovery',people.worker),e,context)).status,403);
  }finally{e.sqlite.close();}
 });

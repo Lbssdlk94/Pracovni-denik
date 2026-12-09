@@ -1,9 +1,10 @@
 # Změny webové aplikace
 
-## 0.9.8 – Přidávání materiálu do zakázky na telefonu
+## 0.9.8 – Mobilní materiál a bezpečné obnovení přihlášení
 - Mobilní režim pracovníka dovoluje vybrat položku, zkontrolovat cenu a zadat množství před přidáním; správce a vlastník zachovávají dosavadní průchod, čtenář bez zápisu.
 - Velké ovladače množství, rychlé metráže, přehledné karty položek a součet. Jedno uložení společného podkladu s návratem k zakázce.
 - Zachované skenování, ruční výběr, oblíbené, poslední položky, sklad a ceny bez změn serverových pravidel.
+- Vypršené přihlášení zablokuje místní data bez mazání rozpracovaných zápisů; původní účet se může bezpečně přihlásit znovu. Chybějící obnovovací klíč nezruší ochranu.
 - [Dokumentace vydání](docs/RELEASE-WEB-0.9.8.md).
 
 ## 0.9.7 – Příprava napojení poptávek z Dr. Závlaha
