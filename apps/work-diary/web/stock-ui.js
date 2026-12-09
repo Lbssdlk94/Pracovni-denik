@@ -1,7 +1,7 @@
 import {mountBarcodeScanner} from './barcode-scanner.js?v=referrals-v097';
-import {printQrLabels} from './qr-labels.js?v=referrals-v097';
-import {MATERIAL_CODE_FORMATS,lookupMaterialCode,meterUnit,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=barcode-v089';
-import {normalizeMaterialCode} from './material-code-model.js?v=barcode-v089';
+import {printQrLabels} from './qr-labels.js?v=labels-v099';
+import {MATERIAL_CODE_FORMATS,lookupMaterialCode,meterUnit,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=labels-v099';
+import {normalizeMaterialCode} from './material-code-model.js?v=labels-v099';
 import {materialXlsx} from './material-spreadsheet.js?v=catalog-v082';
 import {materialCsvExport} from './material-import-model.js?v=catalog-v082';
 const stockKinds={receipt:'Příjem',issue:'Výdej',transfer:'Přesun',consume:'Spotřeba na zakázce',return:'Vrácení ze zakázky',inventory:'Inventurní rozdíl',damage:'Odpis poškození',correction:'Oprava pohybu',report:'Spotřeba ve výkazu'};

@@ -1,5 +1,12 @@
 # Změny webové aplikace
 
+## 0.9.9 – Materiálové štítky a zjednodušení práce v terénu
+- Malé černobílé štítky s názvem, interním kódem, QR a Code 128; PDF 50 × 30, 60 × 40, 62 × 45 mm nebo A4.
+- Tisk jedné položky, vybraných položek nebo všech aktivních materiálů ve filtru. Stabilní kódy nezávislé na SKU, online ověření kolizí, čtení z offline katalogu.
+- Mobilní pracovník nemusí při zahájení práce vybírat sám sebe; dokončená práce má automaticky 100 %. Povinné kroky rozlišují probíhající práci, čekání na schválení a chybějící podklady.
+- Žádné změny katalogových cen, zásob, dodavatelských identifikátorů ani databázové migrace.
+- [Návod a ověření štítků](docs/MATERIAL-LABELS.md). [Dokumentace vydání](docs/RELEASE-WEB-0.9.9.md).
+
 ## 0.9.8 – Mobilní materiál a bezpečné obnovení přihlášení
 - Mobilní režim pracovníka dovoluje vybrat položku, zkontrolovat cenu a zadat množství před přidáním; správce a vlastník zachovávají dosavadní průchod, čtenář bez zápisu.
 - Velké ovladače množství, rychlé metráže, přehledné karty položek a součet. Jedno uložení společného podkladu s návratem k zakázce.

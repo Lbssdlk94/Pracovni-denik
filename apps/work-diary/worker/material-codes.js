@@ -1,4 +1,4 @@
-import {normalizeMaterialCode,materialCodeMatches,materialAppCode,materialCodeReserved} from '../web/material-code-model.js';
+import {normalizeMaterialCode,materialCodeMatches,materialAppCode,materialCodeReserved,materialLabelCode} from '../web/material-code-model.js';
 import {stockDB,stockDisciplines,stockCompany,stockWarehouse,stockJob,stockManager} from './stock-core.js';
 import {stockScopeSQL} from './stock.js';
 import {workspaceJobScope} from './workspace-policy.js';
@@ -29,6 +29,8 @@ function barcodeItemDTO(r){
  const codes=barcodeIdentifiers(r).map(barcodeStoredCode).filter(Boolean).map(c=>({...c,generated:false}));
  const virtual=normalizeMaterialCode('qr',materialAppCode(r.ref));
  if(!codes.some(c=>materialCodeMatches(c,virtual)))codes.unshift({...virtual,generated:true});
+ const label=normalizeMaterialCode('code128',materialLabelCode(r.ref));
+ codes.push({...label,generated:true});
  return {id:r.ref,name:r.name,sku:r.sku,unit:r.unit,itemVersion:r.version,version:r.version,priceMinor:r.price_minor,currency:r.currency,company:r.catalog_company,codes};
 }
 async function barcodeActor(db,m,fail){if((await barcodeOne(db,'SELECT role FROM members WHERE user_id=?',m.user_id))?.role!==m.role)fail(403,'Oprávnění se změnila. Obnovte přístup.');}
@@ -93,9 +95,24 @@ function barcodeTargets(view,code){
  for(const l of view.locations)if(materialCodeMatches(l,code)){const key=JSON.stringify([l.targetKind,l.warehouseId,l.vehicleId,l.location]);if(!seen.has(key)){targets.push({kind:l.targetKind,...l});seen.add(key);}}
  return targets;
 }
+async function barcodeLabelConflicts(db){
+ const refs=await barcodeAll(db,"SELECT 'mc_i_'||id ref,catalog_details FROM material_items UNION ALL SELECT 'mc_g_'||id ref,catalog_details FROM garden_material_items");
+ const seen=new Map(),conflicts=new Set();
+ for(const r of refs){
+  const values=new Set([materialLabelCode(r.ref),...barcodeIdentifiers(r).map(c=>barcodeStoredCode(c)?.value).filter(v=>/^PDL\d{14}$/.test(v||''))]);
+  for(const value of values){if(seen.has(value)&&seen.get(value)!==r.ref)conflicts.add(value);seen.set(value,r.ref);}
+ }
+ return conflicts;
+}
+async function barcodeLabels(db,m,env,url,fail,{preview=false}={}){
+ const view=await barcodeView(db,m,env,url,fail,{preview}),conflicts=await barcodeLabelConflicts(db);
+ // Do not expose inaccessible catalog data; only verify whether each visible label is safe.
+ return {items:view.items.map(i=>{const code=normalizeMaterialCode('code128',materialLabelCode(i.id));return {id:i.id,code:code.value,valid:!conflicts.has(code.value)&&barcodeTargets(view,code).length===1};})};
+}
 async function barcodeLookup(db,m,env,url,fail,{preview=false}={}){
  const code=barcodeCode(url.searchParams.get('format')||'auto',url.searchParams.get('code'),fail,{strict:false,reserved:true}),v=await barcodeView(db,m,env,url,fail,{preview}),targets=barcodeTargets(v,code);
  if(!targets.length)return {status:'unknown',code};
+ if(/^PDL\d{14}$/.test(code.value)&&(await barcodeLabelConflicts(db)).has(code.value))return {status:'ambiguous',code,matches:[]};
  if(targets.length>1)return {status:'ambiguous',code,matches:targets};
  const target=targets[0];
  if(target.kind==='material'){
@@ -207,7 +224,12 @@ export async function handleMaterialCodes(request,env,m,h){
  const {json,fail,body}=h,db=stockDB(env),url=new URL(request.url),path=url.pathname,method=request.method;
  const preview=request.headers.get('x-work-diary-preview-role');if(![...barcodeWriters,'reader'].includes(m.role)||method!=='GET'&&(preview||!barcodeWriters.includes(m.role)))fail(403,'Kódy materiálu nejsou v této roli dostupné.');
  await barcodeActor(db,m,fail);
- if(path==='/api/material-codes'&&method==='GET'){const view=barcodePublicView(await barcodeView(db,m,env,url,fail,{preview:!!preview}));if(preview){view.canManage=false;view.proposals=[];}return json(view);}
+ if(path==='/api/material-codes'&&method==='GET'){
+  const full=await barcodeView(db,m,env,url,fail,{preview:!!preview}),view=barcodePublicView(full),conflicts=await barcodeLabelConflicts(db);
+  for(const item of view.items)for(const code of item.codes)if(code.generated&&code.type==='code128')code.labelConflict=conflicts.has(code.value)||view.locations.some(l=>materialCodeMatches(l,code));
+  if(preview){view.canManage=false;view.proposals=[];}return json(view);
+ }
+ if(path==='/api/material-codes/labels'&&method==='GET')return json(await barcodeLabels(db,m,env,url,fail,{preview:!!preview}));
  if(path==='/api/material-codes/lookup'&&method==='GET')return json(await barcodeLookup(db,m,env,url,fail,{preview:!!preview}));
  if(path==='/api/material-codes/proposals'&&method==='GET'){const v=await barcodeView(db,m,env,url,fail,{preview:!!preview});return json({proposals:preview||m.role==='reader'?[]:v.proposals,canManage:!preview&&v.canManage});}
  if(method!=='POST')fail(405,'Nepodporovaná operace kódu.');

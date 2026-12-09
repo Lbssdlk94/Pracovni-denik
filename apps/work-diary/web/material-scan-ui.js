@@ -1,4 +1,4 @@
-import {normalizeMaterialCode,materialCodeMatches} from './material-code-model.js?v=barcode-v089';
+import {normalizeMaterialCode,materialCodeMatches,materialLabelCode} from './material-code-model.js?v=labels-v099';
 import {materialQuantity} from './material-model.js?v=catalog-v082';
 
 export const MATERIAL_CODE_FORMATS={ean8:'EAN-8',ean13:'EAN-13',qr:'QR',code128:'Code128',upca:'UPC-A',upce:'UPC-E',barcode:'Čárový kód',other:'Jiný kód'};
@@ -17,14 +17,16 @@ export function unwrapAppMaterialCode(raw,base=globalThis.location?.href){
 function parsedCode(type,value){try{return normalizeMaterialCode(type||'other',value,{strict:false});}catch{return null;}}
 function match(a,b){return !!a&&!!b&&materialCodeMatches(a,b);}
 export function catalogCodeSearchText(item){
- return [...(item.codes||[]).map(c=>c.value),...(item.identifiers||[]).map(c=>c.value),ownQrValue(item.id)].join(' ');
+ return [...(item.codes||[]).map(c=>c.value),...(item.identifiers||[]).map(c=>c.value),ownQrValue(item.id),materialLabelCode(item.id)].join(' ');
 }
 export function cachedMaterialCode(catalog,value,format,{warehouseId='',stock=null}={}){
  value=unwrapAppMaterialCode(value);const code=parsedCode(format,value);if(!code)return {status:'unknown',code:{value,type:format||'other'}};
  const items=(catalog?.items||[]).filter(i=>i.active!==false&&(!catalog.categories||catalog.categories.some(c=>c.id===i.categoryId&&c.active!==false)));
  const matches=[];
+ // A label known to conflict on the last authoritative refresh must not bind offline.
+ if(/^PDL\d{14}$/.test(value)&&items.some(i=>(i.codes||[]).some(c=>c.generated&&c.value===value&&c.labelConflict)))return {status:'ambiguous',code,matches:[],offline:true};
  for(const item of items){
-  const candidates=[{type:'qr',value:ownQrValue(item.id)},...(item.codes||[]),...(item.identifiers||[])];
+  const candidates=[{type:'qr',value:ownQrValue(item.id)},{type:'code128',value:materialLabelCode(item.id)},...(item.codes||[]),...(item.identifiers||[])];
   if(candidates.some(c=>match(code,parsedCode(c.type,c.value)))){
    const balance=stock?.items?.find(i=>i.itemId===item.id&&i.warehouseId===warehouseId);
    matches.push({kind:'material',item,warehouseId:warehouseId||null,quantity:balance?balance.quantity:null,unlimited:!!balance?.unlimited});

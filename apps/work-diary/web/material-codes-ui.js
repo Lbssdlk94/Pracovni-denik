@@ -1,14 +1,29 @@
-import {normalizeMaterialCode} from './material-code-model.js?v=barcode-v089';
+import {normalizeMaterialCode,materialLabelCode} from './material-code-model.js?v=labels-v099';
 import {mountBarcodeScanner} from './barcode-scanner.js?v=referrals-v097';
-import {printQrLabels} from './qr-labels.js?v=referrals-v097';
-import {MATERIAL_CODE_FORMATS,appMaterialQr,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=barcode-v089';
+import {printFullMaterialLabels} from './qr-labels.js?v=labels-v099';
+import {MATERIAL_CODE_FORMATS,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=labels-v099';
 const manager=session=>['owner','administrator','admin'].includes(session?.user?.role)&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const writer=session=>!!session?.permissions?.write&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const opts=(values,esc)=>Object.entries(values).map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');
 const itemVersion=item=>item.itemVersion??item.version;
 const body=(db,path,value)=>db.request('/api/material-codes'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(value)});
-const qrLabels=items=>items.map(i=>({value:appMaterialQr(i.id),name:i.name,sku:i.sku||i.id}));
-export async function printMaterialLabels(items){if(!items.length)throw Error('Označte materiál pro tisk štítků.');await printQrLabels(qrLabels(items),{title:'QR štítky materiálu'});}
+export async function printMaterialLabels(items,options){return printFullMaterialLabels(items,options);} 
+export function chooseMaterialLabels(items,{showModal,modal,esc,toast,catalog,db}){
+ if(!items.length){toast('Žádný materiál pro tisk štítků.',true);return;}
+ showModal('Štítky materiálu','<section data-material-dialog data-print-material-labels><p>Každý štítek obsahuje název, interní kód, QR a čárový kód.</p><p data-no-i18n>'+esc(String(items.length))+' ks</p><label class="field">Velikost štítku<select data-label-format><option value="50x30" data-no-i18n>50 × 30 mm</option><option value="60x40" data-no-i18n>60 × 40 mm</option><option value="62x45" data-no-i18n>62 × 45 mm</option><option value="a4" data-no-i18n>A4 (62 × 45 mm)</option></select></label><p>Při tisku PDF zvolte skutečnou velikost (100 %), bez přizpůsobení stránky.</p><button type="button" class="btn primary" data-label-download>Stáhnout PDF štítků</button><p role="alert" data-label-message></p></section>');
+ const host=modal.querySelector('[data-print-material-labels]'),button=host.querySelector('[data-label-download]'),message=host.querySelector('[data-label-message]');
+ button.onclick=async()=>{button.disabled=true;try{
+  const selected=new Set(items.map(i=>i.id)),aliases=new Map();
+  for(const i of catalog?.items||items){const code=materialLabelCode(i.id);if(aliases.has(code)&&aliases.get(code)!==i.id&&(selected.has(i.id)||selected.has(aliases.get(code))))throw Error('Duplicitní kód štítku. Tisk byl zastaven.');aliases.set(code,i.id);}
+  // An authoritative lookup detects collisions with legacy identifiers or another company.
+  if(!navigator.onLine)throw Error('Tisk štítků vyžaduje ověření online.');
+  const result=await db.request('/api/material-codes/labels?company=all',{forceNetwork:true,headers:{'x-work-discipline':'all'}});
+  if(!host.isConnected)return;
+  const verified=new Map((result.items||[]).map(i=>[i.id,i]));
+  if(items.some(i=>!verified.get(i.id)?.valid||verified.get(i.id).code!==materialLabelCode(i.id)))throw Error('Kód štítku nelze bezpečně ověřit. Obnovte katalog.');
+  if(host.isConnected)await printMaterialLabels(items,{format:host.querySelector('[data-label-format]').value});
+ }catch(e){if(host.isConnected)message.textContent=e.message;}finally{if(host.isConnected)button.disabled=false;}};
+}
 
 export function createMaterialCodesUI({db,getSession,esc,toast,showModal,modal,getCatalog,reload=async()=>{},onOpen=()=>{}}){
  let scanner=null;
@@ -24,11 +39,11 @@ export function createMaterialCodesUI({db,getSession,esc,toast,showModal,modal,g
   const catalog=getCatalog()||{},item=info.items?.find(i=>i.id===itemId)||catalog.items?.find(i=>i.id===itemId);
   if(!item)throw Error('Materiál není dostupný.');
   const list=(item.codes||[]).filter(c=>!c.generated),canEdit=allowed()&&info.canManage&&navigator.onLine;
-  showModal('Kódy materiálu','<section data-material-dialog data-material-code-editor><h2 data-no-i18n>'+esc(item.name)+'</h2><p>Jeden materiál může mít více kódů. Vlastní QR označuje tuto existující položku.</p><article class="note-box"><h3>Vlastní QR kód</h3><p data-no-i18n>'+esc('PD1:ITEM:'+item.id)+'</p><button class="btn" type="button" data-code-print>Vytisknout QR štítek / PDF</button></article><h3>Přiřazené kódy</h3>'+ (list.length?list.map((code,i)=>'<article class="note-box"><strong data-no-i18n>'+esc(code.value)+'</strong><p>'+esc(MATERIAL_CODE_FORMATS[code.type]||code.type)+'</p>'+(canEdit?'<button class="btn small" type="button" data-code-remove="'+i+'">Odebrat kód</button>':'')+'</article>').join(''):'<p>Žádné další přiřazené kódy.</p>')+
+  showModal('Kódy materiálu','<section data-material-dialog data-material-code-editor><h2 data-no-i18n>'+esc(item.name)+'</h2><p>Jeden materiál může mít více kódů. Vlastní QR označuje tuto existující položku.</p><article class="note-box"><h3>Vlastní QR a čárový kód</h3><p data-no-i18n>'+esc(materialLabelCode(item.id))+'</p><button class="btn" type="button" data-code-print>Vytisknout štítek / PDF</button></article><h3>Přiřazené kódy</h3>'+ (list.length?list.map((code,i)=>'<article class="note-box"><strong data-no-i18n>'+esc(code.value)+'</strong><p>'+esc(MATERIAL_CODE_FORMATS[code.type]||code.type)+'</p>'+(canEdit?'<button class="btn small" type="button" data-code-remove="'+i+'">Odebrat kód</button>':'')+'</article>').join(''):'<p>Žádné další přiřazené kódy.</p>')+
    (canEdit?'<h3>Přiřadit nový kód</h3><label class="field">Formát<select data-code-type>'+opts(MATERIAL_CODE_FORMATS,esc)+'</select></label><label class="field">Hodnota kódu<input data-code-value maxlength="200"></label><button class="btn" type="button" data-code-use-camera>Načíst fotoaparátem</button><div data-code-scan-host></div><button class="btn primary" type="button" data-code-assign>Přiřadit kód</button>':'')+
    '<p role="alert" class="form-message" data-code-message></p></section>');
   const root=modal.querySelector('[data-material-code-editor]'),message=root.querySelector('[data-code-message]');if(seed&&canEdit){root.querySelector('[data-code-value]').value=seed.value||'';root.querySelector('[data-code-type]').value=MATERIAL_CODE_FORMATS[seed.type]?seed.type:'other';}
-  root.querySelector('[data-code-print]').onclick=()=>printMaterialLabels([item]).catch(e=>{if(root.isConnected)message.textContent=e.message;});
+  root.querySelector('[data-code-print]').onclick=()=>chooseMaterialLabels([item],{showModal,modal,esc,toast,catalog:getCatalog(),db});
   let busy=false,assignAttempt=null;const removeAttempts=new Map();
   root.querySelector('[data-code-use-camera]')?.addEventListener('click',()=>bindScanner(root.querySelector('[data-code-scan-host]'),({value,format})=>{root.querySelector('[data-code-value]').value=unwrapAppMaterialCode(value);try{const normalized=normalizeMaterialCode(format||'auto',unwrapAppMaterialCode(value),{strict:false});root.querySelector('[data-code-type]').value=MATERIAL_CODE_FORMATS[normalized.type]?normalized.type:'other';}catch{root.querySelector('[data-code-type]').value='other';}closeScanner();}));
   root.querySelector('[data-code-assign]')?.addEventListener('click',async e=>{

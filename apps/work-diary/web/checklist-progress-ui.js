@@ -12,14 +12,27 @@ export const checklistReminderLabels={
  defects:'Zapsal/a jste všechny závady a nedokončenou práci?',receipt:'Vyfotil/a jste účtenku?'
 };
 function stepLabel(step,esc){return '<span '+(known.has(step.id)?'':'data-no-i18n ' )+'>'+esc(step.label)+'</span>';}
-export function checklistProgressMarkup(data,esc,{manage=false,write=false,compact=false,allowConfigure=false}={}){
+export function workerChecklistStatus(step,{job={},duringCloseout=false}={}){
+ if(step.waived||step.done)return null;
+ const pending=job.myCloseout?.state==='pending';
+ if(step.id==='report'&&pending)return 'Čeká na schválení';
+ const active=job.myTime?.active,working=active?.jobId===job.id&&['work','break'].includes(active?.kind);
+ if(working&&step.id==='time')return 'Čas se právě zaznamenává';
+ if(step.id==='report'&&duringCloseout)return 'Výkaz právě vyplňujete';
+ if(working&&step.id==='report')return 'Výkaz vyplníte při dokončení práce';
+ if((step.id==='time'||step.id==='report')&&['planned','on_way'].includes(job.status))return 'Doplní se při práci';
+ return null;
+}
+export function checklistProgressMarkup(data,esc,{manage=false,write=false,compact=false,allowConfigure=false,workerMobile=false,job={},duringCloseout=false}={}){
  if(!data)return '<p role="status">Načítám povinné kroky…</p>';
  const count=Number(data.requiredCount)||0,completed=Math.max(0,Math.min(count,Number(data.completedCount)||0)),percent=Math.max(0,Math.min(100,Number(data.percent)||0)),items=data.items||[],missing=data.missing||items.filter(i=>i.required&&!i.done&&!i.waived),required=items.filter(i=>i.required),waived=required.filter(i=>i.waived);
- const row=(step,index)=>'<li class="checklist-progress-step '+(step.waived?'is-waived':step.done?'is-done':'is-missing')+'"><span class="checklist-step-icon" aria-hidden="true">'+(step.waived?'↪':step.done?'✓':'!')+'</span><div>'+stepLabel(step,esc)+'<small>'+ (step.waived?'Výjimka správce':step.done?'Splněno':'Chybí povinný krok')+'</small></div>'+(write&&!step.done&&!step.waived?'<button class="btn small" type="button" data-checklist-step="'+index+'">Doplnit</button>':'')+'</li>';
+ const contextual=step=>workerMobile?workerChecklistStatus(step,{job,duringCloseout}):null;
+ const actionable=missing.filter(s=>!contextual(s));
+ const row=(step,index)=>'<li class="checklist-progress-step '+(step.waived?'is-waived':step.done?'is-done':contextual(step)?'is-in-progress':'is-missing')+'"><span class="checklist-step-icon" aria-hidden="true">'+(step.waived?'↪':step.done?'✓':contextual(step)?'…':'!')+'</span><div>'+stepLabel(step,esc)+'<small>'+ (step.waived?'Výjimka správce':step.done?'Splněno':contextual(step)||'Chybí povinný krok')+'</small></div>'+(write&&!step.done&&!step.waived&&!contextual(step)?'<button class="btn small" type="button" data-checklist-step="'+index+'">Doplnit</button>':'')+'</li>';
  return '<div class="job-checklist-progress'+(compact?' is-compact':'')+'"><div class="job-completion-heading"><div><h3>Povinné kroky zakázky</h3><p>Ověřené podklady k dokončení, nikoli odhad pracovníka.</p></div><strong>'+ (count?percent+' %':'—')+'</strong></div>'+
  (count?'<div class="job-completion-track" role="progressbar" aria-label="Splněné povinné kroky" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span style="width:'+percent+'%"></span></div><p>Splněno '+completed+' z '+count+' povinných kroků.</p>':'<p>Pro tento druh zakázky zatím nejsou nastavené povinné kroky.</p>')+
  (waived.length?'<p>Povinné kroky s výjimkou: '+waived.length+'</p>':'')+
- (missing.length?'<p class="note-box">Před finálním dokončením zakázky doplňte chybějící povinné kroky. Nedokončenou práci můžete předat.</p>':count?'<p class="note-box">Všechny povinné kroky jsou splněné nebo mají oprávněnou výjimku.</p>':'')+
+ (missing.length?(workerMobile&&!actionable.length?'<p class="note-box">Zbývající povinné kroky ještě čekají na dokončení nebo schválení.</p>':'<p class="note-box">Před finálním dokončením zakázky doplňte chybějící povinné kroky. Nedokončenou práci můžete předat.</p>'):count?'<p class="note-box">Všechny povinné kroky jsou splněné nebo mají oprávněnou výjimku.</p>':'')+
  (required.length?'<ul class="checklist-progress-list">'+required.map(row).join('')+'</ul>':'')+
  (missing.some(s=>checklistReminderLabels[s.id])?'<details class="checklist-reminders"><summary>Na co nezapomenout</summary>'+missing.filter(s=>checklistReminderLabels[s.id]).map(s=>'<p>'+esc(checklistReminderLabels[s.id])+'</p>').join('')+'</details>':'')+
  (manage&&data.exceptions?.length?'<details class="checklist-reminders"><summary>Historie výjimek</summary>'+data.exceptions.map(e=>'<article class="note-box"><p><strong>'+esc(new Date(e.at).toLocaleString('cs-CZ',{timeZone:'Europe/Prague'}))+'</strong></p><p data-no-i18n>'+esc(e.reason)+'</p><p>'+e.stepIds.map(id=>esc(items.find(i=>i.id===id)?.label||id)).join(' · ')+'</p></article>').join('')+'</details>':'')+
@@ -32,7 +45,7 @@ export function checklistProgressMarkup(data,esc,{manage=false,write=false,compa
 export function checklistMayFinish(progress){return !!progress?.canComplete;}
 export async function readChecklistProgress(db,job,{signal}={}){return db.request(jobPath(job.id),{forceNetwork:true,signal});}
 
-export function mountChecklistProgress(root,{job,db,getSession,esc,toast=()=>{},signal,onNavigate=()=>{},onProgress=()=>{},allowConfigure=false,compact=false,initial=null,autoRemind=false}){
+export function mountChecklistProgress(root,{job,db,getSession,esc,toast=()=>{},signal,onNavigate=()=>{},onProgress=()=>{},allowConfigure=false,compact=false,initial=null,autoRemind=false,duringCloseout=false}){
  if(!root)return;
  const who=viewer(getSession),manage=()=>canManage(getSession),write=()=>canWrite(getSession);
  let progress=initial,generation=0,saving=false,reminded=false;
@@ -40,7 +53,7 @@ export function mountChecklistProgress(root,{job,db,getSession,esc,toast=()=>{},
  const request=(path,method,body)=>db.request(path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body),signal});
  const showMessage=(message,problem=false)=>{const host=root.querySelector('[data-checklist-message]');if(host){host.textContent=message;host.className=problem?'form-message':'';}};
  function render(){
-  if(!live())return;root.innerHTML=checklistProgressMarkup(progress,esc,{manage:manage(),write:write(),allowConfigure,compact});
+  if(!live())return;root.innerHTML=checklistProgressMarkup(progress,esc,{manage:manage(),write:write(),allowConfigure,compact,job,duringCloseout,workerMobile:!manage()&&getSession()?.user?.role==='worker'&&typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches});
   if(!progress)return;onProgress(progress);if(autoRemind&&write()&&progress.missing?.length&&!reminded){reminded=true;request(jobPath(job.id)+'/remind','POST',{operationId:crypto.randomUUID()}).catch(()=>{});}
   root.querySelector('[data-checklist-refresh]')?.addEventListener('click',load);
   root.querySelectorAll('[data-checklist-step]').forEach(b=>{b.onclick=()=>{const step=(progress.items||[]).filter(i=>i.required)[Number(b.dataset.checklistStep)];if(step&&live())Promise.resolve(onNavigate(step)).catch(e=>showMessage(e.message,true));};});
