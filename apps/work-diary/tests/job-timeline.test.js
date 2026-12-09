@@ -35,3 +35,29 @@ test('Multi-day job shows only individually scheduled people and times on each d
  assert.equal(jobVisitsOnDay([range],'2026-12-10')[0].id,'multi');
  assert.deepEqual(jobVisitsOnDay([range],'2026-12-11'),[]);
 });
+
+test('Explicit visits project every day even outside the legacy range, without doubling the old schedule',()=>{
+ const days=['2026-12-09','2026-12-10','2026-12-11'];
+ const multi=job('project','12:00','14:00',{dueDate:days[0],assignedTos:['a','b'],dailySchedule:[{date:days[0],userId:'a',startTime:'12:00',endTime:'14:00'}],visits:[
+  {date:days[0],start:'12:00',end:'14:00',userId:'a'},
+  {date:days[1],start:'08:00',end:'10:00',userId:'a'},
+  {date:days[2],start:'08:00',end:'10:00',userId:'b'}
+ ]});
+ const people=[{id:'a',name:'Adam'},{id:'b',name:'Bára'}];
+ for(const [i,day] of days.entries()){
+  const other=Array.from({length:[2,3,1][i]},(_,n)=>job('other-'+n,'15:00','16:00',{dueDate:day}));
+  const model=buildJobTimeline([multi,multi,...other],people,null,{day});
+  assert.equal(model.timedCount,[3,4,2][i]);
+  const events=model.rows.flatMap(r=>r.events).filter(e=>e.job.id===multi.id);
+  assert.equal(events.length,1);assert.equal(events[0].job.assignedTo,i===2?'b':'a');assert.equal(events[0].start,i===0?720:480);assert.equal(events[0].end-events[0].start,120);
+  assert.equal(events[0].job.multiDay,true);
+ }
+ assert.equal(buildJobTimeline([multi],people,{id:'a'},{day:days[2]}).timedCount,0);
+ assert.deepEqual(jobVisitsOnDay([multi],'2026-12-12'),[]);
+ const second={date:days[0],start:'15:00',end:'16:00',userId:'a'};
+ const separate={...multi,visits:[...multi.visits,second,second]};
+ assert.equal(buildJobTimeline([separate],people,null,{day:days[0]}).timedCount,2);
+ const old={...multi,visits:[],dailySchedule:[],terms:[{date:days[2],start:'07:00',end:'09:00',people:['b']}]};
+ assert.equal(buildJobTimeline([old],people,null,{day:days[2]}).rows[0].events[0].start,420);
+ assert.deepEqual(jobVisitsOnDay([{...old,dueEndDate:days[2]}],days[1]),[]);
+});

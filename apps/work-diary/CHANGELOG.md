@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.4 – Opravy oprávnění a vícedenního plánování
+
+- Oprávnění polohy se po skutečném úspěšném ověření na iPhonu zbytečně nezobrazují znovu. Skutečné zamítnutí se nadále respektuje.
+- Vícedenní realizace se zobrazuje ve všech svých plánovaných dnech s příslušnými časy a pracovníky.
+- [Dokumentace opravy](docs/RELEASE-WEB-0.9.4.md).
+
 ## 0.9.3 – Ověřená etapa pracovních postupů
 
 - Zakázky s nejednoznačnou cenou výkazů jsou viditelné k ručnímu ověření; nepočítají se jako nulová částka.

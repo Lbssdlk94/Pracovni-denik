@@ -16,6 +16,8 @@ test('Multi-day visits share one job, appear on separate calendar dates and reje
   const calendar=await ok(await call('/api/jobs?state=all&order=schedule&month=2026-12&day=2026-12-15&includeVisits=1'));
   assert.equal(calendar.jobs[0].id,'multi');
   assert.ok(calendar.calendar.days.some(d=>d.date==='2026-12-15'&&d.count===1));
+  const week=await ok(await call('/api/jobs?state=all&order=schedule&from=2026-12-15&to=2026-12-21&includeVisits=1'));
+  assert.deepEqual(week.jobs.map(j=>j.id),['multi']);
   const legacy=await ok(await call('/api/jobs?state=all&order=schedule&month=2026-12&day=2026-12-15'));
   assert.equal(legacy.jobs.length,0);
   const conflict=await call('/api/jobs/other','PUT',{version:0,title:'Kolize',status:'planned',dueDate:'2026-12-15',assignedTo:people.owner.id,plannedStart:'09:00',estimatedMinutes:60});
@@ -85,5 +87,21 @@ test('Visit-aware calendar retains legacy multi-day jobs and denies worker plann
   assert.equal((await call('/api/jobs/legacy-days/visits','PUT',{version:1,visits},people.worker)).status,403);
   await ok(await call('/api/jobs/other-visit','PUT',{version:0,title:'Jiná návštěva',jobType:'installation',status:'planned',dueDate:'2026-12-18',assignedTo:people.worker.id}));
   assert.equal((await call('/api/jobs/other-visit/visits','PUT',{version:1,visits})).status,409);
+ }finally{env.sqlite.close();}
+});
+
+test('Visit-aware calendar does not count gaps in the daily shift plan and returns old individual terms',async()=>{
+ const env=environment(),ctx={waitUntil:p=>p.catch(()=>{})};
+ const call=(path,method='GET',value)=>api(request(path,people.owner,method,value),env,ctx);
+ const ok=async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();};
+ try{
+  await ok(await call('/api/me'));
+  await ok(await call('/api/jobs/daily','PUT',{version:0,title:'Rozpis',jobType:'installation',status:'planned',dueDate:'2026-12-09',dueEndDate:'2026-12-11',assignedTo:people.owner.id,dailySchedule:[{date:'2026-12-09',userId:people.owner.id,startTime:'12:00',endTime:'14:00'},{date:'2026-12-11',userId:people.owner.id,startTime:'08:00',endTime:'10:00'}]}));
+  const calendar=await ok(await call('/api/jobs?state=all&order=schedule&month=2026-12&day=2026-12-10&includeVisits=1'));
+  assert.equal(calendar.jobs.length,0);assert.ok(!calendar.calendar.days.some(d=>d.date==='2026-12-10'));
+  await ok(await call('/api/jobs/terms','PUT',{version:0,title:'Termíny',jobType:'installation',status:'planned',dueDate:'2026-12-08',dueEndDate:'2026-12-10',assignedTo:people.owner.id,terms:[{date:'2026-12-10',start:'08:00',end:'09:00',people:[people.owner.id]}]}));
+  const terms=await ok(await call('/api/jobs?state=all&order=schedule&month=2026-12&day=2026-12-10&includeVisits=1'));
+  assert.ok(!terms.calendar.days.some(d=>d.date==='2026-12-08'));
+  assert.deepEqual(terms.jobs.map(j=>j.id),['terms']);assert.equal(terms.jobs[0].terms[0].start,'08:00');assert.deepEqual(terms.jobs[0].terms[0].people,[people.owner.id]);
  }finally{env.sqlite.close();}
 });

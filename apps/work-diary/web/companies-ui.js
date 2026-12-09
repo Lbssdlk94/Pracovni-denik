@@ -1,7 +1,7 @@
-import {getLocale} from './i18n.js?v=release-v093';
+import {getLocale} from './i18n.js?v=hotfix-v094';
 import {attendanceInstant} from './attendance-model.js?v=workspace-roles-v1';
 import {chargeMoney} from './form-charge-model.js?v=pricing-v084';
-import {downloadFormPDF} from './forms-pdf.js?v=release-v093';
+import {downloadFormPDF} from './forms-pdf.js?v=hotfix-v094';
 import {bindDialogBack} from './view-back-stack.js';
 export function createCompaniesUI({db,esc,showModal,modal,toast}){
  const names={irrigation:'Dr. Závlaha',garden:'Dr. Garden'},request=(path,method,value)=>db.request('/api/companies/'+path,{forceNetwork:true,...(method?{method,headers:{'content-type':'application/json'},body:JSON.stringify(value)}:{})});

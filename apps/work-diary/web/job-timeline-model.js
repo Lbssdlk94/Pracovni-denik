@@ -6,9 +6,20 @@ export function timelineMinute(value){if(typeof value!=='string'||!/^([01]\d|2[0
 // A projection is a planned visit, not a new job. All links retain the original job ID.
 export function jobVisitsOnDay(jobs,day){
  return [...new Map(jobs.map(j=>[j.id,j])).values()].flatMap(job=>{
-  if(!job.dueDate||day<job.dueDate||day>(job.dueEndDate||job.dueDate))return [];
-  if(!job.dailySchedule?.length)return [{...job,dueDate:day,multiDay:!!job.dueEndDate&&job.dueEndDate>job.dueDate}];
-  return job.dailySchedule.filter(s=>s.date===day).map(s=>({...job,dueDate:day,assignedTo:s.userId,assignedTos:[s.userId],plannedStart:s.startTime,estimatedMinutes:planMinute(s.endTime)-planMinute(s.startTime),startTime:'',endTime:'',visitKey:job.id+'|'+day+'|'+s.userId,multiDay:true}));
+  const projected=(start,end,ids,key)=>({...job,dueDate:day,assignedTo:ids[0]||null,assignedTos:ids,plannedStart:start,estimatedMinutes:planMinute(end)-planMinute(start),startTime:'',endTime:'',visitKey:JSON.stringify([job.id,day,...key]),multiDay:true});
+  // Explicit visits replace (rather than add to) the older plan. They can lie
+  // outside the original job dates and multiple non-overlapping visits are valid.
+  if(job.visits?.length){
+   const rows=job.visits.filter(v=>v.date===day).map(v=>projected(v.start,v.end,[v.userId],[v.userId,v.start,v.end]));
+   return [...new Map(rows.map(v=>[v.visitKey,v])).values()];
+  }
+  if(job.dailySchedule?.length)return job.dailySchedule.filter(s=>s.date===day).map(s=>projected(s.startTime,s.endTime,[s.userId],[s.userId,s.startTime,s.endTime]));
+  const terms=job.terms||job.mapTerms||[],term=terms.find(t=>t.date===day);
+  if(term)return [projected(term.start,term.end,term.people?.length?term.people:[...new Set([job.assignedTo,...(job.assignedTos||[])].filter(Boolean))],['term'])];
+  if(terms.length)return [];
+  const inRange=job.dueDate&&day>=job.dueDate&&day<=(job.dueEndDate||job.dueDate);
+  if(!inRange&&!job.schedule?.dates?.includes(day))return [];
+  return [{...job,dueDate:day,multiDay:!!(job.dueEndDate&&job.dueEndDate>job.dueDate||job.schedule?.dates?.length>1)}];
  });
 }
 // One row per visible assignee. Shared jobs appear in each assigned row;

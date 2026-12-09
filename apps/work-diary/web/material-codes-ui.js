@@ -1,6 +1,6 @@
 import {normalizeMaterialCode} from './material-code-model.js?v=barcode-v089';
-import {mountBarcodeScanner} from './barcode-scanner.js?v=release-v093';
-import {printQrLabels} from './qr-labels.js?v=release-v093';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=hotfix-v094';
+import {printQrLabels} from './qr-labels.js?v=hotfix-v094';
 import {MATERIAL_CODE_FORMATS,appMaterialQr,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=barcode-v089';
 const manager=session=>['owner','administrator','admin'].includes(session?.user?.role)&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const writer=session=>!!session?.permissions?.write&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
