@@ -1,7 +1,7 @@
-import {getLocale} from './i18n.js?v=release-v093';
+import {getLocale} from './i18n.js?v=hotfix-v094';
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
-import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=workspace-roles-v1';
+import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';
 import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
 export function jobWeekDays(day){const date=new Date(day+'T12:00:00Z'),offset=(date.getUTCDay()+6)%7,start=moveTimelineDay(day,-offset);return [...new Set(Array.from({length:7},(_,i)=>moveTimelineDay(start,i)))];}
 export function jobWeekMarkup({jobs,people,day,user,esc,labels,manager,absences=[]}){

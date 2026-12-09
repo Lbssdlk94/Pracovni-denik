@@ -1,6 +1,10 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Oprávnění telefonu":"Permisiunile telefonului",
+"Po skutečném povolení polohy se výzva při neurčitém stavu již zbytečně neopakuje.":"După confirmarea reală a accesului la locație, solicitarea nu se repetă inutil la o stare neclară.",
+"Vícedenní plán":"Plan pe mai multe zile",
+"Jedna realizace je v rozvrhu viditelná ve všech naplánovaných dnech.":"O singură lucrare de realizare este vizibilă în program în toate zilele planificate.",
 "Skladové dotazy asistenta":"Întrebări despre stoc în asistent",
 "Asistent rozlišuje evidovanou nulu, záporný, neomezený a neznámý skladový stav.":"Asistentul diferențiază stocul zero înregistrat, negativ, nelimitat și necunoscut.",
 "Povinnosti v asistentovi":"Obligații în asistent",

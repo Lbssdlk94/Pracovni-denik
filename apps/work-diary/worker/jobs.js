@@ -33,7 +33,7 @@ async function jobTermRows(env, jobId){
   });
  }catch{return [];}
 }
-async function withSchedules(env, jobs,{map=false}={}){
+async function withSchedules(env, jobs,{map=false,includeVisits=false}={}){
  if(!jobs.length) return jobs;
  try{
   const rows=await env.DB.prepare(`SELECT job_id,term_date,status,start_time,end_time,assigned_users FROM job_terms WHERE job_id IN (${jobs.map(()=>'?').join(',')}) ORDER BY sort_order,term_date`).bind(...jobs.map(job=>job.id)).all();
@@ -43,7 +43,7 @@ async function withSchedules(env, jobs,{map=false}={}){
    const item=grouped.get(job.id)||[];
    const dates=[...new Set([...(job.dueDate?[job.dueDate]:[]),...item.map(row=>row.term_date)])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date||''));
    const phased={...job,schedule:{...(job.schedule||{}),dates}};
-   const base={...job,...(map?{mapTerms:item.map(t=>({date:t.term_date,start:t.start_time,end:t.end_time,people:JSON.parse(t.assigned_users||'[]')}))}:{}),workPhase:workPhase(phased),workPhaseLabel:statusLabel(phased),...(item.length?{schedule:{...(job.schedule||{}),dates}}:{})};
+   const base={...job,...(includeVisits&&item.length?{terms:item.map(t=>({date:t.term_date,start:t.start_time,end:t.end_time,people:JSON.parse(t.assigned_users||'[]'),status:t.status}))}:{}),...(map?{mapTerms:item.map(t=>({date:t.term_date,start:t.start_time,end:t.end_time,people:JSON.parse(t.assigned_users||'[]')}))}:{}),workPhase:workPhase(phased),workPhaseLabel:statusLabel(phased),...(item.length?{schedule:{...(job.schedule||{}),dates}}:{})};
    if(item.length<2) return base;
    const next=item.find(row=>row.status!=='done')?.term_date||'';
    return {...base,schedule:{days:item.length,done:item.filter(row=>row.status==='done').length,next,dates}};
@@ -131,12 +131,13 @@ export async function handleJobs(request,env,m,h){
   if(month){
    const start=month+'-01',end=month+'-31';
    clauses.push("((COALESCE(NULLIF(j.due_end_date,''),j.due_date)>=? AND j.due_date<=?) OR j.due_date=''"+termBetween+visitsBetween+')');args.push(start,end);if(termsReady)args.push(start,end);if(includeVisits)args.push(start,end);
-   const legacyOccurs="(j.due_date<>'' AND d.date BETWEEN j.due_date AND COALESCE(NULLIF(j.due_end_date,''),j.due_date))"+(termsReady?" OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date=d.date)":"");
-   const occurs=includeVisits?"((json_array_length(j.visits)=0 AND ("+legacyOccurs+")) OR EXISTS(SELECT 1 FROM json_each(j.visits) v WHERE json_extract(v.value,'$.date')=d.date))":legacyOccurs;
+   const rangeOccurs="(j.due_date<>'' AND d.date BETWEEN j.due_date AND COALESCE(NULLIF(j.due_end_date,''),j.due_date))";
+   const legacyOccurs=(includeVisits&&termsReady?"("+rangeOccurs+" AND NOT EXISTS(SELECT 1 FROM job_terms any_term WHERE any_term.job_id=j.id))":rangeOccurs)+(termsReady?" OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date=d.date)":"");
+   const occurs=includeVisits?"((json_array_length(j.visits)=0 AND ((json_array_length(j.daily_schedule)=0 AND ("+legacyOccurs+")) OR EXISTS(SELECT 1 FROM json_each(j.daily_schedule) shift WHERE json_extract(shift.value,'$.date')=d.date))) OR EXISTS(SELECT 1 FROM json_each(j.visits) v WHERE json_extract(v.value,'$.date')=d.date))":legacyOccurs;
    const days=await all(env.DB,"WITH RECURSIVE d(date) AS (SELECT ? UNION ALL SELECT date(date,'+1 day') FROM d WHERE date(date,'+1 day')<=date(?,'+1 month','-1 day')) SELECT d.date,COUNT(*) AS count FROM d JOIN jobs j ON ("+occurs+") LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE "+clauses.join(' AND ')+" GROUP BY d.date ORDER BY d.date",start,start,...args);
    const undated=await one(env.DB,"SELECT COUNT(*) AS n FROM jobs j LEFT JOIN service_reports pr ON pr.job_id=j.id WHERE j.due_date='' AND json_array_length(j.visits)=0 AND "+clauses.join(' AND '),...args);
    calendar={days,undatedCount:undated.n};
-   if(day==='undated')clauses.push("j.due_date='' AND json_array_length(j.visits)=0");else if(day){clauses.push('('+occurs.replaceAll('d.date','?')+')');args.push(day);if(termsReady)args.push(day);if(includeVisits)args.push(day);}
+   if(day==='undated')clauses.push("j.due_date='' AND json_array_length(j.visits)=0");else if(day){clauses.push('('+occurs.replaceAll('d.date','?')+')');args.push(day);if(termsReady)args.push(day);if(includeVisits)args.push(day,day);}
   }
   let selection=null;
   if(phase){
@@ -155,7 +156,7 @@ export async function handleJobs(request,env,m,h){
   const ordering=order==='schedule'?`${statusKey},${dateKey},${timeKey},j.id`:'j.created_at DESC,j.id DESC';
   const rows=await all(env.DB,select+' WHERE '+clauses.join(' AND ')+' ORDER BY '+ordering+' LIMIT 101',...args),more=rows.length>100,list=rows.slice(0,100),last=list.at(-1);
   const listRevisionAfter=cacheSnapshot?((await one(env.DB,"SELECT version FROM settings WHERE key='job-planner-revision'"))?.version||0):null;
-  const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}),{map:!!mapMode});
+  const jobs=await withSchedules(env,list.map(row=>{const job=record(row);if(row.deleted)job.deleted=1;return job;}),{map:!!mapMode,includeVisits});
   return json({...cacheSnapshot?{listRevision:listRevision===listRevisionAfter?listRevision:null}:{},jobs,...(selection?{selection}:{}),nextCursor:more?btoa(JSON.stringify(order==='schedule'?{order,filter,completed:last.status==='in_progress'?0:last.status==='incomplete'?2:last.status==='done'?3:1,date:last.due_date||'9999-99-99',time:last.planned_start||last.start_time||'24:00',id:last.id}:{at:last.created_at,id:last.id})):null,...(calendar?{calendar}:{})});
  }
  const match=path.match(/^\/api\/jobs\/([-a-zA-Z0-9_]{1,100})(\/(?:status|departure|geocode|completion|completion-target|visits|actual-work))?$/);if(!match)fail(404,'Zakázka nebyla nalezena.');

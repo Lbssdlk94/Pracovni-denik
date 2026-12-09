@@ -93,3 +93,12 @@ test('Overlapping due date and schedule dates count only once and remain month-s
  assert.deepEqual(deriveCachedJobs(nov,[{jobs:[job]}]).calendar.days,[{date:'2026-11-30',count:1}]);
  assert.deepEqual(deriveCachedJobs(dec,[{jobs:[job]}]).calendar.days,[{date:'2026-12-01',count:1}]);
 });
+
+test('Visit-aware calendar cache uses explicit visit days and daily shifts without counting legacy duplicates',()=>{
+ const explicit={id:'explicit',dueDate:'2026-11-30',dueEndDate:'2026-12-04',dailySchedule:[{date:'2026-12-01'}],visits:[{date:'2026-12-02'},{date:'2026-12-02'},{date:'2026-12-03'}]};
+ const daily={id:'daily',dueDate:'2026-12-01',dueEndDate:'2026-12-03',dailySchedule:[{date:'2026-12-01'},{date:'2026-12-03'}]};
+ assert.deepEqual(jobCalendarDates({...daily,dailySchedule:[],terms:[{date:'2026-12-01'},{date:'2026-12-03'}]}),['2026-12-01','2026-12-03']);
+ assert.deepEqual(jobCalendarDates(explicit),['2026-12-02','2026-12-03']);assert.deepEqual(jobCalendarDates(daily),['2026-12-01','2026-12-03']);
+ const info={url:new URL('https://example.test/api/jobs?month=2026-12&order=schedule&includeVisits=1'),months:['2026-12'],state:'all',type:'',protocol:'',day:'',from:'',to:''};
+ assert.deepEqual(deriveCachedJobs(info,[{jobs:[explicit,daily]}]).calendar.days,[{date:'2026-12-01',count:1},{date:'2026-12-02',count:1},{date:'2026-12-03',count:2}]);
+});

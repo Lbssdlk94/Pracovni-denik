@@ -13,7 +13,11 @@ const summary=job=>{const {gardenNotes,customerContact,...row}=job;return {...ro
 const validDay=day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day+'T12:00:00Z').toISOString().slice(0,10)===day;
 // One job may be planned on nonconsecutive dates. The calendar expands its
 // occurrences, without duplicating the actual job or its protocol.
-export function jobCalendarDates(job){
+export function jobCalendarDates(job,includeVisits=true){
+ if(includeVisits&&job?.visits?.length)return [...new Set(job.visits.map(v=>v.date).filter(validDay))].sort();
+ if(includeVisits&&job?.dailySchedule?.length)return [...new Set(job.dailySchedule.map(v=>v.date).filter(validDay))].sort();
+ const terms=job?.terms||job?.mapTerms||[];
+ if(includeVisits&&terms.length)return [...new Set(terms.map(v=>v.date).filter(validDay))].sort();
  const dates=Array.isArray(job?.schedule?.dates)?job.schedule.dates:[];
  const range=[];
  if(validDay(job?.dueDate||'')&&validDay(job?.dueEndDate||'')){
@@ -26,33 +30,35 @@ export function jobOccursOn(job, day){return jobCalendarDates(job).includes(day)
 function query(path,now){
  const url=new URL(path,'https://cache.invalid');if(url.pathname!=='/api/jobs')return null;
  const p=url.searchParams,months=jobCacheMonths(now);
- if([...p.keys()].some(k=>!['month','day','from','to','state','type','q','assignee','order','protocol','discipline','cursor','phase'].includes(k))||p.get('order')!=='schedule')return null;
+ if([...p.keys()].some(k=>!['month','day','from','to','state','type','q','assignee','order','protocol','discipline','cursor','phase','includeVisits'].includes(k))||p.get('order')!=='schedule')return null;
  const month=p.get('month'),from=p.get('from'),to=p.get('to');
  if(month&&!months.includes(month)||!month&&!(from&&to&&months.includes(from.slice(0,7))&&months.includes(to.slice(0,7))&&validDay(from)&&validDay(to)&&to>=from&&Date.parse(to)-Date.parse(from)<=6*86400000))return null;
  if(month&&(from||to)||!month&&p.get('day'))return null;
  const state=p.get('state')||'active',type=p.get('type')||'',protocol=p.get('protocol')||'',day=p.get('day')||'',phase=p.get('phase')||'';
  if(!['active','all','planned','on_way','in_progress','done','incomplete'].includes(state)||type&&!/^[a-z][a-z0-9-]{0,40}$/.test(type)||phase&&!['open','waiting','scheduled','active','done','open_done','cancelled','archived','open_cancelled','open_archived'].includes(phase)||protocol&&!['missing','draft','ready','unfinished'].includes(protocol)||day&&day!=='undated'&&(!validDay(day)||!day.startsWith(month+'-'))||p.get('q')?.length>100)return null;
+ if(p.has('includeVisits')&&p.get('includeVisits')!=='1')return null;
  return {url,key:sortedPath(url),months:month?[month]:[...new Set([from.slice(0,7),to.slice(0,7)])],state,type,protocol,day,from,to,phase};
 }
 export function deriveCachedJobs(info,snapshots){
  if(info.url.searchParams.has('cursor')||snapshots.length!==info.months.length)return null;
  const selected=snapshots[0]?.discipline,requested=info.url.searchParams.get('discipline');if(requested&&selected&&selected!=='all'&&requested!==selected)return null;
- const p=info.url.searchParams,search=ascii((p.get('q')||'').trim()),assignee=p.get('assignee'),discipline=p.get('discipline');
+ const p=info.url.searchParams,visitAware=p.get('includeVisits')==='1',datesFor=job=>jobCalendarDates(job,visitAware),search=ascii((p.get('q')||'').trim()),assignee=p.get('assignee'),discipline=p.get('discipline');
  let rows=[...new Map(snapshots.flatMap(s=>s.jobs).map(job=>[job.id,job])).values()].filter(job=>
   (info.phase?phaseMatches(job,info.phase):(info.state==='all'||info.state==='active'&&job.status!=='done'||job.status===info.state))&&(!info.type||job.jobType===info.type)&&
   (!info.protocol||job.status==='done'&&(info.protocol==='unfinished'?['missing','draft'].includes(job.protocolStatus||'missing'):(job.protocolStatus||'missing')===info.protocol))&&
   (!assignee||job.assignedTo===assignee||(job.assignedTos||[]).includes(assignee))&&(!discipline||discipline==='all'||!job.discipline||job.discipline===discipline)&&
-  (!search||[job.title,job.description,job.address,job.customerName].some(v=>ascii(v).includes(search)))&&(!info.from||jobCalendarDates(job).some(day=>day>=info.from&&day<=info.to)));
+  (!search||[job.title,job.description,job.address,job.customerName].some(v=>ascii(v).includes(search)))&&(!info.from||datesFor(job).some(day=>day>=info.from&&day<=info.to)));
  let calendar;
  if(!info.from){
   const counts=new Map();let undatedCount=0;
   for(const job of rows){
-   const dates=jobCalendarDates(job).filter(day=>info.months.includes(day.slice(0,7)));
-   if(!dates.length&&!job.dueDate)undatedCount++;
+   const dates=datesFor(job).filter(day=>info.months.includes(day.slice(0,7)));
+   if(!datesFor(job).length)undatedCount++;
    for(const day of dates)counts.set(day,(counts.get(day)||0)+1);
   }
   calendar={days:[...counts].sort().map(([date,count])=>({date,count})),undatedCount};
-  if(info.day)rows=rows.filter(job=>info.day==='undated'?!job.dueDate:jobOccursOn(job,info.day));
+  if(info.day)rows=rows.filter(job=>info.day==='undated'?!datesFor(job).length:datesFor(job).includes(info.day));
+  else rows=rows.filter(job=>!datesFor(job).length||datesFor(job).some(day=>info.months.includes(day.slice(0,7))));
  }
  if(rows.length>500)return null; // Large result sets retain real server cursors.
  return {jobs:rows.sort(compareWorkJobs),nextCursor:null,...(calendar?{calendar}:{})};
@@ -81,7 +87,7 @@ export function createJobListCache({read,change,send,getSession,online=()=>true,
  async function peek(path){
   if(!permitted())return null;const info=infoFor(path);if(!info)return null;const who=scope(),ticket=epoch,state=prune(await safeRead());if(ticket!==epoch||who!==scope()||!permitted())return null;
   const exact=state.entries.find(e=>e.scope===who&&e.key===info.key),snapshots=info.months.map(month=>state.months.find(e=>e.scope===who&&e.month===month)).filter(Boolean);
-  const value=exact?.value||deriveCachedJobs(info,snapshots);if(!value)return null;
+  const value=exact?.value||(info.url.searchParams.get('includeVisits')==='1'&&snapshots.some(s=>!s.includeVisits)?null:deriveCachedJobs(info,snapshots));if(!value)return null;
   const at=exact?.at||Math.min(...snapshots.map(e=>e.at));return {...clone(value),_jobCache:{at,offline:!online(),stale:now()-at>=freshMs||!exact&&snapshots.some(e=>e.dirty)}};
  }
  async function fetchList(path,options={}){
@@ -104,16 +110,16 @@ export function createJobListCache({read,change,send,getSession,online=()=>true,
   const who=scope(),ticket=epoch,task=(async()=>{
    for(const month of jobCacheMonths(new Date(now()))){
     if(ticket!==epoch||who!==scope()||!online()||!permitted())return;
-    const state=prune(await safeRead()),old=state.months.find(e=>e.scope===who&&e.month===month);if(old&&!old.dirty&&now()-old.at<freshMs)continue;
+    const state=prune(await safeRead()),old=state.months.find(e=>e.scope===who&&e.month===month);if(old&&old.includeVisits&&!old.dirty&&now()-old.at<freshMs)continue;
     const jobs=[],seen=new Set();let cursor=null,complete=false,revision;
     for(let page=0;page<50;page++){
-     const params=new URLSearchParams({state:'all',order:'schedule',month,cacheSnapshot:'1'});if(cursor)params.set('cursor',cursor);
+     const params=new URLSearchParams({state:'all',order:'schedule',month,cacheSnapshot:'1',includeVisits:'1'});if(cursor)params.set('cursor',cursor);
      const result=await send('/api/jobs?'+params);if(ticket!==epoch||who!==scope()||!permitted())return;
      if(!Number.isSafeInteger(result.listRevision)||revision!==undefined&&revision!==result.listRevision)break;revision=result.listRevision;
      for(const job of result.jobs){if(!seen.has(job.id)){seen.add(job.id);jobs.push(summary(job));}}
      if(!result.nextCursor){complete=true;break;}if(result.nextCursor===cursor)throw Error('Opakovaná stránka zakázek.');cursor=result.nextCursor;
     }
-    if(complete&&ticket===epoch&&who===scope()){await update(state=>({...state,months:[...state.months.filter(e=>!(e.scope===who&&e.month===month)),{scope:who,month,jobs,discipline:getSession()?.workspace?.selectedDiscipline||'',at:now()}]}));notify({month});}
+    if(complete&&ticket===epoch&&who===scope()){await update(state=>({...state,months:[...state.months.filter(e=>!(e.scope===who&&e.month===month)),{scope:who,month,jobs,includeVisits:true,discipline:getSession()?.workspace?.selectedDiscipline||'',at:now()}]}));notify({month});}
    }
   })();warming=task;try{return await task;}catch(error){if([401,403].includes(error.status)){await invalidate();notify({denied:true,error});}throw error;}finally{if(warming===task)warming=null;}
  }

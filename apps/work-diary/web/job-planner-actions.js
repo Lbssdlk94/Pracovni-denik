@@ -3,7 +3,7 @@ import {workInterval,planMinute,planClock,planTimeSummary} from './planning-mode
 import {planningFields,readPlanningFields} from './planning-fields.js?v=planning-v24';
 import {bindPlannerPointer} from './planner-pointer.js?v=workspace-roles-v1';
 import {jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
-import {timelineMinute} from './job-timeline-model.js?v=workspace-roles-v1';
+import {timelineMinute} from './job-timeline-model.js?v=hotfix-v094';
 export function createPlannerActions({db,esc,showModal,modal,toast,getSession,onSaved,onInteractionEnd}){
  let pointer=null;
  const manageable=()=>!!getSession()?.permissions.manage;
