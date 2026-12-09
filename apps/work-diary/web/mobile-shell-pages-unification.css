@@ -1,0 +1,132 @@
+/* Shared finance-inspired surface rules for dashboard and application utilities.
+   Deliberately scoped: preserve navigation, permissions and existing keyboard/viewport logic. */
+#overview .overview-dashboard-mode {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;padding:4px;background:var(--pd-sage-soft);border-radius:12px;margin:12px 0;
+  width:100%;max-width:440px;
+}
+#overview .overview-dashboard-mode button {
+  width:100%;min-width:0;min-height:44px;padding:8px 10px;border:0;border-radius:10px;
+  background:transparent;color:var(--pd-muted);white-space:normal;line-height:1.25;
+}
+#overview .overview-dashboard-mode button[aria-pressed=true] {
+  background:var(--pd-surface);color:var(--pd-forest);box-shadow:0 1px 3px #173f3a19;
+}
+#overview .overview-dashboard-metrics,#overview .overview-dashboard-grid {
+  gap:8px;margin:10px 0;
+}
+#overview .overview-dashboard-card,#overview .overview-dashboard-metric {border-radius:16px;padding:14px}
+#overview .overview-dashboard-metric {background:var(--pd-background);gap:4px}
+#overview .overview-dashboard-card h2 {font-size:16px;line-height:1.3;margin:0 0 8px}
+#overview .overview-dashboard-head {flex-wrap:wrap;align-items:center}
+#overview .overview-dashboard-metric strong {font-size:22px;line-height:1.2}
+#overview .overview-dashboard-row,#overview .overview-dashboard-person {padding:8px 0;gap:8px}
+#overview .overview-dashboard-action-list .btn {border-radius:12px;padding:8px;line-height:1.25}
+#overview .overview-dashboard-attendance .overview-dashboard-metric {border-radius:12px;padding:8px;background:var(--pd-sage-soft)}
+#app .main .settings-v090 {gap:8px}
+#app .main .settings-v090 > details.settings-category {
+  border-radius:16px;padding:8px 14px;box-shadow:none;
+}
+#app .main .settings-v090 > details.settings-category > summary {padding:4px 0;line-height:1.3;min-height:44px}
+#app .main .settings-v090 > details.settings-category[open] > summary {
+  padding-bottom:8px;margin-bottom:8px;
+}
+#app .settings-v090 .settings-category-body {gap:8px}
+#app .settings-v090 .settings-category-body > .storage-card {
+  padding:12px;border-radius:12px;background:var(--pd-background);box-shadow:none;
+}
+#app .settings-v090 .settings-category-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) {min-width:0;max-width:100%}
+#app .settings-v090 .settings-category-body .btn {min-height:44px;border-radius:12px;overflow-wrap:anywhere}
+#app .settings-v090 .settings-category-body .settings-links {gap:8px}
+#app .settings-v090 .settings-category-body .settings-page-link {
+  background:var(--pd-surface);border-radius:12px;padding:8px 10px;gap:8px;
+}
+#app .settings-v090 .settings-category-body .settings-page-link:focus-visible {outline:3px solid var(--pd-forest);outline-offset:2px}
+#app .settings-v090 .settings-category-body :is(.field,.note-box,p) {overflow-wrap:anywhere}
+
+/* Assistant stays in its own chat/stage scroller, including visualViewport adjustments. */
+#assistant-page:not([data-theme="dark"]) {
+  --as-bg:var(--pd-background);--as-green:var(--pd-forest);--as-green-deep:var(--pd-forest);
+  --as-mint:var(--pd-sage-soft);--as-line:var(--pd-gray);--as-ink:var(--pd-text);--as-muted:var(--pd-muted);
+}
+#assistant-page:not([data-theme="dark"]) .assistant-user {background:var(--pd-sage-soft)}
+#assistant-page:not([data-theme="dark"]) .assistant-said {background:var(--pd-background)}
+#assistant-page:not([data-theme="dark"]) .assistant-add {border-color:var(--pd-forest);color:var(--pd-forest)}
+#assistant-page:not([data-theme="dark"]) .assistant-concept-actions .yes {
+  background:var(--pd-forest);border-color:var(--pd-forest);color:white;
+}
+#assistant-page .assistant-concept-actions button {min-height:44px;white-space:normal;border-radius:12px}
+#assistant-page .assistant-tabs button {min-height:44px}
+#assistant-page:not([data-theme="dark"]) .assistant-tabs {background:var(--pd-sage-soft);border-radius:12px}
+#assistant-page:not([data-theme="dark"]) .assistant-tabs button[aria-selected=true] {
+  background:var(--pd-surface);color:var(--pd-forest);box-shadow:0 1px 3px #173f3a19;
+}
+
+/* Dispatch uses a full desktop dialog but keeps conversational text comfortably readable. */
+#dispatch-center .dispatch-action-tile {min-height:64px;gap:3px;padding:6px 4px;background:var(--pd-sage-soft);color:var(--pd-forest)}
+#dispatch-center .dispatch-urgent-tile {background:#faeded;color:#a93e50}
+#dispatch-center .dispatch-action-tile strong {font-size:12px;overflow-wrap:anywhere}
+#dispatch-center .dispatch-action-tile small {font-size:11px;overflow-wrap:anywhere}
+#dispatch-center .dispatch-send {background:var(--pd-forest);border-color:var(--pd-forest)}
+#dispatch-center .dispatch-contact,#dispatch-center [data-dispatch-job-results] button {min-height:44px}
+#dispatch-center .dispatch-job-card {border-radius:12px;max-width:100%;min-width:0}
+#dispatch-center .dispatch-message {overflow-wrap:anywhere;min-width:0}
+#dispatch-center .dispatch-attachment {min-width:0;max-width:100%}
+#dispatch-center .dispatch-browser-search {min-width:0;max-width:100%}
+#dispatch-center label.dispatch-search {display:block;margin:8px 12px}
+#dispatch-center label.dispatch-search input {box-sizing:border-box;width:100%;min-width:0;min-height:44px;border-radius:12px;font-size:16px}
+#dispatch-center .dispatch-list-head {padding:10px 12px}
+#dispatch-center .dispatch-list-actions {display:flex;flex-wrap:wrap;gap:6px}
+#dispatch-center .dispatch-list-actions button {padding-inline:10px;border-radius:12px}
+#dispatch-center .dispatch-list-actions [data-dispatch-new] {background:var(--pd-forest);color:white;border-color:var(--pd-forest)}
+
+/* Notifications are cards rather than an unbroken feed; urgent/primary action colors remain intact. */
+.notifications-center {box-sizing:border-box;background:var(--pd-background);border-radius:16px;padding:14px}
+.notifications-center .notification-header {top:-14px;padding:10px 0;gap:8px;background:var(--pd-background)}
+.notifications-center .notification-header h2 {font-size:20px;line-height:1.3}
+.notifications-center .notification-header .round-button {width:44px;height:44px;min-width:44px;flex:none}
+.notifications-center .notification-item {
+  margin:0 0 8px;padding:12px;border:1px solid var(--pd-gray);border-left:3px solid transparent;
+  border-radius:12px;background:var(--pd-surface);min-width:0;
+}
+.notifications-center .notification-item.unread {background:var(--pd-sage-soft);border-left-color:var(--pd-forest)}
+.notifications-center .notification-item>div:first-child {gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.notifications-center .notification-item p {margin:6px 0 10px;line-height:1.45}
+.notifications-center .notification-actions {gap:8px;justify-content:flex-start}
+.notifications-center .notification-actions button {min-height:44px;min-width:0;max-width:100%;white-space:normal;border-radius:12px}
+@media(max-width:760px){
+  #overview .overview-dashboard-metric,#overview .overview-dashboard-card {padding:12px}
+  #overview .overview-dashboard-mode {max-width:none}
+  #app .main .settings-v090 > details.settings-category {padding:6px 12px}
+  #app .settings-v090 .settings-category-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea) {font-size:16px}
+  #app .settings-v090 .settings-category-body .settings-links {grid-template-columns:minmax(0,1fr)}
+  #assistant-page .assistant-log {padding:12px}
+  #assistant-page .assistant-bar {gap:6px;padding:8px 10px}
+  #assistant-page .assistant-icon-button {width:44px;min-width:44px;min-height:44px}
+  #dispatch-center .dispatch-quick-actions {gap:6px}
+  #dispatch-center .dispatch-action-tile svg {width:20px;height:20px}
+  #dispatch-center .dispatch-action-tile {min-height:64px}
+  #dispatch-center.dispatch-keyboard .dispatch-action-tile {min-height:52px}
+  .notifications-center {padding:12px 12px calc(14px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+  .notifications-center .notification-header {top:-12px}
+  .notifications-center .notification-actions button {flex:1 1 auto}
+}
+@media(min-width:1050px){
+  #overview .overview-dashboard-grid {gap:12px}
+  #overview .overview-dashboard-metrics {gap:12px}
+  #app .main .settings-v090 {gap:12px}
+  #app .main .settings-v090 > details.settings-category {padding:12px 16px}
+  #app .settings-v090 .settings-category[open]:is([data-settings-category=companies],[data-settings-category=integrations],[data-settings-category=backup-security]) .settings-category-body {
+    grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
+  }
+  #app .settings-v090 .settings-category[open]:is([data-settings-category=companies],[data-settings-category=integrations],[data-settings-category=backup-security]) .settings-category-body>:not(.storage-card) {grid-column:1/-1}
+  #app .settings-v090 .settings-category-body > .storage-card {padding:16px}
+  #dispatch-center {width:min(1320px,calc(100vw - 48px));height:min(960px,calc(100dvh - 48px));max-height:calc(100dvh - 48px)}
+  #dispatch-center .dispatch-layout {grid-template-columns:clamp(260px,27%,390px) minmax(0,1fr)}
+  #dispatch-center .dispatch-message {max-width:min(720px,87%)}
+  .notifications-center {width:min(720px,calc(100vw - 48px))}
+}
+@media(min-width:1440px){
+  #assistant-root.is-open #assistant-page {left:var(--pd-sidebar-width,220px);right:0}
+  #overview .overview-dashboard-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+}

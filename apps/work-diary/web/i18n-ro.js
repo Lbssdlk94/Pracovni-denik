@@ -9704,4 +9704,10 @@ export const ROMANIAN_CATALOG={
 
 , "Předání hotovosti vždy potvrzuje druhá strana.": "Predarea numerarului este confirmată întotdeauna de cealaltă parte."
 , "Příjem z webu ukládá skutečné znění potvrzeného souhlasu a čas přijetí.": "Primirea de pe site salvează textul real al consimțământului confirmat și ora primirii."
+, "Další akce": "Alte acțiuni"
+, "Mobilní rozhraní": "Interfață mobilă",
+ "Sjednocené karty, záložky, kompaktní akce a formuláře napříč aplikací.": "Carduri, file, acțiuni compacte și formulare unificate în întreaga aplicație.",
+ "Hlavní akce a vyhledávání jsou po ruce, další akce v rozbalovací nabídce.": "Acțiunile principale și căutarea sunt la îndemână, celelalte acțiuni într-un meniu extensibil.",
+ "Počítač": "Calculator",
+ "Přehledy a tabulky využívají dostupnou šířku monitoru.": "Prezentările generale și tabelele folosesc lățimea disponibilă a monitorului."
 };

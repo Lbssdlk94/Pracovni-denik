@@ -69,7 +69,7 @@ try{
  // Inventory scans set actual count in an editable draft, not stock movements.
  acceptConfirm=true;await page.locator('#modal [data-close]').click();if(await page.locator('#modal[open]').isVisible()){await page.waitForTimeout(400);await page.locator('#modal [data-close]').click();}
  await page.setViewportSize({width:1440,height:900});await nav(page,'stock');
- await page.locator('[data-stock-inventory=""]').waitFor();await page.locator('[data-stock-inventory=""]').click();
+ await page.locator('.stock-more > summary').waitFor();if(await page.locator('.stock-more:not([open]) > summary').isVisible())await page.locator('.stock-more:not([open]) > summary').click();await page.locator('[data-stock-inventory=""]').click();
  await page.locator('[data-stock-form] [name=warehouseId]').selectOption(warehouse);await page.locator('[data-inventory-scan]').click();
  await page.locator('[data-camera-manual] input').fill('QA-PIPE-32');await page.locator('[data-camera-manual] button').click();
  await page.locator('[data-inventory-scan-qty]').waitFor();await page.locator('[data-inventory-scan-qty]').fill('20.25');

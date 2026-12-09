@@ -1,0 +1,244 @@
+/* Shared records surfaces: the Finance screen sets the visual baseline.
+   Scope narrowly to directories and their dialogs; no role or workflow changes. */
+#customers .directory-chips,
+#inquiries .inquiry-quick-tabs,
+#subscriptions .jobs-view-switch,
+.garden-tabs,
+#defects-overview [data-defect-overview]>.actions {
+  display:flex; align-items:center; flex-wrap:nowrap; gap:4px; padding:4px;
+  background:var(--pd-sage-soft); border:0; border-radius:12px;
+  overflow-x:auto; max-width:100%; min-width:0; overscroll-behavior-inline:contain;
+}
+#customers .directory-chips .directory-chip,
+#inquiries .inquiry-quick-tabs>.btn,
+#subscriptions .jobs-view-switch>button,
+.garden-tabs>button,
+#defects-overview [data-defect-quick] {
+  flex:1 0 auto; min-height:44px; border:1px solid transparent;
+  border-radius:10px; padding:8px 12px; white-space:nowrap; color:var(--pd-forest);
+  background:transparent; box-shadow:none; font-size:13px; font-weight:650;
+}
+#customers .directory-chip[aria-pressed=true],
+#inquiries .inquiry-quick-tabs>.btn[aria-pressed=true],
+#subscriptions .jobs-view-switch>button[aria-pressed=true],
+.garden-tabs>button[aria-selected=true],
+.garden-tabs>button[aria-pressed=true],
+#defects-overview [data-defect-quick][aria-pressed=true] {
+  background:var(--pd-surface); color:var(--pd-forest); border-color:var(--pd-gray);
+}
+#customers .directory-search-input,
+#customers .directory-search input,
+#inquiries .inquiry-search-row input,
+#inquiries #inquiry-advanced,
+#subscriptions .subscription-filters :is(input,select) {
+  min-width:0; border-radius:12px;
+}
+#customers .directory-list,
+#inquiries .inquiry-cards,
+#inquiries .inquiry-statistics,
+#inquiries .inquiry-manual-list,
+#subscriptions .subscription-directory-row,
+.main:not(:has(#overview)) .garden-directory .garden-card-wrap,
+#defects-overview .defect-card,
+.garden-history-dialog .defect-card {
+  border-radius:16px; min-width:0; box-shadow:none;
+}
+#customers .directory-title, #inquiries .inquiry-directory-title {margin-bottom:12px}
+#customers .directory-list-heading {gap:8px}
+#customers .directory-contact {min-height:44px}
+#customers .directory-info {gap:3px}
+#customers .directory-action {border-radius:12px}
+#inquiries .inquiry-directory-title>div {min-width:0}
+#inquiries .inquiry-directory-title .btn,
+#inquiries .inquiry-search-row .btn {min-height:44px;border-radius:12px;padding:8px 12px}
+#inquiries .inquiry-directory-title .inquiry-header-actions {display:flex;flex:0 1 auto;gap:8px;flex-wrap:wrap}
+#inquiries .inquiry-cards {background:none;border:0;overflow:visible;gap:8px}
+#inquiries .inquiry-mobile-card {margin:0;border:1px solid var(--pd-gray)}
+#inquiries .inquiry-cards .inquiry-card {padding:12px;min-height:44px;gap:8px}
+#inquiries .inquiry-quick-actions {gap:8px;align-items:stretch}
+#inquiries .inquiry-mobile-card>.inquiry-quick-actions {padding:0 12px 12px}
+#inquiries .inquiry-quick-actions .btn {flex:1 1 auto}
+#inquiries .inquiry-manual-list {display:grid;gap:8px;margin:12px 0}
+#inquiries .inquiry-manual-list h2 {margin:0;font-size:18px}
+#inquiries .inquiry-manual-list>.inquiry-card {min-height:44px;padding:12px;overflow-wrap:anywhere}
+#inquiries .inquiry-statistics {padding:14px}
+#inquiries .inquiry-stat-grid {gap:8px}
+#inquiries .inquiry-stat-grid>div {background:var(--pd-background);border-radius:12px}
+#subscriptions .subscription-filters {display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:8px;margin:12px 0}
+#subscriptions .subscription-filters .field {min-width:0;margin:0}
+#subscriptions .subscription-advanced>summary,
+#defects-overview details>summary,
+.garden-history-dialog details>summary,
+#service-work-form :is(.service-report-details,.service-preparation)>summary {
+  cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:650;
+}
+#subscriptions .subscription-advanced,
+#defects-overview [data-defect-overview]>details,
+#service-work-form :is(.service-report-details,.service-preparation) {
+ border:1px solid var(--pd-gray);border-radius:16px;background:var(--pd-surface);padding:0 12px;
+}
+#subscriptions .subscription-advanced[open] {padding-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#subscriptions .subscription-grid {gap:8px;margin:12px 0}
+#subscriptions .subscription-card {padding:14px;border-radius:16px;min-width:0}
+#subscriptions .subscription-directory-side {max-width:100%;gap:8px}
+#subscriptions .subscription-directory-side .btn {min-height:44px;white-space:normal}
+#subscriptions .subscription-directory-balances>div {border-radius:12px;background:var(--pd-background)}
+.garden-tabs {margin:12px 0}
+.garden-tabs>button {gap:6px}
+.main:not(:has(#overview)) .garden-directory .garden-card-wrap {padding:8px;align-items:stretch;flex-direction:column}
+.main:not(:has(#overview)) .garden-directory .garden-card-wrap .garden-card {padding:6px;min-height:44px;gap:8px}
+.garden-directory .garden-sort {border-radius:16px;padding:12px;margin:12px 0}
+.garden-directory .sort-options {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.garden-directory .sort-options>span {flex-basis:100%}
+.garden-directory .sort-options>.btn {flex:1 1 auto;min-height:44px;border-radius:12px}
+.garden-directory .address-choice {min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:8px}
+.garden-directory .sort-followup {display:flex;flex-wrap:wrap;gap:8px}
+.garden-directory .sort-followup .text-link {min-height:44px}
+.garden-directory .garden-distance {margin:4px 0}
+.address-candidates {display:grid;gap:8px}
+.address-candidates .address-candidate {border-radius:12px;min-height:44px;overflow-wrap:anywhere}
+#defects-overview [data-defect-overview]>.actions {margin:0 0 12px}
+#defects-overview [data-defect-results] {display:grid;gap:8px;margin-top:12px}
+#defects-overview [data-defect-results]>.defect-card {margin:0}
+#defects-overview .defect-fields {padding-bottom:12px}
+.garden-history-dialog {background:var(--pd-surface);border-radius:16px;max-width:calc(100vw - 16px)}
+.garden-history-dialog .modal-head {background:var(--pd-surface)}
+.garden-history-dialog .defect-card {padding:14px;margin:8px 0}
+.garden-history-dialog .defect-card-heading,
+#defects-overview .defect-card-heading {flex-wrap:wrap}
+#defects-overview .defect-card .actions,.garden-history-dialog .defect-card .actions {gap:8px}
+#service-work-form :is(.service-report-details,.service-preparation) {margin:8px 0}
+#service-work-form :is(.service-report-details,.service-preparation)[open] {padding-bottom:12px}
+#service-work-form .service-signature {min-width:0;border-radius:16px}
+#service-work-form .service-signature .text-link {min-height:44px}
+#service-work-form .modal-actions>.btn {min-height:44px;border-radius:12px;white-space:normal}
+.blowout-grid {gap:8px}
+.blowout-grid .blowout-card {border-radius:16px;padding:14px;background:var(--pd-surface)}
+.blowout-grid .blowout-card .section-head {flex-wrap:wrap;gap:8px}
+#blowout-form .btn {min-height:44px;white-space:normal}
+@media(max-width:760px) {
+  #customers .directory-list, #inquiries .inquiry-cards {margin-bottom:8px}
+  #customers .directory-row {padding:8px;gap:6px}
+  #customers .directory-actions {flex-direction:row;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  #customers .directory-avatar {width:32px;height:32px;font-size:12px}
+  #customers .directory-contact {gap:6px}
+  #customers .directory-contact .directory-info {overflow-wrap:anywhere}
+  #customers .directory-title h1, #inquiries .inquiry-directory-title h1 {font-size:clamp(24px,6.5vw,28px)}
+  #inquiries .inquiry-directory-title {display:grid;gap:8px}
+  #inquiries .inquiry-header-actions {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #inquiries .inquiry-header-actions>.btn {white-space:normal}
+  #inquiries .inquiry-filters {gap:8px;margin:8px 0 12px}
+  #inquiries .inquiry-search-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  #inquiries .inquiry-search-row input {width:100%;grid-column:1/-1}
+  #inquiries .inquiry-search-row .btn {width:100%}
+  #inquiries #inquiry-advanced:not([hidden]) {grid-template-columns:minmax(0,1fr);padding:12px;gap:8px}
+  #inquiries .inquiry-row-side {max-width:38%}
+  #inquiries .inquiry-statistics {padding:12px}
+  #subscriptions .page-title {gap:8px}
+  #subscriptions .page-title>.btn {width:100%;min-height:44px}
+  #subscriptions .subscription-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #subscriptions .subscription-filters>.field,#subscriptions .subscription-filters>.subscription-advanced {grid-column:1/-1}
+  #subscriptions .subscription-filters>.btn {min-height:44px}
+  #subscriptions .subscription-advanced[open] {grid-template-columns:minmax(0,1fr)}
+  #subscriptions .subscription-directory-row {grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+  #subscriptions .subscription-directory-side {flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  #subscriptions .subscription-directory-side .btn {margin-left:auto}
+  #subscriptions .subscription-directory-balances>div {flex:1 1 88px}
+  #subscriptions .jobs-view-switch>button {flex:1 1 auto;white-space:normal;font-size:12px}
+  #subscriptions .subscription-card-head {flex-wrap:wrap}
+  .garden-tabs {gap:4px}
+  .garden-tabs>button {flex:1 0 auto}
+  #defects-overview [data-defect-overview]>.actions {justify-content:flex-start}
+  #defects-overview .defect-card {padding:12px}
+  #service-work-form .modal-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #service-work-form .modal-actions>.btn.primary {grid-column:1/-1;order:-1}
+  #service-work-form .modal-actions>.btn {max-width:100%;padding:8px;overflow-wrap:anywhere}
+  .blowout-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:360px) {
+  #customers .directory-actions {flex-direction:column;gap:2px}
+  #modal .customer-profile-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #modal .customer-profile-actions>* {min-height:44px}
+  #inquiries .inquiry-cards .inquiry-card {flex-wrap:wrap}
+  #inquiries .inquiry-row-main {flex-basis:100%}
+  #inquiries .inquiry-row-side {max-width:100%}
+}
+@media(min-width:1000px) {
+  #customers .directory-filters:not([hidden]) {grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+  #customers .directory-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #customers .directory-letter {grid-column:1/-1}
+  #customers .directory-row {border-bottom:1px solid var(--pd-gray)}
+  #inquiries .inquiry-manual-list {grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  #inquiries .inquiry-manual-list h2 {grid-column:1/-1}
+  #inquiries .inquiry-table button.linkish {overflow-wrap:anywhere;text-align:left}
+  #defects-overview [data-defect-results] {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #defects-overview .defect-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .garden-history-dialog {width:min(1120px,calc(100vw - 40px))}
+}
+@media(min-width:1600px) {
+  #customers .directory-list,
+  .main:not(:has(#overview)) .garden-directory .garden-directory-list,
+  #subscriptions .subscription-grid:has(.subscription-directory-row),
+  #subscriptions .subscription-grid,
+  #defects-overview [data-defect-results] {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* The large contact button already opens exactly the same detail as the
+   secondary chevron. On small screens allow that content the extra width. */
+@media(max-width:760px) {
+  #customers .directory-chevron{display:none}
+}
+@media(max-width:430px) {
+  #customers .directory-actions{flex-direction:column;gap:4px}
+}
+/* Existing office button specificity otherwise paints both inquiry/fault tabs white. */
+#app .main #inquiries .inquiry-quick-tabs>.btn:not([aria-pressed=true]),
+#app .main #defects-overview [data-defect-quick]:not([aria-pressed=true]) {
+  background:transparent;border-color:transparent;color:var(--pd-forest);
+}
+#app .main #inquiries .inquiry-quick-tabs>.btn[aria-pressed=true],
+#app .main #defects-overview [data-defect-quick][aria-pressed=true] {
+  background:var(--pd-surface);border-color:var(--pd-gray);color:var(--pd-forest);
+}
+
+/* Legacy shaft/documentation screens, retaining image-relative marker geometry. */
+#app .main .shaft-section .section-head {flex-wrap:wrap;gap:8px}
+#app .main .shaft-section .section-head>.btn {min-height:44px;border-radius:12px}
+#app .main #records .records {grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px}
+#app .main #records .record-card {border-radius:16px;min-width:0;box-shadow:none;background:var(--pd-surface)}
+#app .main #records .record-card img {aspect-ratio:16/9;height:auto}
+#app .main #records .record-body {padding:12px;overflow-wrap:anywhere}
+#app .main #records .record-open {color:var(--pd-forest);margin-top:8px}
+#app .main .editor-head {margin:12px 0;gap:8px}
+#app .main .editor-head .round-button {width:44px;min-width:44px;height:44px}
+#app .main .editor-head h1 {overflow-wrap:anywhere}
+#app .main .editor-head>.btn {min-height:44px;border-radius:12px}
+#app .main .editor-head .save-state {font-size:12px}
+#app .main .editor-layout {gap:12px;min-width:0}
+#app .main .editor-layout .photo-panel {padding:12px;border:1px solid var(--pd-gray);border-radius:16px;background:var(--pd-surface)}
+#app .main .editor-layout .photo-wrap {border-radius:12px}
+#app .main .editor-layout .photo-toolbar {font-size:13px;gap:8px;flex-wrap:wrap}
+#app .main .editor-layout .photo-help {font-size:12px;padding:8px 0 0}
+#app .main .editor-layout .editor-aside {min-width:0;gap:8px}
+#app .main .editor-layout .editor-aside .panel {margin:0;padding:14px;border-radius:16px;min-width:0}
+#app .main .editor-layout .editor-aside .panel :is(input,select,textarea) {min-width:0;max-width:100%;border-radius:12px}
+#app .main .editor-layout .valve-row {min-height:44px}
+#app .main .editor-layout .valve-row strong {min-width:0;overflow-wrap:anywhere;font-size:13px}
+#app .main .editor-layout .editor-actions {margin-top:0;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+#app .main .editor-layout .editor-actions .btn {min-height:44px;white-space:normal}
+#app .main .zone-list {max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+#app .main .zone-row {padding:12px;border-radius:16px;min-width:0;border-color:var(--pd-gray)}
+#app .main .zone-row>div:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+#app .main .zone-row .round-button {width:44px;min-width:44px;height:44px}
+#valve-label-form :is(input,select,textarea),#valve-label-form .btn {min-width:0;max-width:100%}
+#valve-label-form .btn {min-height:44px;white-space:normal}
+@media(max-width:760px){
+ #app .main .editor-layout .photo-panel {width:100%}
+ #app .main .shaft-section .section-head>.btn {width:100%}
+ #app .main #records .records {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main #records .record-body {padding:8px}
+ #app .main .editor-layout .editor-aside {width:100%}
+}
+@media(min-width:1100px){
+ #app .main .editor-layout {grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr)}
+ #app .main .editor-layout .editor-aside .panel {padding:16px}
+}
