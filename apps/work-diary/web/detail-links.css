@@ -27,3 +27,17 @@
 #modal .job-history-event{display:grid;gap:4px;padding:10px 12px;margin:7px 0;border:1px solid var(--pd-gray);border-radius:12px;background:var(--pd-surface);min-width:0}
 #modal .job-history-event small{color:var(--pd-muted)}
 #modal .job-history-event p{margin:0;overflow-wrap:anywhere}
+
+/* Guided field workflow: large, direct actions; existing detail sections remain accessible. */
+.job-guide{padding:14px;border:1px solid #dce7de;border-radius:16px;background:var(--pd-surface,#fff);margin:14px 0;min-width:0}
+.job-guide-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.job-guide-heading span{font-size:14px;font-weight:700;color:var(--pd-forest,#174c36)}
+.job-guide-heading strong{font-size:13px;border-radius:999px;background:#e7f2e9;color:#235b3b;padding:6px 10px}
+.job-guide-actions,.closeout-guide-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.job-guide-actions .btn,.closeout-guide-actions .btn{min-height:48px;min-width:0;max-width:100%;white-space:normal;display:flex;justify-content:flex-start;align-items:center;gap:8px;text-align:left}
+.job-guide-actions .interface-icon{height:20px;width:20px;flex:none}
+.closeout-guide-actions{margin:10px 0}
+.job-guide-more{margin:8px 0}
+.job-guide-more>summary{cursor:pointer;font-weight:600;padding:10px 0}
+@media(min-width:761px){.job-guide-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:380px){.job-guide-actions .btn,.closeout-guide-actions .btn{font-size:12px;padding:8px}}

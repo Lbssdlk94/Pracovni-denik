@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=hotfix-v094';
+import {getLocale} from './i18n.js?v=guided-v095';
 import {jobCacheScope} from './job-list-cache.js?v=hotfix-v094';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';

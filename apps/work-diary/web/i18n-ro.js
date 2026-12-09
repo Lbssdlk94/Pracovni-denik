@@ -1,6 +1,19 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Obnovit práci týmu":"Reluați lucrul echipei",
+"Práce probíhá":"Lucru în desfășurare",
+
+"Průvodce zakázkou":"Ghidul lucrării",
+"Příprava a výjezd":"Pregătire și deplasare",
+"Další údaje zakázky":"Alte date ale lucrării",
+"Údaje zakázky se změnily. Zkontrolujte další krok.":"Datele lucrării s-au schimbat. Verificați pasul următor.",
+"Přehled fáze a rychlé akce pro materiál, fotky, účtenky a dokumenty.":"Prezentarea etapei și acțiuni rapide pentru materiale, fotografii, bonuri și documente.",
+"Jednodušší dokončení":"Finalizare mai simplă",
+"Rychlé doplnění podkladů a aktuální stav po kontrole výkazu.":"Completarea rapidă a documentelor necesare și starea actuală după verificarea raportului.",
+"Aktualizace času":"Actualizarea timpului",
+"Nepodepsané výkazy mohou automaticky načíst aktuální pracovní čas.":"Rapoartele nesemnate pot prelua automat timpul de lucru actual.",
+
 "Oprávnění telefonu":"Permisiunile telefonului",
 "Po skutečném povolení polohy se výzva při neurčitém stavu již zbytečně neopakuje.":"După confirmarea reală a accesului la locație, solicitarea nu se repetă inutil la o stare neclară.",
 "Vícedenní plán":"Plan pe mai multe zile",

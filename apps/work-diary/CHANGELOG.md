@@ -1,5 +1,13 @@
 # Změny webové aplikace
 
+## 0.9.5 – Jednodušší terénní průchod (9. 12. 2026)
+- Přehled fáze zakázky a přímé akce v detailu pro materiál, fotografie, platby, účtenky a dokumentaci.
+- Závěrečný výkaz nabízí stejné podklady přímo a zachovává rozepsané odpovědi při návratu; ostatní technici nejsou automaticky vybráni k ukončení.
+- Po kontrole výkazu se znovu načte skutečný stav, oprávněný správce má přímou akci pro finální dokončení.
+- Nepodepsaný výkaz bez ručních úprav standardně aktualizuje čas při uložení; podepsané revize zůstávají chráněné.
+- Žádné změny produkčních dat, konfigurace povinných kroků ani integrací.
+- [Dokumentace vydání](docs/RELEASE-WEB-0.9.5.md).
+
 ## 0.9.4 – Opravy oprávnění a vícedenního plánování
 
 - Oprávnění polohy se po skutečném úspěšném ověření na iPhonu zbytečně nezobrazují znovu. Skutečné zamítnutí se nadále respektuje.

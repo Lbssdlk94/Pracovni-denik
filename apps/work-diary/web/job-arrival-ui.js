@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=hotfix-v094';
-import {showTimeConflict} from './time-conflict-ui.js?v=hotfix-v094';
+import {getLocale} from './i18n.js?v=guided-v095';
+import {showTimeConflict} from './time-conflict-ui.js?v=guided-v095';
 export function arrivalWorkers(snapshot,actor,jobId){
  const rows=(snapshot.states||[]).filter(s=>s.assigned&&(snapshot.canManage||s.userId===actor));
  const travelling=rows.filter(s=>s.active?.jobId===jobId&&s.active.kind==='travel');
