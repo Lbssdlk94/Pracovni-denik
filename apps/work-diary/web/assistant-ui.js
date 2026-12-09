@@ -1,6 +1,6 @@
 import {assistantOperationalCommand} from './assistant-intent.js?v=release-v093';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=guided-v095';
+import {getLocale} from './i18n.js?v=approvals-v096';
 import {interpretAssistant} from './assistant-commands.js?v=release-v093';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=release-v093';
 import {peekCachedJobs} from './cloud.js?v=hotfix-v094';

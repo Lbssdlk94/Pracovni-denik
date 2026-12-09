@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.6 – Přehlednější schvalování zakázek a výkazů
+- Přímý filtr a zvýrazněné akce pro vedení, čekající výkazy před historií.
+- Schválení zeleně, vrácení k doplnění oranžově a kontrola modře.
+- Schvalování dokumentu bez zbytečného hledání, zachování serverových kontrol.
+- [Návod k vydání](docs/RELEASE-WEB-0.9.6.md).
+
 ## 0.9.5 – Jednodušší terénní průchod (9. 12. 2026)
 - Přehled fáze zakázky a přímé akce v detailu pro materiál, fotografie, platby, účtenky a dokumentaci.
 - Závěrečný výkaz nabízí stejné podklady přímo a zachovává rozepsané odpovědi při návratu; ostatní technici nejsou automaticky vybráni k ukončení.

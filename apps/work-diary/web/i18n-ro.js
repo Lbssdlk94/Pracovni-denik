@@ -1,6 +1,20 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Dokument nebyl nalezen.":"Documentul nu a fost găsit.",
+"Výkazy ke kontrole a dokončení":"Rapoarte de verificat și finalizat",
+"Schvalování je pouze pro správce.":"Aprobarea este disponibilă numai administratorilor.",
+"Čeká na schválení (":"În așteptarea aprobării (",
+"Čeká na schválení (__VAR_0__":"În așteptarea aprobării (__VAR_0__",
+"Čeká na schválení (__VAR_0__)":"În așteptarea aprobării (__VAR_0__)",
+"dokončit zakázku":"finaliza lucrarea",
+"Nejdříve uložte rozepsané změny.":"Salvați mai întâi modificările în curs.",
+"Potvrdit dokončení":"Confirmați finalizarea",
+"Schvalování výkazu":"Aprobarea raportului",
+"Schvalování zakázky":"Aprobarea lucrării",
+"Zakázka připravena k dokončení":"Lucrare pregătită pentru finalizare",
+"Zkontrolovat výkaz":"Verificați raportul",
+"Zkontrolovat výkazy":"Verificați rapoartele",
 "Obnovit práci týmu":"Reluați lucrul echipei",
 "Práce probíhá":"Lucru în desfășurare",
 

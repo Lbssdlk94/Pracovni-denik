@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=guided-v095';
+import {getLocale} from './i18n.js?v=approvals-v096';
 import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 // Mobile "Dnes" projection. Reads the existing dashboard payload and never invents a job, hour or status.
 import {jobProgressAction} from './job-travel.js?v=editable-forms-v28';

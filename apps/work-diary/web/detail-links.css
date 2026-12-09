@@ -41,3 +41,17 @@
 .job-guide-more>summary{cursor:pointer;font-weight:600;padding:10px 0}
 @media(min-width:761px){.job-guide-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:380px){.job-guide-actions .btn,.closeout-guide-actions .btn{font-size:12px;padding:8px}}
+
+/* Approval decisions stay visible and distinct from secondary navigation. */
+.approval-panel{border:1px solid #c9e0d1;border-radius:14px;padding:14px;margin:10px 0;background:#f4faf6;color:#16372a;min-width:0}
+.approval-panel>strong{display:block;font-size:15px;margin-bottom:8px}
+.approval-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:stretch}
+.approval-actions .btn{flex:1 1 140px;min-height:46px;white-space:normal;justify-content:center;text-align:center;gap:8px}
+.btn.approval-approve:not(:disabled){background:#17683f;color:#fff;border-color:#17683f;font-weight:700}
+.btn.approval-return:not(:disabled){background:#fff0d9;color:#813c08;border:1px solid #c66c16;font-weight:700}
+.btn.approval-review:not(:disabled){background:#235c8c;color:#fff;border-color:#235c8c;font-weight:700;white-space:normal}
+.btn:is(.approval-approve,.approval-return,.approval-review):focus-visible{outline:3px solid #4d85bd;outline-offset:2px}
+.approval-actions .interface-icon{width:20px;height:20px;flex:none}
+.approval-return-note summary{cursor:pointer;font-size:13px;font-weight:600;color:#355442}
+.document-approval{flex:none;margin:0 0 8px}
+@media(max-width:480px){.approval-actions .btn{flex-basis:100%;width:100%}.approval-panel{padding:12px}}

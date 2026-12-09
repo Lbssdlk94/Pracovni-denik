@@ -4,7 +4,7 @@ import {jobDayLabel} from './job-schedule.js?v=workspace-roles-v1';
 
 const states={work:'Pracuje',travel:'Na cestě',break:'Přestávka',other:'V práci',off:'Mimo práci'};
 const kinds={inquiry:'Poptávky',document:'Dokumenty',checklist:'Checklisty',signature:'Podpisy',receipt:'Účtenky',cash:'Hotovost',attendance:'Docházka',stock:'Sklad',invoice:'Fakturace'};
-const labels={approval:'Čeká na schválení',material:'Chybí materiál',protocol:'Chybí protokol',overdue:'Po termínu',incomplete:'Nedokončené zakázky',photos:'Chybí fotografie',defects:'Otevřené závady',unclosedAttendance:'Neuzavřená docházka',attendanceReview:'Žádosti o opravu docházky'};
+const labels={closeoutReview:'Výkazy ke kontrole a dokončení',approval:'Čeká na schválení',material:'Chybí materiál',protocol:'Chybí protokol',overdue:'Po termínu',incomplete:'Nedokončené zakázky',photos:'Chybí fotografie',defects:'Otevřené závady',unclosedAttendance:'Neuzavřená docházka',attendanceReview:'Žádosti o opravu docházky'};
 const amount=value=>Number.isFinite(value)?String(Math.max(0,Math.floor(value))):'—';
 const hours=value=>Number.isFinite(value)?Math.floor(Math.max(0,value)/3600000)+' h '+String(Math.floor(Math.max(0,value)%3600000/60000)).padStart(2,'0')+' min':'—';
 const clock=value=>Number.isFinite(value)?new Intl.DateTimeFormat('cs-CZ',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Prague'}).format(value):'—';

@@ -69,3 +69,20 @@ test('Short questionnaire keeps recorded material, accepts optional blocked reas
  r=await f.submit('short-blocked',{questionnaireVersion:3,answers:{extra:'yes'},outcome:'blocked',reason:'Chyběl přístup na zahradu',work:'',material:'PE potrubí z průběžného zápisu',extra:'',remaining:'old next'});assert.equal(r.http,200,JSON.stringify(r));let entry=r.entries.find(e=>e.id==='short-blocked');assert.equal(entry.reason,'Chyběl přístup na zahradu');assert.equal(entry.material,'PE potrubí z průběžného zápisu');assert.deepEqual(entry.answers,{extra:'yes',next:'no'});assert.equal(entry.remaining,'');
  r=await f.submit('short-optional-reason',{questionnaireVersion:3,answers:{extra:'no',next:'yes'},outcome:'blocked',reason:'',work:'',remaining:''});assert.equal(r.http,200,JSON.stringify(r));entry=r.entries.find(e=>e.id==='short-optional-reason');assert.equal(entry.reason,'');assert.equal(entry.answers.next,'yes');assert.equal(entry.remaining,'');f.env.sqlite.close();
 });
+
+test('Manager review queue includes pending and returned reports, then 100% work until completion',async()=>{
+ const f=await setup();try{
+  const queue=()=>f.call('/api/jobs?state=all&attention=closeoutReview');
+  assert.deepEqual((await queue()).jobs,[]);
+  assert.equal((await f.call('/api/jobs?state=all&attention=closeoutReview',people.worker)).http,403);
+  let r=await f.call('/api/jobs/a/time/actions',people.owner,'POST',{operationId:'queue-start',action:'work',at:Date.now()-60000,workers:[{userId:people.worker.id,version:0}]});assert.equal(r.http,200,JSON.stringify(r));
+  r=await f.submit('queue-submit',{percent:100,completionVersion:0,outcome:'finished',remaining:''});assert.equal(r.http,200,JSON.stringify(r));assert.deepEqual((await queue()).jobs.map(j=>j.id),['a']);
+  assert.equal((await f.call('/api/jobs/a/status',people.owner,'PATCH',{version:(await f.current()).version,status:'done'})).http,409);
+  r=await f.call('/api/jobs/a/closeout',people.owner,'PATCH',{id:'queue-submit',operationId:'queue-return',version:1,state:'returned',note:'Doplnění'});assert.equal(r.http,200);assert.deepEqual((await queue()).jobs.map(j=>j.id),['a']);
+  r=await f.submit('queue-correct',{replacesId:'queue-submit',outcome:'finished',remaining:''});assert.equal(r.http,200,JSON.stringify(r));
+  r=await f.call('/api/jobs/a/closeout',people.owner,'PATCH',{id:'queue-correct',operationId:'queue-approve',version:1,state:'approved'});assert.equal(r.http,200);
+  assert.deepEqual((await queue()).jobs.map(j=>j.id),['a']);assert.equal((await f.current()).closeoutPending,0);
+  assert.equal((await f.call('/api/jobs/a/status',people.owner,'PATCH',{version:(await f.current()).version,status:'done'})).http,200);
+  assert.deepEqual((await queue()).jobs,[]);
+ }finally{f.env.sqlite.close();}
+});
