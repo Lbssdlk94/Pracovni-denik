@@ -35,7 +35,7 @@ try{
  await page.locator('[data-code-type]').waitFor();
  await page.locator('[data-code-type]').selectOption('code128');await page.locator('[data-code-value]').fill('QA-PIPE-32');await page.locator('[data-code-assign]').click();await page.getByText('QA-PIPE-32',{exact:true}).first().waitFor();
  await page.screenshot({path:'.qa/web-0.8.9/codes-1440.png',fullPage:true});
- const labelPromise=page.waitForEvent('download');await page.locator('[data-code-print]').click();const label=await labelPromise;await label.saveAs('.qa/web-0.8.9/qr-label.pdf');assert.ok(readFileSync('.qa/web-0.8.9/qr-label.pdf').subarray(0,5).toString()==='%PDF-');
+ await page.locator('[data-code-print]').click();await page.locator('[data-label-format]').waitFor();const labelPromise=page.waitForEvent('download');await page.locator('[data-label-download]').click();const label=await labelPromise;await label.saveAs('.qa/web-0.8.9/qr-label.pdf');assert.ok(readFileSync('.qa/web-0.8.9/qr-label.pdf').subarray(0,5).toString()==='%PDF-');
  // Test the real service picker at mobile width. Manual entry is the safe alternative to a physical camera.
  await page.locator('#modal [data-close]').click();
  await page.setViewportSize({width:390,height:844});

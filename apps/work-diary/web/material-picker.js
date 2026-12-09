@@ -1,5 +1,5 @@
 import {mountBarcodeScanner} from './barcode-scanner.js?v=referrals-v097';
-import {MATERIAL_CODE_FORMATS,meterUnit,catalogCodeSearchText,lookupMaterialCode,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from './material-scan-ui.js?v=barcode-v089';
+import {MATERIAL_CODE_FORMATS,meterUnit,catalogCodeSearchText,lookupMaterialCode,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from './material-scan-ui.js?v=labels-v099';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';
 import {materialQuantity,materialLineTotal,materialTotals,materialMoney,materialChoiceLabel} from './material-model.js?v=catalog-v082';
 export function createMaterialPicker({root,db,esc,initial=[],onChange=()=>{},showPrices=true,compact=false,job=null}){

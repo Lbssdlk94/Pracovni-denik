@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../worker/api.js';
 import {environment,people,request} from './fixtures.mjs';
-import {arrivalWorkers} from '../web/job-arrival-ui.js';
+import {arrivalWorkers,soloMobileArrival} from '../web/job-arrival-ui.js';
 import {translate,ROMANIAN_UI} from '../web/i18n.js';
 import {translationChunks} from '../worker/language.js';
 async function scenario(fn){const env=environment(),ctx={waitUntil:p=>p.catch(()=>{})},call=async(path,who=people.owner,method='GET',b)=>{const r=await api(request(path,who,method,b),env,ctx);return {http:r.status,...await r.json()};};try{await call('/api/me');for(const role of ['worker','reader']){await call('/api/invitations',people.owner,'POST',{email:people[role].email,role});await call('/api/me',people[role]);}await call('/api/jobs/arrival-test',people.owner,'PUT',{title:'TEST arrival',version:0,status:'planned',description:'Opravit závlahu.\nZkontrolovat filtr.',assignedTo:people.worker.id});await fn({env,call});}finally{env.sqlite.close();}}
@@ -14,3 +14,5 @@ test('Daily uncached translation quota is enforced without calling provider',()=
 test('Arrival only offers assigned workers allowed by server capability; manager can select travelling crew without starting an unassigned owner',()=>{const states=[{userId:'owner',assigned:false},{userId:'one',assigned:true,active:{jobId:'job',kind:'travel'}},{userId:'two',assigned:true,active:{jobId:'other',kind:'work'}}];let r=arrivalWorkers({states,canManage:true},'owner','job');assert.deepEqual(r.rows.map(x=>x.userId),['one','two']);assert.deepEqual([...r.defaults],['one']);r=arrivalWorkers({states,canManage:false},'two','job');assert.deepEqual(r.rows.map(x=>x.userId),['two']);assert.deepEqual([...r.defaults],['two']);});
 test('UI keeps Czech default, supports Romanian diacritics and does not translate unknown customer text',()=>{assert.equal(translate('Jsem na místě','cs'),'Jsem na místě');assert.equal(translate('Jsem na místě','ro-MD'),'Am ajuns la locație');assert.equal(translate('Zdeněk Částka','ro-MD'),'Zdeněk Částka');assert.equal(translate('Krok 1 z 3','ro-MD'),'Pasul 1 din 3');assert.ok(Object.keys(ROMANIAN_UI).length>150);});
 test('Long instructions are split before model token limits without dropping words or empty lines',()=>{const source=('koleno '.repeat(130)).trim()+'\n\nFiltr';const chunks=translationChunks(source);assert.ok(chunks.every(x=>x.length<=400));assert.equal(chunks.join(' ').replace(/\s+/g,' '),source.replace(/\s+/g,' '));assert.ok(chunks.includes(''));});
+
+test("Only a mobile worker whose sole allowed choice is self skips selection",()=>{const base={role:"worker",mobile:true,rows:[{userId:"one"}],actor:"one"};assert.equal(soloMobileArrival(base),true);for(const patch of [{mobile:false},{role:"reader"},{role:"admin"},{actor:"two"},{rows:[{userId:"one"},{userId:"two"}]}])assert.equal(soloMobileArrival({...base,...patch}),false);});

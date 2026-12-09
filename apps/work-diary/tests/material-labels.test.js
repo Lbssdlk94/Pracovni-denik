@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {materialLabelCode,materialCodeReserved,materialAppCode} from '../web/material-code-model.js';
+import {materialLabelRows,materialLabelBarcode,MATERIAL_LABEL_FORMATS} from '../web/material-label-model.js';
+import {generateQrMatrix,decodeBarcodePixels} from '../web/barcode-vendor.js';
+import {cachedMaterialCode} from '../web/material-scan-ui.js';
+const item={id:'mc_i_4c13c014-f419-4198-8030-80da9b77c0bc',name:'QA potrubí 32 mm',sku:'Supplier-32',active:true};
+test('stable alias derives from canonical ID, not mutable names or SKU; exact reserved namespace',()=>{
+ const code=materialLabelCode(item.id);
+ assert.match(code,/^PDL\d{14}$/);
+ assert.notEqual(code,materialLabelCode(item.id.replace('i_','g_')));
+ assert.ok(materialCodeReserved(code));assert.ok(!materialCodeReserved('PDL-legacy-sku'));
+ const [row]=materialLabelRows([item]);assert.equal(row.barcode,code);assert.equal(row.value,materialAppCode(item.id));assert.equal(row.sku,item.sku);
+ assert.throws(()=>materialLabelRows([item,{...item,name:'Renamed'}]));
+ assert.equal(materialLabelCode(item.id),code);
+ assert.equal(cachedMaterialCode({items:[item]},code,'code128').target.item.id,item.id);
+ assert.equal(cachedMaterialCode({items:[item]},row.value,'qr').target.item.id,item.id);
+ assert.equal(cachedMaterialCode({items:[{...item,codes:[{type:'code128',value:code,generated:true,labelConflict:true}]}]},code,'code128').status,'ambiguous');
+});
+test('label Code128 and QR decode through the production scanner using thermal-printer resolution',()=>{
+ const code=materialLabelCode(item.id),bars=materialLabelBarcode(code),w=bars.modules*2,h=56;
+ const image=new Uint8ClampedArray(w*h*4).fill(255);
+ for(const b of bars.bars)for(let y=0;y<h;y++)for(let x=b.x*2;x<(b.x+b.width)*2;x++)image.fill(0,(w*y+x)*4,(w*y+x)*4+3);
+ assert.equal(bars.modules,176);
+ assert.deepEqual(decodeBarcodePixels(image,w,h),{value:code,format:'code128'});
+ const qr=generateQrMatrix(materialAppCode(item.id)),n=(qr.size+8)*3,pixels=new Uint8ClampedArray(n*n*4).fill(255);
+ for(let r=0;r<qr.size;r++)for(let c=0;c<qr.size;c++)if(qr.data[r*qr.size+c])for(let y=(r+4)*3;y<(r+5)*3;y++)for(let x=(c+4)*3;x<(c+5)*3;x++)pixels.fill(0,(y*n+x)*4,(y*n+x)*4+3);
+ assert.deepEqual(decodeBarcodePixels(pixels,n,n),{value:materialAppCode(item.id),format:'qr'});
+ assert.deepEqual(MATERIAL_LABEL_FORMATS['50x30'],{width:50,height:30});
+});

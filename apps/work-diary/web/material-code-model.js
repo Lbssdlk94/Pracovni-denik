@@ -39,4 +39,12 @@ export function normalizeMaterialCode(type,value,{strict=true}={}){
  return {type,value,key:'raw:'+value};
 }
 export const materialCodeMatches=(a,b)=>!!a&&!!b&&(a.value===b.value||a.key===b.key);
-export const materialCodeReserved=value=>String(value).startsWith('PD1:ITEM:');
+// Stable label alias, independent of mutable name, company assignment or SKU.
+// The PDL prefix is reserved; a collision must return ambiguity, never pick a winner.
+export function materialLabelCode(itemId){
+ materialAppCode(itemId);
+ let hash=14695981039346656037n;
+ for(const byte of new TextEncoder().encode(itemId))hash=BigInt.asUintN(64,(hash^BigInt(byte))*1099511628211n);
+ return 'PDL'+String(hash%100000000000000n).padStart(14,'0');
+}
+export const materialCodeReserved=value=>String(value).startsWith('PD1:ITEM:')||/^PDL\d{14}$/.test(String(value));

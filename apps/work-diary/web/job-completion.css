@@ -9,3 +9,5 @@
 .checklist-progress-step.is-missing>div{font-weight:650}.checklist-progress-step small{display:block;color:var(--pd-muted,#596963);font-size:12px;font-weight:400}
 .checklist-progress-step button{max-width:130px;min-height:44px;white-space:normal}.checklist-reminders summary{padding:8px 0;cursor:pointer}.job-checklist-progress [data-checklist-editor] .field span{display:flex;gap:8px;align-items:flex-start}.job-checklist-progress [data-checklist-editor] input[type=checkbox]{width:22px;height:22px;flex:0 0 auto}
 @media(max-width:390px){.job-checklist-progress{padding:12px}.checklist-progress-step{grid-template-columns:24px minmax(0,1fr) auto;gap:6px}.checklist-progress-step button{max-width:90px}}
+
+.checklist-progress-step.is-in-progress .checklist-step-icon{background:#e2ecf9;color:#294b66}

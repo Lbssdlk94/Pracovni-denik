@@ -1,5 +1,6 @@
 import {getLocale} from './i18n.js?v=referrals-v097';
 import {showTimeConflict} from './time-conflict-ui.js?v=referrals-v097';
+export function soloMobileArrival({role,mobile,rows,actor}){return role==='worker'&&mobile&&rows.length===1&&rows[0].userId===actor;}
 export function arrivalWorkers(snapshot,actor,jobId){
  const rows=(snapshot.states||[]).filter(s=>s.assigned&&(snapshot.canManage||s.userId===actor));
  const travelling=rows.filter(s=>s.active?.jobId===jobId&&s.active.kind==='travel');
@@ -37,7 +38,7 @@ export async function openJobArrival({job,db,getSession,showModal,modal,esc,guar
   const value=await db.jobTime(job.id,navigator.onLine);if(!live())return;snapshot=value;
   const {rows,defaults}=arrivalWorkers(value,actor,job.id);
   if(!value.canWrite||!rows.length)throw Error('K zahájení práce není přiřazený žádný dostupný pracovník. Obraťte se na vedoucího.');
-  people.removeAttribute('role');people.innerHTML='<p>Kdo začíná práci na zakázce?</p>'+rows.map(s=>`<label class="arrival-worker"><input type="checkbox" name="worker" value="${esc(s.userId)}" ${defaults.has(s.userId)?'checked':''}> <span data-no-i18n>${esc(s.name)}</span></label>`).join('');submit.disabled=false;await renderPending();await showOther();
+  people.removeAttribute('role');const solo=soloMobileArrival({role:getSession()?.user?.role,mobile:matchMedia('(max-width:720px)').matches,rows,actor});people.innerHTML=solo?'<p>Práce bude zahájena pro vás.</p><input type="checkbox" name="worker" value="'+esc(actor)+'" checked hidden>':'<p>Kdo začíná práci na zakázce?</p>'+rows.map(s=>`<label class="arrival-worker"><input type="checkbox" name="worker" value="${esc(s.userId)}" ${defaults.has(s.userId)?'checked':''}> <span data-no-i18n>${esc(s.name)}</span></label>`).join('');submit.disabled=false;await renderPending();await showOther();
  }catch(e){if(live()){snapshot=null;people.textContent='Práci se zatím nepodařilo zahájit.';message.textContent=e.message;retry.hidden=false;}}};
  retry.onclick=load;
  form.onsubmit=async e=>{e.preventDefault();if(saving||!snapshot||!live())return;const userIds=[...form.querySelectorAll('[name=worker]:checked')].map(e=>e.value);if(!userIds.length){message.textContent='Vyberte alespoň jednoho pracovníka.';return;}saving=true;guard.setSaving(true);message.textContent='Zahajuji práci…';try{

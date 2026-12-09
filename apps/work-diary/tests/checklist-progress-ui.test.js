@@ -35,3 +35,14 @@ test('Late checklist result is discarded after account change',async()=>{
  mountChecklistProgress(root,{job:{id:'j'},db:{request:()=>pending},getSession:()=>session,esc,autoRemind:true});
  session={user:{id:'another',role:'worker'},permissions:{write:true}};resolve(progress);await new Promise(done=>setImmediate(done));assert.equal(root.innerHTML,'');
 });
+
+test("Mobile worker labels current/waiting steps without counting them as complete or hiding genuine omissions",()=>{
+ const data={...progress,requiredCount:3,completedCount:0,percent:0,items:[{id:"time",label:"Čas",required:true},{id:"report",label:"Výkaz",required:true},{id:"photos",label:"Fotografie",required:true}],missing:undefined};
+ const job={id:"job",status:"in_progress",myTime:{active:{jobId:"job",kind:"work"}}};
+ let html=checklistProgressMarkup(data,esc,{write:true,workerMobile:true,job,duringCloseout:true});
+ assert.match(html,/Čas se právě zaznamenává/);assert.match(html,/Výkaz právě vyplňujete/);assert.match(html,/Chybí povinný krok/);assert.match(html,/data-checklist-step="2"/);assert.doesNotMatch(html,/data-checklist-step="[01]"/);assert.match(html,/Splněno 0 z 3/);assert.equal(checklistMayFinish(data),false);
+ html=checklistProgressMarkup(data,esc,{write:true,workerMobile:true,job});assert.match(html,/Výkaz vyplníte při dokončení práce/);
+ html=checklistProgressMarkup(data,esc,{write:true,workerMobile:true,job:{...job,myCloseout:{state:"pending"}}});assert.match(html,/Čeká na schválení/);
+ html=checklistProgressMarkup(data,esc,{write:true,workerMobile:true,job:{id:"job",status:"planned"}});assert.match(html,/Doplní se při práci/);
+ html=checklistProgressMarkup(data,esc,{write:true,manage:true,job});assert.doesNotMatch(html,/Čas se právě zaznamenává/);assert.match(html,/data-checklist-step="0"/);
+});

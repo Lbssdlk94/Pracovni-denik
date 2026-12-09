@@ -95,3 +95,23 @@ test('Company grants and vehicle assignment scope lookups, proposals and read-on
  ok(await call('/api/vehicles/drivers/'+people.worker.id,people.owner,'PUT',{operationId:'driver-off',version:1,enabled:false,vehicleId:null},headers));
  assert.equal((await call(uri,people.worker,'GET',undefined,headers)).status,'unknown');
 }));
+
+test('Internal label aliases verified by authenticated read, resolve without catalog writes, and never replace supplier codes',()=>scenario(async({env,call,create})=>{
+ const {materialLabelCode}=await import('../web/material-code-model.js');
+ const a=await create('mc_i_label_fixture',{identifiers:[{type:'code128',value:'SUPPLIER-42'}]});
+ const b=await create('mc_i_label_fixture_second');
+ const label=materialLabelCode(a.id),url=root+'/lookup?format=code128&code='+label;
+ let r=await call(url,people.worker);ok(r);assert.equal(r.target.item.id,a.id);
+ r=await call(root+'/labels?company=all',people.owner);ok(r);assert.deepEqual(r.items.find(i=>i.id===a.id),{id:a.id,code:label,valid:true});
+ assert.equal((await call(root+'/lookup?code=SUPPLIER-42',people.worker)).target.item.id,a.id);
+ assert.equal((await call(root+'/assign',people.owner,'POST',{operationId:'reserve-label',itemId:b.id,itemVersion:b.version,type:'code128',value:label})).http,400);
+ assert.equal((await call(root+'/lookup?code='+encodeURIComponent(materialAppCode(a.id))+'&format=qr',people.worker)).target.item.id,a.id);
+ assert.equal(env.sqlite.prepare("SELECT version FROM material_items WHERE id='label_fixture'").get().version,1);
+ // Simulate a historical saved identifier that predates reservation. The new alias must not choose one of two materials.
+ const old=JSON.parse(env.sqlite.prepare("SELECT catalog_details FROM material_items WHERE id='label_fixture_second'").get().catalog_details);old.identifiers=[{type:'code128',value:label}];
+ // Update through the legacy fixture DB only, not the live catalogue endpoint.
+ env.sqlite.prepare("UPDATE material_items SET catalog_details=? WHERE id='label_fixture_second'").run(JSON.stringify(old));
+ assert.equal((await call(url,people.worker)).status,'ambiguous');
+ r=await call(root+'/labels?company=all');ok(r);assert.equal(r.items.find(i=>i.id===a.id).valid,false);
+ r=await call(root);ok(r);assert.equal(r.items.find(i=>i.id===a.id).codes.find(c=>c.generated&&c.value===label).labelConflict,true);
+}));
