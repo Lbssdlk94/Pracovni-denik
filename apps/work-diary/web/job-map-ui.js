@@ -1,10 +1,10 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=mobile-layout-v0911';
+import {getLocale} from './i18n.js?v=mobile-sections-v0912';
 import {requestedWindowsLabel,requestedJobOrder} from './job-request-model.js?v=planning-v24';
 import {mountJobMapDesktop} from './job-map-desktop.js?v=desktop-dispatch-v1';
-import {jobMapAddress,jobMapLocation,jobMapPoints,groupedJobMapPoints,JOB_MAP_STATES,jobMapState,visibleJobMapJobs} from './job-map-model.js?v=workspace-roles-v1';
+import {jobMapAddress,jobMapLocation,jobMapPoints,groupedJobMapPoints,JOB_MAP_STATES,jobMapState,visibleJobMapJobs} from './job-map-model.js?v=mobile-sections-v0912';
 import {normalizeAddress,distanceMeters,formatDistance} from './nearby.js?v=workspace-roles-v1';
-import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
+import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
 import {jobNavigationLink,addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
 export function createJobMapUI({db,esc,toast,onOpen,getSession,onUpdated,onIdle}){
  let cleanup=()=>{},viewport=null,fittedPoints='',selectedId='',selectOnMap=()=>{},basemap='street',autoFit=true,fitting=false,pair=['',''],busyCheck=()=>false,lastMessage='',lastBad=false,mobilePane='map';

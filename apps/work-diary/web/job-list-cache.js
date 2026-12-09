@@ -1,5 +1,5 @@
-import {pragueToday,moveJobMonth} from './job-schedule.js?v=workspace-roles-v1';
-import {compareWorkJobs} from './job-workflow-model.js?v=worker-sections-v0911';
+import {pragueToday,moveJobMonth} from './job-schedule.js?v=mobile-sections-v0912';
+import {compareWorkJobs} from './job-workflow-model.js?v=mobile-sections-v0912';
 import {phaseMatches} from './job-selection.js';
 
 export const JOB_CACHE_KEY='job-list-cache-completion-v2';

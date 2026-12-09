@@ -1,4 +1,4 @@
-import {dashboardMarkup,dashboardScope} from './overview-dashboard.js?v=referrals-v097';
+import {dashboardMarkup,dashboardScope} from './overview-dashboard.js?v=mobile-sections-v0912';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {workspaceFilterMarkup} from './workspace-ui.js?v=company-reports-v41';
 import {ownCloseoutPending} from './job-travel.js?v=editable-forms-v28';
@@ -6,9 +6,9 @@ import {jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {inquiryAlertMarkup} from './inquiry-alert.js?v=contacts-v081';
 import {interfaceIcon as icon} from './interface-icons.js?v=close-controls-v57';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {pragueToday,jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
+import {pragueToday,jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
 import {shortJobAddress} from './job-mobile-model.js?v=technician-v26';
-import {compareWorkJobs} from './job-workflow-model.js?v=worker-sections-v0911';
+import {compareWorkJobs} from './job-workflow-model.js?v=mobile-sections-v0912';
 
 
 export function overviewVisitMarkup(job,esc,today=pragueToday(),{mobile=false}={}){

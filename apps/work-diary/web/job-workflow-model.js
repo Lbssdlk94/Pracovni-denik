@@ -9,7 +9,7 @@ export const protocolBadge=(job,esc)=>job.status==='done'?`<span class="protocol
 
 // Keep only the current worker's acknowledged day out of the active plan.
 // A different worker's pending report, a later visit or reopened work is still actionable.
-export function partitionWorkerJobs(jobs,{day='',today}={}){
+export function partitionWorkerJobs(jobs,{day='',today,team=false}={}){
  const active=[],review=[],done=[],incomplete=[];
  for(const job of [...jobs].sort(compareWorkJobs)){
   if(job.status==='done'){done.push(job);continue;}
@@ -19,7 +19,8 @@ export function partitionWorkerJobs(jobs,{day='',today}={}){
   const ownWaiting=['pending','approved'].includes(own?.state);
   const futureVisit=!day&&[job.dueDate,job.dueEndDate,...(job.visits||[]).map(v=>v.date),...(job.dailySchedule||[]).map(v=>v.date),...(job.terms||[]).map(v=>v.date)].some(date=>date>reviewDate);
   const finishedWaiting=ownWaiting&&job.completionPercent===100&&(!job.dueDate||job.dueDate<=reviewDate)&&own.date<=reviewDate;
-  if(!ownActive&&(job.serviceApproval==='pending'||ownWaiting&&!futureVisit&&(own.date===reviewDate||!day&&finishedWaiting)))review.push(job);
+  const teamWaiting=team&&job.closeoutPending>0&&!futureVisit;
+  if(!ownActive&&(teamWaiting||job.serviceApproval==='pending'||ownWaiting&&!futureVisit&&(own.date===reviewDate||!day&&finishedWaiting)))review.push(job);
   else active.push(job);
  }
  return {active,incomplete,review,done};

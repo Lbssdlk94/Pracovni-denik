@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=mobile-layout-v0911';
-import {jobCacheScope} from './job-list-cache.js?v=hotfix-v094';
+import {getLocale} from './i18n.js?v=mobile-sections-v0912';
+import {jobCacheScope} from './job-list-cache.js?v=mobile-sections-v0912';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';
 import {travelMessage,travelSmsLink} from './job-travel.js?v=editable-forms-v28';

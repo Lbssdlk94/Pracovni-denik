@@ -1,6 +1,6 @@
 import {interfaceIcon as icon} from './interface-icons.js?v=close-controls-v57';
 import {attendanceDayBounds} from './attendance-model.js?v=workspace-roles-v1';
-import {jobDayLabel} from './job-schedule.js?v=workspace-roles-v1';
+import {jobDayLabel} from './job-schedule.js?v=mobile-sections-v0912';
 
 const states={work:'Pracuje',travel:'Na cestě',break:'Přestávka',other:'V práci',off:'Mimo práci'};
 const kinds={inquiry:'Poptávky',document:'Dokumenty',checklist:'Checklisty',signature:'Podpisy',receipt:'Účtenky',cash:'Hotovost',attendance:'Docházka',stock:'Sklad',invoice:'Fakturace'};
