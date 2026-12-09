@@ -1,6 +1,6 @@
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=billed-time-v0913';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=cash-handover-v0914';
 import {DOCUMENT_STATES,documentPublic} from './document-model.js?v=billed-time-v0913';
-import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=billed-time-v0913';
+import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=cash-handover-v0914';
 import {zipSync} from './fflate.js?v=catalog-v082';
 export function createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument}){
  const run=fn=>Promise.resolve().then(fn).catch(e=>toast(e.message,true)),api=(path,body)=>db.request(path,body?{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});let rows=[];

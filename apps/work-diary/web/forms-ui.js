@@ -1,13 +1,13 @@
 import {mountChecklistRuleSettings} from './checklist-progress-ui.js?v=workflow-v099';
-import {createDocumentUI} from './document-ui.js?v=billed-time-v0913';
+import {createDocumentUI} from './document-ui.js?v=cash-handover-v0914';
 import {DOCUMENT_STATES,DOCUMENT_TYPES,documentSignatureHash,documentSignaturePayload} from './document-model.js?v=billed-time-v0913';
 import {createFormChargePicker} from './form-charge-picker.js?v=pricing-v084';
 import {normalizeChargeCatalog,chargeMoney,chargeTotal} from './form-charge-model.js?v=pricing-v084';
 import {FORM_FIELD_TYPES,FORM_KINDS,CHECKLIST_PROOFS,normalizeFormTemplate,formQuestionVisible,formVisibleQuestions,checklistProgress,validateFormAnswers} from './form-schema.js?v=checklists-v088';
-import {createMaterialPicker} from './material-picker.js?v=billed-time-v0913';
+import {createMaterialPicker} from './material-picker.js?v=cash-handover-v0914';
 import {attachFormDraft} from './form-drafts.js?v=draft-recovery-v1';
 import {bindDialogBack} from './view-back-stack.js';
-import {downloadFormPDF} from './forms-pdf.js?v=billed-time-v0913';
+import {downloadFormPDF} from './forms-pdf.js?v=cash-handover-v0914';
 export function createFormsUI({db,esc,getSession,showModal,modal,toast,onMaterials=()=>{},onCompanies=()=>{},onPhotos=null}){
  let templates=[],templateCompany=null,templateJobKinds=[{id:'service',label:'Servis'},{id:'installation',label:'Realizace'},{id:'survey',label:'Zaměření'},{id:'blowout',label:'Zazimování'},{id:'maintenance',label:'Údržba zahrady'}],epoch=0;const documentsUI=createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument:async (record,back)=>{const data=await db.jobForms(record.jobId,true),fresh=data.documents.find(d=>d.id===record.id);if(!fresh)throw Error('Dokument nebyl nalezen.');await openDocument(fresh,data,back||(async()=>{modal.close();await bind();}));}});
  const manager=()=>!!getSession()?.permissions.manage;

@@ -1,6 +1,6 @@
 import {formQuestionVisible} from './form-schema.js?v=checklists-v088';
 import {documentPublic,DOCUMENT_STATES} from './document-model.js?v=billed-time-v0913';
-import {translate,getLanguage} from './i18n.js?v=billed-time-v0913';
+import {translate,getLanguage} from './i18n.js?v=cash-handover-v0914';
 import './jspdf.umd.min.js?v=4.2.1';
 export const formPDFFilename=record=>(record.template.name+'-'+record.day+'-r'+(record.version||1)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w-]/g,'-')+'.pdf';
 export async function buildFormPDF(input,{language=getLanguage()}={}){

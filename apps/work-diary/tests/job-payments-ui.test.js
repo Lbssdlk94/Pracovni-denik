@@ -10,17 +10,20 @@ test('Amounts are passed as integer haléře without silently rounding or accept
 test('Job payments distinguish actual receipt from invoice balance, with existing invoice links only for management',()=>{
  const data={summary:{priceMinor:90000,paidMinor:30000,remainingMinor:60000,unbilledMinor:10000,invoiceOutstandingMinor:50000},items:[{id:'pay',amountMinor:30000,date:'2026-12-08',method:'cash',ownerName:'Technik <X>'}],invoices:[{id:'invoice',title:'FV <123>',amountMinor:50000,paidMinor:0,remainingMinor:50000}]};
  const worker=jobPaymentsMarkup(data,esc,{canWrite:true});
- assert.match(worker,/Skutečně přijato/);assert.match(worker,/Očekávané úhrady faktur/);assert.match(worker,/Čeká na fakturaci/);assert.match(worker,/Technik &lt;X&gt;/);assert.match(worker,/FV &lt;123&gt;/);assert.doesNotMatch(worker,/data-job-payment-link/);
+ assert.match(worker,/Skutečně přijato/);assert.doesNotMatch(worker,/Očekávané úhrady faktur/);assert.doesNotMatch(worker,/Čeká na fakturaci/);assert.match(worker,/Technik &lt;X&gt;/);assert.doesNotMatch(worker,/FV &lt;123&gt;/);assert.doesNotMatch(worker,/data-job-payment-link/);
  const manager=jobPaymentsMarkup(data,esc,{canWrite:true,canManage:true});
- assert.match(manager,/data-job-payment-link="0"/);
+ assert.match(manager,/data-job-payment-link="0"/);assert.match(manager,/FV &lt;123&gt;/);
  data.items[0].financeId='invoice';assert.doesNotMatch(jobPaymentsMarkup(data,esc,{canManage:true}),/data-job-payment-link/);
 });
 test('Cash handover is identified as internal, with pending and confirmed amounts separate',()=>{
- const data={balances:[{ownerId:'worker',ownerName:'Petr',discipline:'garden',receivedMinor:500000,confirmedMinor:100000,pendingMinor:200000,balanceMinor:400000,availableMinor:200000}],handover:[{id:'h',ownerName:'Petr',discipline:'garden',amountMinor:200000,status:'pending',createdAt:Date.now()}]};
+ const data={balances:[{ownerId:'worker',ownerName:'Petr',discipline:'garden',receivedMinor:500000,confirmedMinor:100000,pendingMinor:200000,balanceMinor:400000,availableMinor:200000}],handover:[{id:'h',ownerName:'Petr',discipline:'garden',amountMinor:200000,status:'pending',createdAt:Date.now(),confirmationParty:'management',createdByName:'Petr',canConfirm:false}]};
  const worker=cashPaymentsMarkup(data,esc);
  assert.match(worker,/interní přesun/);assert.match(worker,/Čeká na převzetí/);assert.match(worker,/data-cash-handover="0"/);assert.doesNotMatch(worker,/data-cash-confirm/);
- assert.match(cashPaymentsMarkup(data,esc,{canManage:true}),/data-cash-confirm="0"/);
- data.handover[0].status='confirmed';assert.doesNotMatch(cashPaymentsMarkup(data,esc,{canManage:true}),/data-cash-confirm/);
+ data.handover[0].canConfirm=true;assert.match(cashPaymentsMarkup(data,esc),/data-cash-confirm="0"/);
+ data.handover[0].confirmationParty='technician';assert.match(cashPaymentsMarkup(data,esc),/Předání k potvrzení/);assert.match(cashPaymentsMarkup(data,esc),/Potvrdit předání/);
+ assert.match(cashPaymentsMarkup(data,esc),/Čeká na potvrzení technika/);
+ assert.doesNotMatch(cashPaymentsMarkup(data,esc,{canWrite:false}),/data-cash-confirm/);
+ data.handover[0].status='confirmed';assert.doesNotMatch(cashPaymentsMarkup(data,esc),/data-cash-confirm/);
 });
 test('Terminal day shows expected, actual and differences with confirmation reserved for managers',()=>{
  const data={groups:[{ownerName:'Petr',discipline:'garden',terminalId:'T-1',expectedMinor:50000,actualMinor:null,differenceMinor:null,status:'open'}],history:[{date:'2026-12-07',terminalId:'T-2',discipline:'irrigation',expectedMinor:10000,actualMinor:9900,differenceMinor:-100,note:'Rozdíl'}]};

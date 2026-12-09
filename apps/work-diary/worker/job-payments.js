@@ -11,7 +11,10 @@ const tag="r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.directi
 const data=r=>JSON.parse(r.data);
 const ownerName=r=>r.owner_name||r.owner_id;
 const paymentDTO=r=>{const d=data(r);return {id:r.id,jobId:r.job_id,discipline:r.discipline,ownerId:r.owner_id,ownerName:ownerName(r),amountMinor:d.amountMinor,method:d.method,terminalId:d.terminalId||null,date:d.date,receivedAt:d.receivedAt,formId:d.formId||null,financeId:d.financeId||null};};
-const handoverDTO=r=>({id:r.id,ownerId:r.owner_id,ownerName:ownerName(r),discipline:r.discipline,amountMinor:r.amount_minor,note:r.note,status:r.status,createdAt:r.created_at,confirmedAt:r.confirmed_at,confirmedBy:r.confirmed_by});
+// A technician hands over their own cash; a manager may record receipt on their behalf.
+// The opposite party, never the author, confirms. This also covers legacy pending records.
+const mayConfirmCash=(m,r)=>r.status==='pending'&&r.created_by!==m.user_id&&(r.created_by===r.owner_id?officeManager(m):r.owner_id===m.user_id);
+const handoverDTO=(r,m)=>({id:r.id,ownerId:r.owner_id,ownerName:ownerName(r),discipline:r.discipline,amountMinor:r.amount_minor,note:r.note,status:r.status,createdAt:r.created_at,createdBy:r.created_by,createdByName:r.created_by_name||r.created_by,confirmedAt:r.confirmed_at,confirmedBy:r.confirmed_by,confirmedByName:r.confirmed_by_name||r.confirmed_by,confirmationParty:r.created_by===r.owner_id?'management':'technician',canConfirm:mayConfirmCash(m,r)});
 const terminalDTO=r=>({id:r.id,ownerId:r.owner_id,ownerName:ownerName(r),discipline:r.discipline,terminalId:r.terminal_id,date:r.date,expectedMinor:r.expected_minor,actualMinor:r.actual_minor,differenceMinor:r.actual_minor-r.expected_minor,note:r.note,status:'confirmed',createdAt:r.created_at,confirmedBy:r.created_by});
 const ownKey=(owner,discipline,terminal='')=>JSON.stringify([owner,discipline,terminal]);
 const liveRole="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role=? AND role IN ("+jobPaymentWritable+")) AND NOT EXISTS(SELECT 1 FROM workspaces WHERE state<>'active')";
@@ -51,18 +54,22 @@ export function jobPaymentReportAssessment(forms){
 export function jobPaymentReportPrice(forms){return jobPaymentReportAssessment(forms).priceMinor;}
 async function jobView(env,m,job,fail){
  const scope=officeScope(m),manager=officeManager(m),forms=await formsForJob(env,job.id);
+ // scopedJob has already checked the assigned job, discipline and feature. Only the
+ // total payable and aggregate receipts for this exact job are shared with its technician,
+ // never a colleague's payment history or individual invoice/contract details.
+ const jobMoneyScope=officeScope({...m,role:'admin'});
  const rows=await officeAll(env,"SELECT r.*,p.name owner_name FROM office_records r LEFT JOIN members p ON p.user_id=r.owner_id WHERE r.job_id=? AND "+tag+" AND "+scope.sql+" ORDER BY r.created_at DESC,r.id",job.id,...scope.args);
- const paid=await officeOne(env,"SELECT COALESCE(SUM(json_extract(r.data,'$.amountMinor')),0) amount FROM office_records r WHERE r.job_id=? AND r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income' AND "+scope.sql,job.id,...scope.args);
+ const paid=await officeOne(env,"SELECT COALESCE(SUM(json_extract(r.data,'$.amountMinor')),0) amount FROM office_records r WHERE r.job_id=? AND (r.discipline=? OR r.discipline IS NULL) AND r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income' AND "+jobMoneyScope.sql,job.id,job.discipline,...jobMoneyScope.args);
  let price=null,priceSource=null,reviewReason=null,invoiceOutstandingMinor=0,invoices=[];
+ const contract=await officeOne(env,"SELECT r.data FROM office_finance r WHERE r.kind='contract' AND r.status<>'void' AND r.job_id=? AND (r.discipline=? OR r.discipline IS NULL) AND "+jobMoneyScope.sql,job.id,job.discipline,...jobMoneyScope.args);
+ if(contract){const d=data(contract);price=d.priceMinor+(d.extras||[]).reduce((n,x)=>n+x.amountMinor,0);priceSource='contract';}else{const assessment=jobPaymentReportAssessment(forms);price=assessment.priceMinor;reviewReason=manager?assessment.reviewReason:null;priceSource=price===null?null:'workingReport';}
  if(manager){
-  const contract=await officeOne(env,"SELECT r.data FROM office_finance r WHERE r.kind='contract' AND r.status<>'void' AND r.job_id=? AND "+scope.sql,job.id,...scope.args);
-  if(contract){const d=data(contract);price=d.priceMinor+(d.extras||[]).reduce((n,x)=>n+x.amountMinor,0);priceSource='contract';}else{const assessment=jobPaymentReportAssessment(forms);price=assessment.priceMinor;reviewReason=assessment.reviewReason;priceSource=price===null?null:'workingReport';}
   const bills=await officeAll(env,"SELECT r.* FROM office_finance r WHERE r.kind='bill' AND r.status<>'void' AND r.job_id=? AND json_extract(r.data,'$.direction')='income' AND "+scope.sql+" ORDER BY r.created_at DESC",job.id,...scope.args);
   invoices=bills.map(r=>{const d=data(r),remainingMinor=Math.max(0,d.amountMinor-d.paidMinor);return {id:r.id,title:d.title,amountMinor:d.amountMinor,paidMinor:d.paidMinor,remainingMinor,version:r.version,status:r.status,reference:d.reference||'',issued:!!d.invoice};});
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(paymentDTO),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(paymentDTO),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);
@@ -114,11 +121,11 @@ async function savePayments(request,env,m,h){
 }
 async function cashView(env,m,fail){
  const scope=officeScope(m),entries=await officeAll(env,"SELECT r.owner_id,r.discipline,p.name owner_name,SUM(json_extract(r.data,'$.amountMinor')) amount FROM office_records r LEFT JOIN members p ON p.user_id=r.owner_id WHERE "+tag+" AND json_extract(r.data,'$.method')='cash' AND "+scope.sql+" GROUP BY r.owner_id,r.discipline,p.name",...scope.args);
- const rows=await officeAll(env,'SELECT r.*,p.name owner_name FROM job_cash_handovers r LEFT JOIN members p ON p.user_id=r.owner_id WHERE '+scope.sql+' ORDER BY r.created_at DESC,r.id',...scope.args),balances=new Map();
+ const rows=await officeAll(env,'SELECT r.*,p.name owner_name,creator.name created_by_name,confirmer.name confirmed_by_name FROM job_cash_handovers r LEFT JOIN members p ON p.user_id=r.owner_id LEFT JOIN members creator ON creator.user_id=r.created_by LEFT JOIN members confirmer ON confirmer.user_id=r.confirmed_by WHERE '+scope.sql+' ORDER BY r.created_at DESC,r.id',...scope.args),balances=new Map();
  for(const e of entries)balances.set(ownKey(e.owner_id,e.discipline),{ownerId:e.owner_id,ownerName:ownerName(e),discipline:e.discipline,receivedMinor:e.amount,confirmedMinor:0,pendingMinor:0});
  for(const r of rows){const key=ownKey(r.owner_id,r.discipline),e=balances.get(key)||{ownerId:r.owner_id,ownerName:ownerName(r),discipline:r.discipline,receivedMinor:0,confirmedMinor:0,pendingMinor:0};e[r.status==='confirmed'?'confirmedMinor':'pendingMinor']+=r.amount_minor;balances.set(key,e);}
  await readActor(env,m,fail);
- return {canManage:officeManager(m),balances:[...balances.values()].map(e=>({...e,balanceMinor:e.receivedMinor-e.confirmedMinor,availableMinor:e.receivedMinor-e.confirmedMinor-e.pendingMinor})),handover:rows.map(handoverDTO)};
+ return {canManage:officeManager(m),balances:[...balances.values()].map(e=>({...e,balanceMinor:e.receivedMinor-e.confirmedMinor,availableMinor:e.receivedMinor-e.confirmedMinor-e.pendingMinor})),handover:rows.map(r=>handoverDTO(r,m))};
 }
 async function requestCash(request,env,m,h){
  const {fail,json,body,validId,cleanText}=h,b=bodyObject(await body(request,5000),fail),op=uniqueId(b.operationId,h),ownerId=b.ownerId?validId(b.ownerId):m.user_id,discipline=await officeDiscipline(env,m,b,fail),amountMinor=positiveMinor(b.amountMinor,fail),note=cleanText(b.note||'',1000);
@@ -129,10 +136,15 @@ async function requestCash(request,env,m,h){
  return json({...await cashView(env,m,fail),replayed});
 }
 async function confirmCash(request,env,m,id,h){
- const {fail,json,body}=h;if(!officeManager(m))fail(403,'Převzetí hotovosti potvrzuje vedení.');
+ const {fail,json,body}=h;
  const b=bodyObject(await body(request,2000),fail),op=uniqueId(b.operationId,h),scope=officeScope(m),row=await officeOne(env,'SELECT r.* FROM job_cash_handovers r WHERE r.id=? AND '+scope.sql,id,...scope.args);if(!row)fail(404,'Předání není dostupné.');
- const guard=liveManager+' AND '+availableDiscipline+" AND EXISTS(SELECT 1 FROM job_cash_handovers WHERE id=? AND status='pending')";
- const replayed=await actionBatch(env,m,op,'cash_confirm',{id},guard,[m.user_id,m.role,row.discipline,id],[env.DB.prepare("UPDATE job_cash_handovers SET status='confirmed',confirmed_at=?,confirmed_by=? WHERE id=? AND status='pending'").bind(Date.now(),m.user_id,id)],fail);
+ // Idempotent retries of a confirmed handover must still return success to its
+ // original confirmer, but a second operation cannot confirm it again.
+ if(row.created_by===m.user_id||(row.created_by===row.owner_id?!officeManager(m):row.owner_id!==m.user_id))fail(403,'Předání musí potvrdit druhá strana.');
+ const initiatorOwn=row.created_by===row.owner_id;
+ const guard=(initiatorOwn?liveManager:liveRole)+' AND '+availableDiscipline+" AND EXISTS(SELECT 1 FROM job_cash_handovers WHERE id=? AND status='pending' AND created_by<>? AND "+(initiatorOwn?'created_by=owner_id':'created_by<>owner_id AND owner_id=?')+")";
+ const args=[m.user_id,m.role,row.discipline,id,m.user_id,...(initiatorOwn?[]:[m.user_id])];
+ const replayed=await actionBatch(env,m,op,'cash_confirm',{id},guard,args,[env.DB.prepare("UPDATE job_cash_handovers SET status='confirmed',confirmed_at=?,confirmed_by=? WHERE id=? AND status='pending'").bind(Date.now(),m.user_id,id)],fail);
  return json({...await cashView(env,m,fail),replayed});
 }
 async function terminalView(env,m,date,fail){
