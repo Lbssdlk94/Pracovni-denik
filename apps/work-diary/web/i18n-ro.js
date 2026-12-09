@@ -4671,6 +4671,7 @@ export const ROMANIAN_CATALOG={
  "Převzít serverový zápis": "Preluați scrierea pe server",
  "Převzít zakázku": "Preluați locul de muncă",
  "✓ Převzít zakázku": "✓ Preluați sarcina",
+ "Na telefonu se vyhledávání, množství i skener vejdou do výkazu.": "Pe telefon, căutarea, cantitatea și scanerul încap în raport.",
  "✓ Převzato": "✓ Preluat",
  "Převzít zakázku můžete přímo z upozornění nebo z detailu zakázky.": "Puteți prelua sarcina direct din notificare sau din detaliile sarcinii.",
  "Převzít zápis kolegy": "Preluați intrarea colegului",

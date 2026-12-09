@@ -1,4 +1,4 @@
-import {translate} from './i18n.js?v=referrals-v097';
+import {translate} from './i18n.js?v=mobile-layout-v0911';
 
 const scannerNativeFormats={qr_code:'qr',ean_8:'ean8',ean_13:'ean13',upc_a:'upca',upc_e:'upce',code_128:'code128'};
 export function createBarcodeScanGate({absenceFrames=3}={}){
@@ -18,7 +18,7 @@ export function createBarcodeScanGate({absenceFrames=3}={}){
 export function mountBarcodeScanner(host,{onCode,onClose=()=>{},continuous=true}={}){
  if(!host)throw Error('Chybí prostor skeneru.');
  const tr=v=>translate(v),gate=createBarcodeScanGate();
- host.innerHTML='<div data-camera-panel><video muted playsinline style="width:100%;max-height:250px;object-fit:contain;background:#111;border-radius:12px;display:none"></video><p data-camera-status role="status" aria-live="polite"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-camera-start></button><button type="button" class="btn" data-camera-stop hidden></button><button type="button" class="btn" data-camera-close></button></div><div data-camera-manual style="margin-top:10px"><label class="field"><span></span><input type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn primary" type="button"></button></div></div>';
+ host.innerHTML='<div data-camera-panel><video muted playsinline style="width:100%;max-height:250px;object-fit:contain;background:#111;border-radius:12px;display:none"></video><p data-camera-status role="status" aria-live="polite"></p><div data-camera-controls style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-camera-start></button><button type="button" class="btn" data-camera-stop hidden></button><button type="button" class="btn" data-camera-close></button></div><div data-camera-manual style="margin-top:10px"><label class="field"><span></span><input type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn primary" type="button"></button></div></div>';
  const video=host.querySelector('video'),status=host.querySelector('[data-camera-status]'),startButton=host.querySelector('[data-camera-start]'),stopButton=host.querySelector('[data-camera-stop]'),closeButton=host.querySelector('[data-camera-close]'),form=host.querySelector('[data-camera-manual]'),input=form.querySelector('input'),submit=form.querySelector('button');
  const msg=v=>{status.textContent=tr(v);};
  startButton.textContent=tr('Spustit fotoaparát');stopButton.textContent=tr('Zastavit fotoaparát');closeButton.textContent=tr('Zavřít skener');form.querySelector('span').textContent=tr('Zadat kód ručně');submit.textContent=tr('Vyhledat kód');
