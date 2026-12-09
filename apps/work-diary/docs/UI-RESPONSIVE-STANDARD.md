@@ -17,3 +17,5 @@ Používej `--pd-*` z `web/design-tokens.css` a doplňkové proměnné/třídy `
 - Základní, prázdný, načítací, chybový stav; dlouhá jména, ceny, čísla, filtry, dialogy, posuv, klávesnice a potvrzovací tlačítka. Ověřit dostupnost všech sekundárních akcí. Zachovat ověřený offline postup; neprovádět skutečné SMS/e-maily ani produkční zápisy v testech.
 - Čerstvé sestavení, cílené testy, `npm run check:i18n`, test offline cache a `node scripts/test-responsive-workspace-browser.mjs`. U změněných konkrétních dialogů cílený izolovaný průchod. Snímky obou zobrazení. Fyzické zařízení jen skutečná zkouška.
 - Pravidla platí při každém budoucím vydání, nikoli pravidelný automatický dohled.
+
+- Každá samostatná položka hlavní navigace a rychlých akcí musí mít vlastní významově odlišnou ikonu; stejný modul používá konzistentní symbol.

@@ -39,17 +39,17 @@ export function createOverviewUI({db,esc,getSession,enabled,getGardenCount,onTod
  function quickTiles(count){
   const manager=!!getSession()?.permissions?.manage&&['owner','administrator','admin'].includes(getSession()?.user.role);
   const defs={
-   today:['jobs','Dnešní návštěvy',count,icon('calendar'),'data-overview-today'],
+   today:['jobs','Dnešní návštěvy',count,navigationIcon('today'),'data-overview-today'],
    jobs:['jobs','Zakázky','Přehled a plánování práce',navigationIcon('jobs'),'data-page="jobs"'],
    attendance:['attendance','Docházka',manager?'Přítomnost týmu a žádosti o volno':'Pracovní doba',icon('clock'),'data-page="attendance"'],
-   calendar:['jobs','Kalendář','Plán návštěv a termínů',icon('calendar'),'data-overview-calendar'],
+   calendar:['jobs','Kalendář','Plán návštěv a termínů',navigationIcon('calendar'),'data-overview-calendar'],
    customers:['customers','Zákazníci','Kontakty a jejich zahrady',navigationIcon('customers'),'data-page="customers"'],
-   materials:['materials','Materiál','Přehled materiálu',icon('record'),'data-page="materials"'],
+   materials:['materials','Materiál','Přehled materiálu',navigationIcon('materials'),'data-page="materials"'],
    gardens:['gardens','Zahrady','Přehled zahrad',navigationIcon('home'),'data-page="home"'],
    vehicles:['vehicles','Vozidla','Přehled vozidel',navigationIcon('vehicles'),'data-page="vehicles"'],
-   defects:['defects','Závady','Přehled závad',icon('record'),'data-page="defects"'],
-   protocols:['jobs','Servisní protokoly','Servisní historie',icon('record'),'data-overview-protocols'],
-   subscriptions:['subscriptions','Předplatné','Přehled předplatného',icon('record'),'data-page="subscriptions"']
+   defects:['defects','Závady','Přehled závad',navigationIcon('defects'),'data-page="defects"'],
+   protocols:['jobs','Servisní protokoly','Servisní historie',navigationIcon('protocols'),'data-overview-protocols'],
+   subscriptions:['subscriptions','Předplatné','Přehled předplatného',navigationIcon('subscriptions'),'data-page="subscriptions"']
   };
   const defaults=['today','jobs','attendance',manager&&enabled('customers')?'customers':'calendar'];
   const selected=getSession()?.user.role==='worker'&&Array.isArray(tiles)?tiles:defaults;

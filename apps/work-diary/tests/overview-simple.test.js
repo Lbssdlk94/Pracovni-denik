@@ -36,3 +36,11 @@ test('Mobile worker home hides the customer directory while keeping work and att
   assert.ok(!html.includes('data-overview-protocols'));
  }finally{keys.forEach((key,index)=>previous[index]?Object.defineProperty(globalThis,key,previous[index]):delete globalThis[key]);}
 });
+
+test('Every navigation destination and quick-action type has distinct nonempty artwork',async()=>{
+ const {navigationIcon}=await import('../web/navigation-icons.js');
+ const keys=['overview','jobs','subscriptions','home','customers','inquiries','forms','materials','stock','pricing','defects','attendance','vehicles','team','finance','purchases','settings','assistant','more','today','calendar','protocols','scan','receipt','photo','start','report','finish'];
+ const art=keys.map(k=>navigationIcon(k).replace(/^<svg[^>]*>|<\/svg>$/g,''));
+ assert.ok(art.every(Boolean));
+ assert.equal(new Set(art).size,keys.length);
+});
