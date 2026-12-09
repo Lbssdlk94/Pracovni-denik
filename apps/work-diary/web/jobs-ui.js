@@ -81,7 +81,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  let searchOpen=false,referenceNotice='';
  let epoch=0,actorKey='',data=null,people=[],loading=false,error='',cursor=null,flight=null,state='all',protocolFilter='',attentionFilter='',jobType='',assignee='',query='',calendar=null,view='calendar',mapRange='all',mapDay=pragueToday(),mapTo=pragueToday(),mapHistory=false,mapDiscipline='',month=pragueToday().slice(0,7),selectedDay='',timelineDay=pragueToday();
  const mobile=()=>matchMedia('(max-width:760px)').matches;
- matchMedia('(max-width:760px)').addEventListener('change',()=>{if(document.querySelector('#jobs'))paint(true);});
+ matchMedia('(max-width:760px)').addEventListener('change',()=>{if(!document.querySelector('#jobs'))return;if(mobile()&&['timeline','week','table','workload'].includes(view)){if(!closePanel())return;dailyDay=timelineDay;view=preferredView();selectedDay='';resetFilters();}else paint(true);});
  const viewKey=()=>`zavlahy-job-view-${mobile()?'mobile-v26':'desktop'}:${getSession()?.user.id}`;
  function preferredView(){try{const saved=localStorage.getItem(viewKey())||(!mobile()?localStorage.getItem('zavlahy-job-view'):null);if((mobile()?['day','calendar','list','map']:['day','calendar','list','map','timeline','week','table','workload']).includes(saved)&&viewAllowed(saved))return saved;}catch{}return (mobile()?['day','calendar','list','map']:manager()?['timeline','calendar','day','list','week','table','workload','map']:['calendar','day','list','week','table']).find(viewAllowed)||'none';}
  function rememberView(){try{localStorage.setItem(viewKey(),view);}catch{}}
