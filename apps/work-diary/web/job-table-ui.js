@@ -1,4 +1,4 @@
-import {protocolBadge} from './job-workflow-model.js?v=workspace-roles-v1';
+import {protocolBadge} from './job-workflow-model.js?v=worker-sections-v0911';
 import {jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
 export const JOB_TABLE_COLUMNS=[['date','Termín'],['time','Čas'],['title','Zakázka'],['customer','Zákazník'],['assignee','Kolegové'],['status','Stav'],['type','Druh'],['address','Adresa']];
 const values={date:j=>j.dueDate,time:j=>j.startTime,title:j=>scheduledJobTitle(j),customer:j=>j.customerName,assignee:j=>j.assignedName,status:j=>j.status,type:j=>j.jobType,address:j=>j.address};

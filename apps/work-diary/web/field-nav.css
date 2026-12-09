@@ -481,3 +481,23 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
 @media(max-width:720px){
  #modal .technician-report[data-material-quick-mode] .job-material-common-note{padding:7px 9px;margin:4px 0 7px;font-size:12px;line-height:1.4;border-radius:8px}
 }
+
+/* Worker plan: retain accessible history without mixing it into upcoming work. */
+.worker-job-section{margin:12px 0;border:1px solid #d7e1db;border-radius:14px;background:var(--pd-surface,#fff);overflow:hidden;min-width:0}
+.worker-job-section>summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 12px;cursor:pointer;font-weight:700;list-style:none;color:var(--pd-text,#183b33)}
+.worker-job-section>summary::-webkit-details-marker{display:none}
+.worker-job-section>summary>.count{margin-left:auto;min-width:24px;text-align:center;border-radius:12px;background:#edf1eb;padding:3px 7px;font-size:12px}
+.worker-job-section>summary::after{content:'⌄';font-size:20px;line-height:1;color:#245c43;transform:rotate(-90deg)}
+.worker-job-section[open]>summary::after{transform:none}
+.worker-job-section-review>summary{background:#fff4df;color:#795419}
+.worker-job-section-done>summary{background:#edf6ee;color:#275d3c}
+.worker-job-section-body{padding:8px}
+.worker-job-section-body .jobs-day{margin:0 0 10px}
+@media(max-width:760px){
+ #jobs .worker-job-section-body{padding:5px}
+ #jobs .worker-job-section-body .visit-customer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+ #jobs .worker-job-section-body .visit-customer-row h2{grid-row:1;grid-column:1;overflow-wrap:break-word}
+ #jobs .worker-job-section-body .visit-customer-row .handoff-summary{grid-row:1;grid-column:2}
+ #jobs .worker-job-section-body .visit-customer-row .job-completion-compact{grid-row:2;grid-column:1/-1;margin:2px 0;min-width:0}
+ #jobs .worker-job-section-body .visit-card-actions .job-review-state{grid-column:1/-1}
+}

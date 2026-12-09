@@ -1,8 +1,9 @@
 # Změny webové aplikace
 
-## 0.9.11 – Mobilní výkaz bez překrývání
+## 0.9.11 – Mobilní výkaz a přehled zakázek
 - Kompaktní přidávání materiálu, viditelný vyhledávač i při otevřené klávesnici, menší náhled skeneru.
 - Jedna posuvná plocha, menší mezery a tlačítka, zachované role, ceny, sklady a předvyplnění výkazů.
+- Pracovník vidí naplánované a probíhající zakázky napřed; hotové a čekající na schválení v samostatných sbalených sekcích s počtem. Další návštěvy, vrácené a znovu otevřené výkazy zůstávají viditelné.
 - Beze změn rozhraní na počítači, bez databázových migrací.
 
 ## 0.9.10 – Převzetí zakázky jedním klepnutím

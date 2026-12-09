@@ -1,7 +1,7 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {getLocale} from './i18n.js?v=mobile-layout-v0911';
 import {prepareGalleryPhoto} from './gallery-photo.js';
-import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=workspace-roles-v1';
+import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=worker-sections-v0911';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=catalog-v082';
 import {createProtocolEmailUI} from './protocol-email-ui.js?v=mobile-layout-v0911';
