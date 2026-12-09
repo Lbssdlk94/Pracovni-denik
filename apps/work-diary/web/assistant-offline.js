@@ -1,6 +1,6 @@
 // Offline answers use only the snapshot the caller already has. Missing data stays missing.
 import {attendanceHours} from './attendance-model.js?v=workspace-roles-v1';
-import {pickNextWork} from './assistant-intent.js';
+import {pickNextWork} from './assistant-intent.js?v=release-v093';
 import {filterJobs, formatSelectionReply, selectionCards} from './job-selection.js';
 
 const STATUS = {planned:'plánovaná', on_way:'na cestě', in_progress:'probíhá', done:'hotová', incomplete:'nedokončená'};
@@ -44,7 +44,7 @@ export function answerOffline(command, snapshot = {}){
     if(picked.next) return {reply:`Z uložené kopie je další „${picked.next.job.title}“ ${picked.next.date}${picked.next.timed?' '+picked.next.time:', bez času výjezdu'}.${stale}`, missing:true};
     return {reply:'V uložené kopii další práci nevidím.'+stale, missing:true};
   }
-  if(intent==='navigation.address'||intent==='materials.stock'||intent==='materials.price'||intent==='customers.contact'){
+  if(intent==='navigation.address'||intent==='materials.stock'||intent==='obligations.list'||intent==='materials.price'||intent==='customers.contact'){
     return {reply:'Tohle chci ověřit v aktuální evidenci. Připojte se. Nic jsem nezměnil ani si nevymyslel.', missing:true};
   }
   if(intent==='dictionary.list') return {reply:'Firemní slovník v zařízení nemám. Připojte se. Vestavěné výrazy třicet dvojka, PE 25 a T-kus platí pořád. Nic jsem si nevymyslel.', missing:true};

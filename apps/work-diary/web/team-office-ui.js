@@ -1,6 +1,6 @@
 import {editReceiptPhoto,receiptMetadataMarkup,receiptPayLabels,receiptPaperLabels} from './receipt-image-ui.js?v=finance-v086';
-import {getLocale} from './i18n.js?v=unified-v090';
-import {createOfficeFinanceUI} from './office-finance-ui.js?v=unified-v090';
+import {getLocale} from './i18n.js?v=release-v093';
+import {createOfficeFinanceUI} from './office-finance-ui.js?v=release-v093';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const officeLabels={pending:'Čeká na schválení',approved:'Schváleno',rejected:'Zamítnuto',revoked:'Zrušeno správcem',withdrawn:'Staženo',proposed:'Ke schválení',ordered:'Objednáno',expense_pending:'Výdaj ke schválení',bought:'Nakoupeno',paid:'Zaplaceno',expected:'Očekáváno',void:'Stornováno'};
 const officeTypes={holiday:'Dovolená',doctor:'Lékař',personal:'Osobní volno',other:'Jiná nepřítomnost'};
@@ -110,6 +110,11 @@ export function createTeamOfficeUI({db,getSession,esc,showModal,modal,toast,onJo
   safe();if(!writer()||preview())return;
   if(route.month&&/^\d{4}-\d{2}$/.test(route.month))month=route.month;
   if(route.filter==='cash'){tab=manager()?'money':'advances';financeUI.focus('payments',{userId:route.userId,discipline:route.discipline});await refresh();document.querySelector('[data-finance-cash],[data-personal-cash]')?.scrollIntoView({block:'start'});return;}
+  if(route.filter==='invoiceReview'&&route.jobId&&manager()){
+   tab='money';financeUI.focus('contracts');await refresh();
+   const button=[...document.querySelectorAll('[data-finance-price-job]')].find(b=>b.dataset.financePriceJob===route.jobId);
+   button?.scrollIntoView({block:'center'});button?.focus();return;
+  }
   if(route.filter==='invoice'&&route.jobId&&manager()){tab='money';financeUI.focus('contracts');await refresh();await financeUI.openInvoices(route.jobId);return;}
   if(route.recordId){tab='purchase';await refresh();await detail(route.recordId);}
  }

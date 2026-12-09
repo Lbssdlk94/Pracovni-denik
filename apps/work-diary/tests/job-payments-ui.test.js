@@ -38,3 +38,11 @@ test('Switching accounts prevents a late job payment response from appearing',as
  mountJobPayments(root,{job:{id:'j'},db:{request:()=>new Promise(resolve=>{complete=resolve;})},getSession:()=>session,esc});
  session={permissions:{write:true},user:{id:'another'}};complete({items:[{ownerName:'PRIVATE'}]});await new Promise(resolve=>setImmediate(resolve));assert.equal(root.innerHTML,'');
 });
+
+test('Ambiguous approved reports display a manager-only review warning instead of a guessed amount',()=>{
+ const data={summary:{priceMinor:null,remainingMinor:null,unbilledMinor:null,paidMinor:1000,reviewReason:'multipleWorkingReports'}};
+ const manager=jobPaymentsMarkup(data,esc,{canManage:true});
+ assert.match(manager,/Více schválených pracovních výkazů. Cenu musí potvrdit vedení před vyúčtováním./);
+ assert.doesNotMatch(manager,/Čeká na fakturaci/);
+ assert.doesNotMatch(jobPaymentsMarkup(data,esc,{canWrite:true}),/Více schválených pracovních výkazů/);
+});

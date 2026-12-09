@@ -1,6 +1,22 @@
 # Změny webové aplikace
 
-## 0.9.0 – Sjednocení a optimalizace aplikace (k revizi, nenasazeno)
+## 0.9.3 – Ověřená etapa pracovních postupů
+
+- Zakázky s nejednoznačnou cenou výkazů jsou viditelné k ručnímu ověření; nepočítají se jako nulová částka.
+- Seznam poptávek zůstává dostupný i při výpadku doplňkových statistik.
+- [Stav a omezení vydání 0.9.1–0.9.3](docs/RELEASE-WEB-0.9.3.md).
+
+## 0.9.2 – Příprava Meta integrace
+
+- Syntetický lokální náhled mapování poptávek, detekce duplicit a souhrnu podle kampaně. Živé napojení není aktivní.
+- [Popis prototypu a zbývající podmínky](docs/RELEASE-WEB-0.9.2-DRAFT.md).
+
+## 0.9.1 – První etapa AI asistenta 2.0
+
+- Čtení skladového stavu a vlastních či firemních povinností podle oprávnění.
+- Žádné automatické vytvoření skladových pohybů ani potvrzení změn.
+
+## 0.9.0 – Sjednocení a optimalizace aplikace (nasazeno 9. 12. 2026)
 
 - Úvodní přehled podle role, povinnosti ze stávajících záznamů a přímé akce technika.
 - Propojené detaily zakázek a zákazníků, Dispečink, uspořádaná nastavení.

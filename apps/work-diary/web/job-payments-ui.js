@@ -27,6 +27,7 @@ export function jobPaymentsMarkup(data,esc,{canWrite=false,canManage=false}={}){
  const summary=data.summary||{},invoices=data.invoices||[],items=data.items||[];
  return '<div class="finance-document-totals"><p>Sjednaná cena<strong>'+money(summary.priceMinor)+'</strong></p><p>Skutečně přijato<strong>'+money(summary.paidMinor)+'</strong></p><p>Zbývá zaplatit<strong>'+money(summary.remainingMinor)+'</strong></p></div>'+
  '<p class="office-explanation">Platby evidujte až po skutečném přijetí. Faktura představuje očekávanou úhradu, ne přijaté peníze.</p>'+
+ (canManage&&summary.reviewReason?'<p class="office-explanation office-error" role="status">'+(summary.reviewReason==='multipleWorkingReports'?'Více schválených pracovních výkazů. Cenu musí potvrdit vedení před vyúčtováním.':'Nelze spolehlivě určit cenu výkazu. Cenu musí potvrdit vedení před vyúčtováním.')+'</p>':'')+
  (summary.unbilledMinor==null?'':'<p>Čeká na fakturaci: <strong>'+money(summary.unbilledMinor)+'</strong></p>')+
  (summary.invoiceOutstandingMinor==null?'':'<p>Neuhrazené faktury: <strong>'+money(summary.invoiceOutstandingMinor)+'</strong></p>')+
  (canWrite?'<div class="actions"><button class="btn primary" type="button" data-job-payments-new>Zapsat přijatou platbu</button><button class="btn small" type="button" data-job-payments-refresh>Obnovit platby</button></div>':'')+

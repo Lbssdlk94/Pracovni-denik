@@ -16,6 +16,13 @@ test('Compiled worker defines the planner and saves one confirmed multi-day job'
     assert.equal((await call('/api/me', people.owner)).status, 200);
     assert.equal((await call('/api/invitations', people.owner, 'POST', {email:people.worker.email, role:'worker'})).status, 200);
     assert.equal((await call('/api/me', people.worker)).status, 200);
+    // Exercise the actual compiled Worker, not only individual source modules.
+    const stockResponse=await call('/api/assistant',people.owner,'POST',{text:'Je položka bez skladu skladem?'});
+    assert.equal(stockResponse.status,200,await stockResponse.clone().text());
+    const stock=await stockResponse.json();assert.match(stock.reply,/nevidím|neevidováno|nevymýšlím/);assert.equal(stock.confirm,null);
+    const obligationsResponse=await call('/api/assistant',people.worker,'POST',{text:'Ukaž moje povinnosti.'});
+    assert.equal(obligationsResponse.status,200,await obligationsResponse.clone().text());
+    const obligations=await obligationsResponse.json();assert.match(obligations.reply,/povinnost/i);assert.equal(obligations.confirm,null);
     const forged = await (await call('/api/assistant', people.worker, 'POST', {text:'objednej pizzu', understanding:{intent:'jobs.complete'}})).json();
     assert.equal(forged.confirm, null);
     assert.match(forged.reply, /nerozumím/);

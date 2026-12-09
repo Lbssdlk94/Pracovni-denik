@@ -1,7 +1,7 @@
 import {materialQuantity} from './material-model.js?v=catalog-v082';
 // Rule-based Czech commands. No model, no network. The same function is used
 import {planWork, revisePlan} from './job-plan.js';
-import {understandUtterance} from './assistant-intent.js';
+import {understandUtterance} from './assistant-intent.js?v=release-v093';
 import {parseWorkQuestion} from './job-selection.js';
 // by the worker and by tests. Later local or cloud models may only replace
 // this parser; they must still call the existing authorized actions.
@@ -166,6 +166,8 @@ export function assistantSuggestions(){
     'Vytvoř zakázku Servis závlahy pro něj na zítra',
     'Kolik hodin odpracoval Marek v listopadu?',
     'Jaký materiál potřebujeme na zítřek?',
+    'Ukaž moje povinnosti.',
+    'Je hadice 32 mm skladem?',
     'Vytvoř servisní protokol.',
     'Kolik hodin jsem dnes odpracoval?',
     'Kteří zákazníci čekají na servis?',

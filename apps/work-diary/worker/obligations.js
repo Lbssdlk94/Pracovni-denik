@@ -4,7 +4,7 @@ import {attendanceMonthPolicy,attendanceMonthIssues} from './attendance-month-co
 import {attendanceDayBounds} from '../web/attendance-model.js';
 import {officeScope} from './team-office.js';
 import {stockDB,stockDisciplines} from './stock-core.js';
-import {jobPaymentReportPrice} from './job-payments.js';
+import {jobPaymentReportAssessment} from './job-payments.js';
 
 const obligationManagers=['owner','administrator','admin'];
 const obligationLimit=100,obligationScanLimit=500,obligationChecklistLimit=15;
@@ -78,8 +78,17 @@ export async function readObligations(request,env,m,h,scope=obligationScope(requ
    const prices=new Map(),outstanding=new Map(),payments=new Map(paid.map(x=>[x.job_id,x.paid]));
    for(const r of rows){const d=obligationJson(r.data);if(!byId.has(r.job_id))continue;if(r.kind==='contract')prices.set(r.job_id,Number(d.priceMinor||0)+(d.extras||[]).reduce((n,x)=>n+Number(x.amountMinor||0),0));else if(d.direction==='income')outstanding.set(r.job_id,(outstanding.get(r.job_id)||0)+Math.max(0,d.amountMinor-d.paidMinor));}
    const approved=new Map();for(const row of documents){const d=obligationJson(row.value);if(d.template?.kind==='working'&&['approved','sent','archived'].includes(d.reviewState)){if(!approved.has(row.job_id))approved.set(row.job_id,[]);approved.get(row.job_id).push(d);}}
-   for(const [id,forms]of approved)if(!prices.has(id)){try{const price=jobPaymentReportPrice(forms);if(price!==null)prices.set(id,price);}catch{}}
-   if(manager&&documentsComplete&&financeComplete)metrics.unpaidJobs=[...prices].filter(([id,price])=>Number.isSafeInteger(price)&&price>(payments.get(id)||0)).length;
+   let priceReview=false;
+   for(const [id,forms]of approved)if(!prices.has(id)){
+    const {priceMinor,reviewReason}=jobPaymentReportAssessment(forms),j=byId.get(id);
+    if(priceMinor!==null)prices.set(id,priceMinor);
+    else if(reviewReason){
+     priceReview=true;
+     if(documentsComplete&&financeComplete&&j)add('invoice',id,j.title,j.discipline,{page:'finance',jobId:id,filter:'invoiceReview'},'warning','Cena výkazu vyžaduje kontrolu');
+    }
+   }
+   // A job with an unknown price cannot safely be called paid or unpaid.
+   if(manager&&documentsComplete&&financeComplete&&!priceReview)metrics.unpaidJobs=[...prices].filter(([id,price])=>Number.isSafeInteger(price)&&price>(payments.get(id)||0)).length;
    for(const [id,price]of prices){const j=byId.get(id);if(documentsComplete&&financeComplete&&j&&price>(payments.get(id)||0)+(outstanding.get(id)||0))add('invoice',id,j.title,j.discipline,{page:'finance',jobId:id,filter:'invoice'});}
   }
  }

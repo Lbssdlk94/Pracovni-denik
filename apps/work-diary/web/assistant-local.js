@@ -1,6 +1,6 @@
 // Ministral 3B in the browser. The file is not part of the app. The prompt is
 // only the user's sentence. Company records stay on the existing assistant API.
-import {ASSISTANT_INTENT_IDS, modelReadCommand} from './assistant-intent.js';
+import {ASSISTANT_INTENT_IDS, modelReadCommand} from './assistant-intent.js?v=release-v093';
 export const MODEL_BYTES = 2_147_023_008;
 export const MODEL_FILE = 'Ministral-3-3B-Instruct-2512-Q4_K_M.gguf';
 export const MODEL_URL = 'https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF/resolve/main/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf';

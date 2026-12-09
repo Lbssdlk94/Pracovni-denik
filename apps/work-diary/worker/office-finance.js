@@ -1,4 +1,4 @@
-import {jobPaymentReportPrice} from './job-payments.js';
+import {jobPaymentReportAssessment} from './job-payments.js';
 import {protocolBilling} from './protocol-billing.js';
 import {officeOne,officeAll,officeManager,officeToday,officeDate,officeMoney,officeScope,officeDiscipline,officeJob} from './team-office.js';
 const ofBody=async(request,max,h)=>{const value=await h.body(request,max);if(!value||typeof value!=='object'||Array.isArray(value))h.fail(400,'Zkontrolujte finanční formulář.');return value;};
@@ -87,10 +87,17 @@ export async function handleOfficeFinance(request,env,m,h){
   const reportRows=await officeAll(env,`SELECT j.id jobId,j.title,j.discipline,f.value FROM jobs j JOIN settings f ON f.key LIKE 'job-form:'||j.id||':%' AND json_extract(CASE WHEN json_valid(f.value) THEN f.value ELSE '{}' END,'$.jobId')=j.id WHERE j.deleted=0 AND json_extract(CASE WHEN json_valid(f.value) THEN f.value ELSE '{}' END,'$.template.kind')='working' AND json_extract(CASE WHEN json_valid(f.value) THEN f.value ELSE '{}' END,'$.reviewState') IN ('approved','sent','archived') AND ${jobScope.sql}`,...jobScope.args);
   const reportGroups=new Map();
   for(const row of reportRows){if(contracts.some(c=>c.jobId===row.jobId))continue;let g=reportGroups.get(row.jobId);if(!g){g={jobId:row.jobId,title:row.title,discipline:row.discipline,forms:[]};reportGroups.set(row.jobId,g);}g.forms.push(JSON.parse(row.value));}
-  const reportInvoiceQueue=[];for(const g of reportGroups.values()){let price;try{price=jobPaymentReportPrice(g.forms);}catch{price=null;}if(price===null)continue;const income=records.filter(p=>p.jobId===g.jobId&&p.status==='paid'&&p.data.direction==='income').reduce((n,p)=>n+p.data.amountMinor,0),outstanding=bills.filter(b=>b.jobId===g.jobId&&b.data.direction==='income').reduce((n,b)=>n+Math.max(0,b.data.amountMinor-b.data.paidMinor),0);const unbilledMinor=Math.max(0,price-income-outstanding);if(unbilledMinor)reportInvoiceQueue.push({jobId:g.jobId,title:g.title,discipline:g.discipline,unbilledMinor});}
+  const reportInvoiceQueue=[],reportInvoiceReview=[];
+  for(const g of reportGroups.values()){
+   const {priceMinor:price,reviewReason}=jobPaymentReportAssessment(g.forms);
+   if(reviewReason){reportInvoiceReview.push({jobId:g.jobId,title:g.title,discipline:g.discipline,reviewReason});continue;}
+   if(price===null)continue;
+   const income=records.filter(p=>p.jobId===g.jobId&&p.status==='paid'&&p.data.direction==='income').reduce((n,p)=>n+p.data.amountMinor,0),outstanding=bills.filter(b=>b.jobId===g.jobId&&b.data.direction==='income').reduce((n,b)=>n+Math.max(0,b.data.amountMinor-b.data.paidMinor),0);
+   const unbilledMinor=Math.max(0,price-income-outstanding);if(unbilledMinor)reportInvoiceQueue.push({jobId:g.jobId,title:g.title,discipline:g.discipline,unbilledMinor});
+  }
   // Future template occurrences are a forecast only. Generating a bill replaces that occurrence.
   const start=new Date(month+'-01T00:00:00Z');for(let i=0;i<3;i++){const date=new Date(start);date.setUTCMonth(date.getUTCMonth()+i);const mk=date.toISOString().slice(0,7);for(const r of items.filter(r=>r.kind==='recurring'&&r.status==='active')){const d=r.data;if(mk<d.startMonth||d.endMonth&&mk>d.endMonth||bills.some(b=>b.data.templateId===r.id&&b.data.period===mk))continue;forecastAdd(ofDue(mk,d.day),d.direction,d.amountMinor);}}
-  return json({manager:true,month,items,records,purchases:purchases.map(r=>({...r,data:ofData(r)})),report:{receivables,payables,overdue,monthly,byDiscipline,forecast,jobResults,protocolJobs,reportInvoiceQueue},notice:'Rozpočty porovnávají pouze evidované zaplacené náklady. Zbývající materiál, práce a doprava mohou být neúplné. Předpověď není zůstatek bankovního účtu.'});
+  return json({manager:true,month,items,records,purchases:purchases.map(r=>({...r,data:ofData(r)})),report:{receivables,payables,overdue,monthly,byDiscipline,forecast,jobResults,protocolJobs,reportInvoiceQueue,reportInvoiceReview},notice:'Rozpočty porovnávají pouze evidované zaplacené náklady. Zbývající materiál, práce a doprava mohou být neúplné. Předpověď není zůstatek bankovního účtu.'});
  }
  if(path==='/api/office-finance/export'&&method==='GET'){
   const month=ofMonth(url.searchParams.get('month')||officeToday().slice(0,7),fail);

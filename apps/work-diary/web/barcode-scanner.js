@@ -1,4 +1,4 @@
-import {translate} from './i18n.js?v=unified-v090';
+import {translate} from './i18n.js?v=release-v093';
 
 const scannerNativeFormats={qr_code:'qr',ean_8:'ean8',ean_13:'ean13',upc_a:'upca',upc_e:'upce',code_128:'code128'};
 export function createBarcodeScanGate({absenceFrames=3}={}){
