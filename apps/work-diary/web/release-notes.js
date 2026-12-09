@@ -1,7 +1,7 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={"id":"web-0.9.9","date":"9. 12. 2026","items":[{"title":"Štítky materiálu","text":"Název, kód, QR a čárový kód v malém PDF pro tisk."},{"title":"Jednodušší práce na telefonu","text":"Méně výběrů a zadávání při zahájení a dokončení práce."}]};
+export const CURRENT_RELEASE={"id":"web-0.9.10","date":"9. 12. 2026","items":[{"title":"Převzetí zakázky","text":"Převzít zakázku můžete přímo z upozornění nebo z detailu zakázky."}]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}
 export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)},release=CURRENT_RELEASE}){

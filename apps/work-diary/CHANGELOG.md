@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.10 – Převzetí zakázky jedním klepnutím
+- Převzetí z aktuálního upozornění i přímo v detailu zakázky, velké zelené tlačítko.
+- Každý přiřazený kolega potvrzuje sám za sebe, historie a kontrola verze zůstávají zachovány.
+- Při otevření nebo přečtení upozornění se zakázka automaticky nepřebírá.
+- Bez databázových migrací.
+
 ## 0.9.9 – Materiálové štítky a zjednodušení práce v terénu
 - Malé černobílé štítky s názvem, interním kódem, QR a Code 128; PDF 50 × 30, 60 × 40, 62 × 45 mm nebo A4.
 - Tisk jedné položky, vybraných položek nebo všech aktivních materiálů ve filtru. Stabilní kódy nezávislé na SKU, online ověření kolizí, čtení z offline katalogu.

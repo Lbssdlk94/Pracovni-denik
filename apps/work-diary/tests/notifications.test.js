@@ -100,3 +100,17 @@ test('Stock alert links target the authorised warehouse and exact balance, inven
   assert.ok(!(await inbox(env,people.owner)).notifications.some(n=>n.resourceId==='balance:qa-wh:mc_i_test'));
  }finally{env.sqlite.close();}
 });
+
+test('Current assigned job notification exposes explicit one-tap acceptance only until own response',async()=>{
+ const env=await setup();try{
+  const create=await call(env,'/api/jobs/ack',people.owner,'PUT',job({assignedTos:[people.worker.id,people.reader.id]}));assert.equal(create.status,200);
+  const note=(await inbox(env)).notifications.find(n=>n.resourceId==='ack');
+  assert.ok(note.handoffAction); const other=(await inbox(env,people.reader)).notifications.find(n=>n.resourceId==='ack');assert.ok(other.handoffAction);
+  const detail=(await(await call(env,'/api/jobs/ack',people.worker)).json()).job;assert.equal(detail.handoffs.find(h=>h.userId===people.worker.id).version,note.handoffAction.version);
+  const response=await call(env,'/api/jobs/ack/handoffs',people.worker,'POST',{...note.handoffAction,operationId:'notification-accept',status:'accepted',note:''});assert.equal(response.status,200);
+  assert.equal((await inbox(env)).notifications.find(n=>n.resourceId==='ack').handoffAction,null);
+  assert.ok((await inbox(env,people.reader)).notifications.find(n=>n.resourceId==='ack').handoffAction);
+  const current=(await(await call(env,'/api/jobs/ack')).json()).job;assert.equal((await call(env,'/api/jobs/ack',people.owner,'PUT',job({version:current.version,description:'Nové zadání',assignedTos:[people.worker.id,people.reader.id]}))).status,200);
+  const fresh=(await inbox(env)).notifications.filter(n=>n.resourceId==='ack');assert.equal(fresh.filter(n=>n.handoffAction).length,1);assert.notEqual(fresh.find(n=>n.handoffAction).handoffAction.revision,note.handoffAction.revision);
+ }finally{env.sqlite.close();}
+});

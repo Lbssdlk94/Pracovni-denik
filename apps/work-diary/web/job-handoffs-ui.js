@@ -6,3 +6,14 @@ export function createJobHandoffsUI({db,esc,getSession,showModal,modal,toast,onS
  }
  return {open};
 }
+
+// Explicit acceptance only; the existing server endpoint checks assignment and revision.
+export async function acceptJobHandoff(db,id,expected){
+ const payload={operationId:crypto.randomUUID(),jobVersion:expected.jobVersion,revision:expected.revision,version:expected.version,status:'accepted',note:''};
+ return db.request('/api/jobs/'+encodeURIComponent(id)+'/handoffs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+}
+export function pendingJobHandoff(job,session){
+ if(!session||session.rolePreview?.active||session.workspace?.state==='read_only'||session.features?.jobHandoffs===false||job.status==='done'||job.serviceApproval!=='confirmed')return null;
+ const own=job.handoffs?.find(h=>h.userId===session.user.id&&h.status==='pending');
+ return own&&Number.isInteger(own.version)&&Number.isInteger(job.version)&&Number.isInteger(job.handoffRevision)?{jobVersion:job.version,revision:job.handoffRevision,version:own.version}:null;
+}
