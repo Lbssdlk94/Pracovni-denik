@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {environment,people,request} from './fixtures.mjs';
 
+// Explicitly prevent external calls in this isolated compiled Worker fixture.
+test.before(()=>test.mock.method(globalThis,'fetch',async()=>{throw new Error('External fetch disabled in isolated inquiry tests');}));
+test.after(()=>test.mock.restoreAll());
+
 test('Compiled public form accepts anonymous inquiry and photo while keeping the manager list private',async()=>{
  const source=readFileSync('dist/server/index.js','utf8');
  const worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
@@ -22,5 +26,25 @@ test('Compiled public form accepts anonymous inquiry and photo while keeping the
   assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
   const replay=await call('/api/inquiries/public',null,'POST',value);assert.equal(replay.status,200);assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
   await Promise.all(pending);
+ }finally{env.sqlite.close();}
+});
+
+
+test('Compiled Worker stores the external consent notice without substituting the diary wording',async()=>{
+ const source=readFileSync('dist/server/index.js','utf8');
+ const worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
+ const env=environment(),ctx={waitUntil:promise=>Promise.resolve(promise).catch(()=>{})};
+ env.INQUIRY_INGRESS_TOKEN='compiled-test-only-'.repeat(4);
+ const token=crypto.randomUUID(),notice='Souhlasím se zpracováním osobních údajů za účelem zpracování poptávky.';
+ const body={source:'drzavlaha.cz',firstName:'Izolovaný',lastName:'Test',phone:'+420 777 111 222',email:'',street:'',city:'Testovací město',category:'irrigation',serviceType:'service',description:'Pouze izolovaná zkušební poptávka.',consent:true,consentText:notice};
+ const headers={authorization:'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
+ const call=()=>worker.fetch(request('/api/inquiries/ingress',null,'POST',body,headers),env,ctx);
+ try{
+  const before=Date.now(),response=await call();assert.equal(response.status,200,await response.clone().text());
+  const saved=await response.json(),row=env.sqlite.prepare('SELECT consent_text,created_at FROM inquiries WHERE id=?').get(saved.id);
+  assert.equal(row.consent_text,notice);assert.ok(row.created_at>=before&&row.created_at<=Date.now());
+  const retry=await call();assert.equal(retry.status,200);assert.equal((await retry.json()).replayed,true);
+  assert.deepEqual(env.sqlite.prepare('SELECT consent_text,created_at FROM inquiries WHERE id=?').get(saved.id),row);
+  assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
  }finally{env.sqlite.close();}
 });

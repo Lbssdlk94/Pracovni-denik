@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=cash-handover-v0914';
+import {getLocale} from './i18n.js?v=zdenek-workflows-v0915';
 import {readBackupTar} from './backup-archive.js?v=workspace-roles-v1';
 export function createOperationsUI({db,esc,getSession,toast}){
  let generation=0,busy=false,data=null;const owner=()=>getSession()?.user.role==='owner',manager=()=>!!getSession()?.permissions.manage;

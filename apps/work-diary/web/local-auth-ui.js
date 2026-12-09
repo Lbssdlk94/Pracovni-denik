@@ -1,4 +1,4 @@
-import {mountLanguageControls} from './i18n.js?v=cash-handover-v0914';
+import {mountLanguageControls} from './i18n.js?v=zdenek-workflows-v0915';
 import {memberFunctionsField,memberCompaniesField} from './member-functions.js?v=team-upgrades-v46';
 // Passwords stay in form/memory only: never drafts, IndexedDB, URL or telemetry.
 export function createPasswordUI({app,esc,db,brand,onReady,onBeforeSwitch,legacyLogin}){

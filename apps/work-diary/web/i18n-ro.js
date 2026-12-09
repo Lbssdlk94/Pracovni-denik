@@ -9703,4 +9703,5 @@ export const ROMANIAN_CATALOG={
  "Úpravy účtovaného času": "Modificări ale timpului facturat"
 
 , "Předání hotovosti vždy potvrzuje druhá strana.": "Predarea numerarului este confirmată întotdeauna de cealaltă parte."
+, "Příjem z webu ukládá skutečné znění potvrzeného souhlasu a čas přijetí.": "Primirea de pe site salvează textul real al consimțământului confirmat și ora primirii."
 };

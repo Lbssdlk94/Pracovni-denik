@@ -125,10 +125,10 @@ export async function handlePublicInquiry(request,env,ctx,h){
  if(!used.meta.changes) fail(400,'Formulář už byl odeslaný. Obnovte stránku, pokud poptávka nedorazila.');
  return createReceivedInquiry(env,ctx,h,value);
 }
-async function createReceivedInquiry(env,ctx,h,value,source='public_form',payloadHash=''){
+async function createReceivedInquiry(env,ctx,h,value,source='public_form',payloadHash='',consentText=INQUIRY_CONSENT){
  const {fail,json}=h;
  const id=crypto.randomUUID(),upload=crypto.randomUUID(),now=Date.now(),year=yearOf();
- const insert=env.DB.prepare(`INSERT INTO inquiries(id,public_number,category,service_type,status,first_name,last_name,company,phone,phone_key,email,email_key,street,city,zip,address,latitude,longitude,description,preferred_date,extras,consent_text,assignee_id,internal_note,customer_id,garden_id,job_id,client_token,upload_token_hash,upload_expires_at,photo_count,created_at,updated_at,version,source,payload_hash) SELECT ?, (SELECT 'P-'||?||'-'||printf('%04d', COALESCE(MAX(CAST(substr(public_number,8) AS INTEGER)),0)+1) FROM inquiries WHERE public_number LIKE 'P-'||?||'-%'), ?,?, 'new', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?, NULL,'',NULL,NULL,NULL, ?,?, ?,0,?,?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM inquiries WHERE client_token=?)`).bind(id,year,year,value.category,value.serviceType,value.firstName,value.lastName,value.company,value.phone,value.phoneKey,value.email,value.emailKey,value.street,value.city,value.zip,value.address,value.latitude,value.longitude,value.description,value.preferredDate,JSON.stringify(value.extras),INQUIRY_CONSENT,value.clientToken,await inquirySha256(upload),now+2*3600000,now,now,source,payloadHash,value.clientToken);
+ const insert=env.DB.prepare(`INSERT INTO inquiries(id,public_number,category,service_type,status,first_name,last_name,company,phone,phone_key,email,email_key,street,city,zip,address,latitude,longitude,description,preferred_date,extras,consent_text,assignee_id,internal_note,customer_id,garden_id,job_id,client_token,upload_token_hash,upload_expires_at,photo_count,created_at,updated_at,version,source,payload_hash) SELECT ?, (SELECT 'P-'||?||'-'||printf('%04d', COALESCE(MAX(CAST(substr(public_number,8) AS INTEGER)),0)+1) FROM inquiries WHERE public_number LIKE 'P-'||?||'-%'), ?,?, 'new', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?, NULL,'',NULL,NULL,NULL, ?,?, ?,0,?,?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM inquiries WHERE client_token=?)`).bind(id,year,year,value.category,value.serviceType,value.firstName,value.lastName,value.company,value.phone,value.phoneKey,value.email,value.emailKey,value.street,value.city,value.zip,value.address,value.latitude,value.longitude,value.description,value.preferredDate,JSON.stringify(value.extras),consentText,value.clientToken,await inquirySha256(upload),now+2*3600000,now,now,source,payloadHash,value.clientToken);
  const result=await env.DB.batch([insert,
  env.DB.prepare("INSERT OR IGNORE INTO inquiry_events(id,inquiry_id,kind,actor_id,summary,created_at) SELECT ?,id,'created',NULL,?,? FROM inquiries WHERE id=?").bind(id+':created','Zákazník odeslal poptávku.',now,id),
  env.DB.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,m.user_id,'inquiry_new',q.id,?,q.public_number,? FROM members m JOIN inquiries q ON q.id=? WHERE m.role IN ('owner','administrator','admin')").bind('inquiry:'+id+':new','Nová poptávka',now,id)
@@ -543,13 +543,16 @@ export async function handleInquiryIngress(request,env,ctx,h){
   if(!await takeRate(env,'ingress:drzavlaha.cz',60,60000))fail(429,'Příjem poptávek je dočasně omezen.');
   const raw=await body(request,16000);if(raw.source!=='drzavlaha.cz')fail(400,'Neplatný zdroj poptávky.');
   const value=publicPayload({...raw,clientToken:request.headers.get('idempotency-key')},fail,cleanText,{ingress:true});
-  // A legacy submission can replay its original hash; new submissions must confirm the exact displayed notice.
-  if(raw.consentText!=null&&raw.consentText!==INQUIRY_CONSENT)fail(400,'Znění souhlasu neodpovídá schválené verzi.');
-  const hash=await inquirySha256(JSON.stringify(raw.consentText===INQUIRY_CONSENT?{...value,consentText:INQUIRY_CONSENT}:value));
+  // The authenticated website provides the exact displayed notice, not a copy of the diary's notice.
+  // Hash and store the original text without trimming or substituting it. A previously received
+  // legacy submission with no notice may only replay its original hash, never create a new record.
+  const consentText=raw.consentText;
+  if(consentText!=null&&(typeof consentText!=='string'||!consentText.trim()))fail(400,'Přiložte přesné znění zobrazeného souhlasu.');
+  const hash=await inquirySha256(JSON.stringify(consentText!=null?{...value,consentText}:value));
   const prior=await env.DB.prepare('SELECT id,public_number,payload_hash,source FROM inquiries WHERE client_token=?').bind(value.clientToken).first();
   if(prior){if(prior.payload_hash!==hash||prior.source!==raw.source)fail(409,'Stejné odeslání má jiné údaje.');return json({ok:true,id:prior.id,number:prior.public_number,replayed:true});}
-  if(raw.consentText!==INQUIRY_CONSENT)fail(400,'Přiložte přesné znění zobrazeného souhlasu.');
-  const response=await createReceivedInquiry(env,ctx,h,value,raw.source,hash),saved=await response.json();return json({ok:saved.ok,id:saved.id,number:saved.number,replayed:saved.replayed});
+  if(consentText==null)fail(400,'Přiložte přesné znění zobrazeného souhlasu.');
+  const response=await createReceivedInquiry(env,ctx,h,value,raw.source,hash,consentText),saved=await response.json();return json({ok:saved.ok,id:saved.id,number:saved.number,replayed:saved.replayed});
  }catch(error){status=Number.isInteger(error.status)?error.status:500;const code=({400:'invalid_payload',401:'unauthorized',409:'idempotency_conflict',429:'rate_limit',503:'unavailable'})[status]||'internal_error';
   // No request payload, personal data or credentials in the error log.
   await env.DB.batch([env.DB.prepare('INSERT INTO inquiry_ingress_errors(id,code,status,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),code,status,Date.now()),env.DB.prepare('DELETE FROM inquiry_ingress_errors WHERE id NOT IN (SELECT id FROM inquiry_ingress_errors ORDER BY created_at DESC LIMIT 1000)')]);throw error;

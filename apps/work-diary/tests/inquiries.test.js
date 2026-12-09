@@ -8,6 +8,10 @@ import {DEFAULT_FEATURES} from '../web/features.js';
 import {inquiryWriteDiscipline} from '../worker/inquiries.js';
 import {INQUIRY_CONSENT,INQUIRY_REFERRERS} from '../web/inquiry-catalog.js';
 
+// The whole inquiry suite is isolated; never send even synthetic contact/address data
+// to external geocoding, email or other network services.
+test.before(()=>test.mock.method(globalThis,'fetch',async()=>{throw new Error('External fetch disabled in isolated inquiry tests');}));
+test.after(()=>test.mock.restoreAll());
 const ctx={waitUntil:task=>Promise.resolve(task).catch(()=>{})};
 const call=(env,path,person=people.owner,method='GET',value,extra)=>api(request(path,person,method,value,extra),env,ctx);
 async function ok(response){assert.equal(response.status,200,await response.clone().text());return response.json();}
@@ -296,7 +300,7 @@ test('Website referral is independent of transport source, filters and conversio
   assert.equal((await receive({extras:{referrer:'neznámá hodnota'}})).status,400);
   assert.equal((await receive({email:'wrong-email'})).status,400);
   assert.equal((await receive({consentText:undefined})).status,400);
-  assert.equal((await receive({consentText:'Jiné znění'})).status,400);
+  assert.equal((await receive({consentText:'  \n   '})).status,400);
   assert.equal((await receive({consent:false})).status,400);
   const ordinary=await ok((await submit(env,{phone:'+420 603 111 225',email:'public@example.test',description:'Služba: Servis\nJak nás našel: Google\nPoznámka: nic'})).response);
   assert.equal((await ok(await call(env,'/api/inquiries/'+ordinary.id))).inquiry.referrer,null);
@@ -316,7 +320,7 @@ test('Website referral is independent of transport source, filters and conversio
  }finally{env.sqlite.close();}
 });
 
-test('Already received legacy website retry remains idempotent while fresh notices must match',async()=>{
+test('Already received legacy website retry remains idempotent while fresh submissions require a notice',async()=>{
  const env=await setup();try{
   env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
   const token=crypto.randomUUID(),raw={...payload(token),source:'drzavlaha.cz'},headers={authorization:'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
@@ -330,5 +334,29 @@ test('Already received legacy website retry remains idempotent while fresh notic
   assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',raw,{...headers,'idempotency-key':crypto.randomUUID()})).status,400);
   assert.equal((await submit(env,{email:'',street:''})).response.status,400);
   assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,1);
+ }finally{env.sqlite.close();}
+});
+
+
+test('Website consent notice is stored verbatim with original received timestamp and replay preserves evidence',async()=>{
+ const env=await setup();try{
+  env.INQUIRY_INGRESS_TOKEN='test-only-'.repeat(6);
+  const token=crypto.randomUUID(),notice='Souhlasím se zpracováním osobních údajů za účelem zpracování poptávky.\n  Více informací v zásadách. ';
+  const body={...payload(token,{email:'',street:'',city:'Dobříš'}),source:'drzavlaha.cz',consentText:notice};
+  const headers={authorization:'Bearer '+env.INQUIRY_INGRESS_TOKEN,'idempotency-key':token};
+  const from=Date.now(),created=await ok(await call(env,'/api/inquiries/ingress',null,'POST',body,headers)),to=Date.now();
+  const read=()=>env.sqlite.prepare('SELECT consent_text,created_at,updated_at FROM inquiries WHERE id=?').get(created.id);
+  const first=read();assert.equal(first.consent_text,notice);assert.ok(first.created_at>=from&&first.created_at<=to);assert.equal(first.updated_at,first.created_at);
+  const again=await ok(await call(env,'/api/inquiries/ingress',null,'POST',body,headers));assert.equal(again.id,created.id);assert.equal(again.replayed,true);assert.deepEqual(read(),first);
+  assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',{...body,consentText:notice.trim()},headers)).status,409);
+  const canonical=await ok((await submit(env,{consentText:notice,email:'public@example.test'})).response);
+  assert.equal(env.sqlite.prepare('SELECT consent_text FROM inquiries WHERE id=?').get(canonical.id).consent_text,INQUIRY_CONSENT);
+  assert.equal((await submit(env,{consent:false})).response.status,400);
+  for(const extra of [{consent:false},{consentText:''},{consentText:'  '},{consentText:42},{consentText:null},{consentText:undefined}]){
+   const id=crypto.randomUUID();
+   assert.equal((await call(env,'/api/inquiries/ingress',null,'POST',{...body,...extra},{...headers,'idempotency-key':id})).status,400);
+  }
+  assert.equal(env.sqlite.prepare('SELECT COUNT(*) n FROM inquiries').get().n,2);
+  assert.deepEqual(read(),first);
  }finally{env.sqlite.close();}
 });

@@ -1,5 +1,9 @@
 # Změny webové aplikace
 
+## 0.9.15 – Schválené znění souhlasu z webu
+- Serverový příjem z Dr. Závlaha ukládá skutečný text potvrzeného souhlasu a čas přijetí, zachovává kontrolu oprávnění a opakovaného odeslání.
+- Veřejný formulář deníku beze změny. Integrace zůstává neaktivní, bez nového tokenu a zásahu do produkce. Bez migrací.
+
 ## 0.9.14 – Oboustranné předání hotovosti
 - Technik vidí částku k úhradě a může zapsat platbu.
 - Předání hotovosti může zadat pracovník i vedení, vždy potvrzuje druhá strana.

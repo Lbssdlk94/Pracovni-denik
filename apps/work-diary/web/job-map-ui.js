@@ -1,5 +1,5 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=cash-handover-v0914';
+import {getLocale} from './i18n.js?v=zdenek-workflows-v0915';
 import {requestedWindowsLabel,requestedJobOrder} from './job-request-model.js?v=planning-v24';
 import {mountJobMapDesktop} from './job-map-desktop.js?v=desktop-dispatch-v1';
 import {jobMapAddress,jobMapLocation,jobMapPoints,groupedJobMapPoints,JOB_MAP_STATES,jobMapState,visibleJobMapJobs} from './job-map-model.js?v=mobile-sections-v0912';
