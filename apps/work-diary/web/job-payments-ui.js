@@ -25,14 +25,15 @@ export function paymentAmountMinor(value,{allowZero=false}={}){
 
 export function jobPaymentsMarkup(data,esc,{canWrite=false,canManage=false}={}){
  const summary=data.summary||{},invoices=data.invoices||[],items=data.items||[];
- return '<div class="finance-document-totals"><p>Sjednaná cena<strong>'+money(summary.priceMinor)+'</strong></p><p>Skutečně přijato<strong>'+money(summary.paidMinor)+'</strong></p><p>Zbývá zaplatit<strong>'+money(summary.remainingMinor)+'</strong></p></div>'+
+ return '<div class="finance-document-totals"><p>Částka k úhradě<strong data-job-payment-due>'+money(summary.remainingMinor)+'</strong></p><p>Sjednaná cena<strong>'+money(summary.priceMinor)+'</strong></p><p>Skutečně přijato<strong>'+money(summary.paidMinor)+'</strong></p></div>'+
+ (summary.remainingMinor==null&&!canManage?'<p class="office-explanation" role="status">Částku k úhradě zatím potvrdí vedení.</p>':'')+
  '<p class="office-explanation">Platby evidujte až po skutečném přijetí. Faktura představuje očekávanou úhradu, ne přijaté peníze.</p>'+
  (canManage&&summary.reviewReason?'<p class="office-explanation office-error" role="status">'+(summary.reviewReason==='multipleWorkingReports'?'Více schválených pracovních výkazů. Cenu musí potvrdit vedení před vyúčtováním.':'Nelze spolehlivě určit cenu výkazu. Cenu musí potvrdit vedení před vyúčtováním.')+'</p>':'')+
- (summary.unbilledMinor==null?'':'<p>Čeká na fakturaci: <strong>'+money(summary.unbilledMinor)+'</strong></p>')+
- (summary.invoiceOutstandingMinor==null?'':'<p>Neuhrazené faktury: <strong>'+money(summary.invoiceOutstandingMinor)+'</strong></p>')+
+ (!canManage||summary.unbilledMinor==null?'':'<p>Čeká na fakturaci: <strong>'+money(summary.unbilledMinor)+'</strong></p>')+
+ (!canManage||summary.invoiceOutstandingMinor==null?'':'<p>Neuhrazené faktury: <strong>'+money(summary.invoiceOutstandingMinor)+'</strong></p>')+
  (canWrite?'<div class="actions"><button class="btn primary" type="button" data-job-payments-new>Zapsat přijatou platbu</button><button class="btn small" type="button" data-job-payments-refresh>Obnovit platby</button></div>':'')+
  '<h3>Historie přijatých plateb</h3>'+table(['Datum přijetí','Zapsáno','Způsob','Technik','Částka','Terminál','Akce'],items.map((row,i)=>[text(row.date,esc),text(timestamp(row.receivedAt),esc),esc(methods[row.method]||'—'),text(row.ownerName,esc),money(row.amountMinor),text(row.terminalId,esc),canManage&&!row.financeId&&invoices.some(r=>r.remainingMinor>=row.amountMinor)?'<button type="button" class="btn small" data-job-payment-link="'+i+'">Přiřadit platbu k faktuře</button>':'—']),esc)+
- '<h3>Očekávané úhrady faktur</h3>'+table(['Faktura','Celkem','Uhrazeno','Zbývá'],invoices.map(row=>[text(row.title,esc),money(row.amountMinor),money(row.paidMinor),money(row.remainingMinor)]),esc)+'<div data-job-payments-editor></div>';
+ (canManage?'<h3>Očekávané úhrady faktur</h3>'+table(['Faktura','Celkem','Uhrazeno','Zbývá'],invoices.map(row=>[text(row.title,esc),money(row.amountMinor),money(row.paidMinor),money(row.remainingMinor)]),esc):'')+'<div data-job-payments-editor></div>';
 }
 
 export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChanged=()=>{},signal}){
@@ -70,6 +71,7 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
    row.querySelector('[data-payment-remove]').onclick=()=>{if(list.children.length>1)row.remove();};method.onchange();
   };
   add();
+  if(data.summary?.remainingMinor>0)list.querySelector('[data-payment-amount]').value=(data.summary.remainingMinor/100).toFixed(2).replace('.',',');
   form.querySelector('[data-job-payment-add]').onclick=add;
   form.querySelector('[data-job-payment-cancel]').onclick=()=>{if(!busy)slot.replaceChildren();};
   form.onsubmit=async event=>{
@@ -99,11 +101,13 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
  load();return {refresh:load};
 }
 
-export function cashPaymentsMarkup(data,esc,{canManage=false}={}){
+export function cashPaymentsMarkup(data,esc,{canWrite=true}={}){
  const balances=data.balances||[],handover=data.handover||[];
- return '<p class="office-explanation">Hotovost u techniků jsou přijaté peníze zákazníků. Předání firmě je interní přesun a nezvyšuje příjmy.</p>'+
- '<h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>['<span data-no-i18n data-cash-user="'+esc(r.ownerId)+'" data-cash-discipline="'+esc(r.discipline)+'">'+text(r.ownerName,esc)+'</span>',company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
- '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Datum převzetí','Poznámka','Akce'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':'Čeká na převzetí',r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc),canManage&&r.status==='pending'?'<button type="button" class="btn small" data-cash-confirm="'+i+'">Potvrdit převzetí</button>':'—']),esc)+'<div data-cash-editor></div>';
+ const pending=canWrite?handover.map((r,i)=>({r,i})).filter(({r})=>r.status==='pending'&&r.canConfirm):[];
+ return '<p class="office-explanation">Hotovost u techniků jsou přijaté peníze zákazníků. Předání firmě je interní přesun a nezvyšuje příjmy.</p><p class="office-explanation">Nepotvrzené předání zůstává v hotovosti technika.</p>'+
+ (pending.length?'<section class="finance-attention"><h3>Předání k potvrzení</h3>'+pending.map(({r,i})=>'<article class="note-box"><p><strong>'+money(r.amountMinor)+'</strong> · '+text(r.ownerName,esc)+'</p><p>'+company(r)+' · '+(r.confirmationParty==='technician'?'Čeká na potvrzení technika':'Čeká na převzetí vedením')+'</p><button type="button" class="btn primary" data-cash-confirm="'+i+'">'+(r.confirmationParty==='technician'?'Potvrdit předání':'Potvrdit převzetí')+'</button></article>').join('')+'</section>':'')+
+ '<div data-cash-editor></div><h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>['<span data-no-i18n data-cash-user="'+esc(r.ownerId)+'" data-cash-discipline="'+esc(r.discipline)+'">'+text(r.ownerName,esc)+'</span>',company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),canWrite&&r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
+ '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Zapsal','Potvrdil','Datum převzetí','Poznámka'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':r.confirmationParty==='technician'?'Čeká na potvrzení technika':'Čeká na převzetí vedením',text(r.createdByName,esc),text(r.confirmedByName,esc),r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc)]),esc);
 }
 export function terminalPaymentsMarkup(data,esc,{canManage=false}={}){
  const groups=data.groups||[],history=data.history||[];
@@ -132,7 +136,7 @@ export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMo
  const filterRows=rows=>(rows||[]).filter(r=>(!personal||r.ownerId===getSession()?.user?.id)&&(selectedCompany==='all'||r.discipline===selectedCompany));
  const paintCash=()=>{
   if(!live()||!cash)return;
-  const data={...cash,balances:filterRows(cash.balances),handover:filterRows(cash.handover)};cashHost.innerHTML=cashPaymentsMarkup(data,esc,{canManage:canManage()&&cash.canManage});
+  const data={...cash,balances:filterRows(cash.balances),handover:filterRows(cash.handover).sort((a,b)=>Number(b.canConfirm)-Number(a.canConfirm))};cashHost.innerHTML=cashPaymentsMarkup(data,esc,{canWrite:write(getSession)});
   if(focusPending){const target=[...cashHost.querySelectorAll('[data-cash-user]')].find(v=>v.dataset.cashUser===focusPending.userId&&(!focusPending.discipline||v.dataset.cashDiscipline===focusPending.discipline));if(target)target.closest('tr')?.scrollIntoView({block:'center'});focusPending=null;}
   cashHost.querySelectorAll('[data-cash-handover]').forEach(b=>b.onclick=()=>cashEditor(data.balances[Number(b.dataset.cashHandover)]));
   cashHost.querySelectorAll('[data-cash-confirm]').forEach(b=>b.onclick=()=>confirmCash(data.handover[Number(b.dataset.cashConfirm)]));
@@ -153,15 +157,17 @@ export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMo
  }
  function actionEditor(slot,markup,path,body,success){
   if(!slot||!live())return;const operationId=crypto.randomUUID();slot.innerHTML='<form class="office-form">'+markup+'<p class="office-error" role="alert"></p><div class="actions"><button class="btn primary" type="submit">Potvrdit</button><button class="btn" type="button" data-cash-editor-close>Zrušit</button></div></form>';
-  const form=slot.querySelector('form');let busy=false,sent=null;
+  const form=slot.querySelector('form');slot.scrollIntoView?.({block:'nearest'});let busy=false,sent=null;
   form.querySelector('[data-cash-editor-close]').onclick=()=>{if(!busy)slot.replaceChildren();};
   form.onsubmit=async e=>{e.preventDefault();if(!live()||busy)return;const button=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]');try{const payload={operationId,...body(form)};if(sent&&JSON.stringify(sent)!==JSON.stringify(payload))throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');sent=payload;busy=true;button.disabled=true;await submit(db,path,payload,signal);if(!live())return;toast(success);await load();await onChanged();}catch(error){if(live()&&form.isConnected){alert.textContent=error.message;if(error.status>=400&&error.status<500&&error.status!==409)sent=null;}}finally{busy=false;if(button.isConnected)button.disabled=false;}};
  }
  function cashEditor(row){
-  if(!row)return;actionEditor(cashHost.querySelector('[data-cash-editor]'),'<h3>Zapsat předání hotovosti</h3><p>Technik: '+text(row.ownerName,esc)+'</p><p>Hotovost k předání: '+money(row.availableMinor)+'</p><label class="field">Částka (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Poznámka<textarea name="note" maxlength="500"></textarea></label><p>Převzetí musí potvrdit vedení.</p>','/cash',form=>{const amountMinor=paymentAmountMinor(form.elements.amount.value);if(amountMinor>row.availableMinor)throw Error('Částka přesahuje hotovost k předání.');return {ownerId:row.ownerId,discipline:row.discipline,amountMinor,note:form.elements.note.value.trim()};},'Předání hotovosti zapsáno.');
+  if(!row)return;actionEditor(cashHost.querySelector('[data-cash-editor]'),'<h3>Zapsat předání hotovosti</h3><p>Technik: '+text(row.ownerName,esc)+'</p><p>Hotovost k předání: '+money(row.availableMinor)+'</p><label class="field">Částka (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Poznámka<textarea name="note" maxlength="500"></textarea></label>'+(row.ownerId===getSession()?.user?.id?'<p>Převzetí musí potvrdit vedení.</p>':'<p>Předání musí potvrdit technik.</p>')+'','/cash',form=>{const amountMinor=paymentAmountMinor(form.elements.amount.value);if(amountMinor>row.availableMinor)throw Error('Částka přesahuje hotovost k předání.');return {ownerId:row.ownerId,discipline:row.discipline,amountMinor,note:form.elements.note.value.trim()};},'Předání hotovosti zapsáno.');
  }
  function confirmCash(row){
-  if(!row||!canManage())return;actionEditor(cashHost.querySelector('[data-cash-editor]'),'<h3>Potvrdit převzetí hotovosti</h3><p>'+text(row.ownerName,esc)+' · '+money(row.amountMinor)+'</p><p>Potvrďte pouze skutečně převzaté peníze.</p><label><input type="checkbox" required>Hotovost jsem převzal/a.</label>','/cash/'+encodeURIComponent(row.id)+'/confirm',()=>({}),'Převzetí hotovosti potvrzeno.');
+  if(!row||!row.canConfirm||!write(getSession)||!live())return;
+  const technician=row.confirmationParty==='technician';
+  actionEditor(cashHost.querySelector('[data-cash-editor]'),(technician?'<h3>Potvrdit předání hotovosti</h3>':'<h3>Potvrdit převzetí hotovosti</h3>')+'<p>'+text(row.ownerName,esc)+' · '+money(row.amountMinor)+'</p><p>'+ (technician?'Potvrďte pouze skutečně předané peníze.':'Potvrďte pouze skutečně převzaté peníze.')+'</p><label><input type="checkbox" required>'+ (technician?'Hotovost jsem předal/a.':'Hotovost jsem převzal/a.')+'</label>','/cash/'+encodeURIComponent(row.id)+'/confirm',()=>({}),technician?'Předání hotovosti potvrzeno.':'Převzetí hotovosti potvrzeno.');
  }
  function terminalEditor(row){
   if(!row||!canManage())return;actionEditor(terminalHost.querySelector('[data-terminal-editor]'),'<h3>Uzávěrka terminálu</h3><p>'+text(row.ownerName,esc)+' · '+text(row.terminalId,esc)+'</p><p>Evidovaná částka: '+money(row.expectedMinor)+'</p><label class="field">Skutečná částka uzávěrky (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Poznámka k rozdílu<textarea name="note" maxlength="500"></textarea></label><label><input type="checkbox" required>Zkontroloval/a jsem uzávěrku terminálu.</label>','/terminals',form=>{const actualMinor=paymentAmountMinor(form.elements.amount.value,{allowZero:true}),note=form.elements.note.value.trim();if(actualMinor!==row.expectedMinor&&!note)throw Error('Uveďte důvod rozdílu v uzávěrce.');return {ownerId:row.ownerId,discipline:row.discipline,terminalId:row.terminalId,date,actualMinor,note};},'Uzávěrka terminálu potvrzena.');

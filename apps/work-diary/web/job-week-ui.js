@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=billed-time-v0913';
+import {getLocale} from './i18n.js?v=cash-handover-v0914';
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {protocolBadge} from './job-workflow-model.js?v=mobile-sections-v0912';
 import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';

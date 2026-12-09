@@ -857,6 +857,22 @@ export const ROMANIAN_CATALOG={
 "Přetáhněte čtyři rohy na okraje účtenky. Použijte náhled vyrovnání a kontrast.":"Trageți cele patru colțuri pe marginile bonului. Folosiți previzualizarea îndreptării și contrastul.",
 "Převzal":"Primit de",
 "Převzetí hotovosti potvrzeno.":"Primirea numerarului a fost confirmată.",
+"Předání musí potvrdit druhá strana.":"Predarea trebuie confirmată de cealaltă parte.",
+"Částka k úhradě":"Sumă de achitat",
+"Částku k úhradě zatím potvrdí vedení.":"Conducerea va confirma suma de achitat.",
+"Zapsal":"Înregistrat de",
+"Potvrdil":"Confirmat de",
+"Čeká na potvrzení technika":"În așteptarea confirmării tehnicianului",
+"Čeká na převzetí vedením":"În așteptarea primirii de către conducere",
+"Potvrdit předání":"Confirmă predarea",
+"Předání musí potvrdit technik.":"Predarea trebuie confirmată de tehnician.",
+"Potvrdit předání hotovosti":"Confirmă predarea numerarului",
+"Potvrďte pouze skutečně předané peníze.":"Confirmați numai banii predați efectiv.",
+"Hotovost jsem předal/a.":"Am predat numerarul.",
+"Předání hotovosti potvrzeno.":"Predarea numerarului a fost confirmată.",
+"Předání k potvrzení":"Predări de confirmat",
+"Nepotvrzené předání zůstává v hotovosti technika.":"Predarea neconfirmată rămâne în numerarul tehnicianului.",
+"Pokladna a zálohy":"Casierie și avansuri",
 "Převzetí hotovosti potvrzuje vedení.":"Primirea numerarului este confirmată de conducere.",
 "Převzetí musí potvrdit vedení.":"Primirea trebuie confirmată de conducere.",
 "Přidat další způsob platby":"Adaugă o altă metodă de plată",
@@ -9686,4 +9702,5 @@ export const ROMANIAN_CATALOG={
  "Úprava účtovaného času": "Modificarea timpului facturat",
  "Úpravy účtovaného času": "Modificări ale timpului facturat"
 
+, "Předání hotovosti vždy potvrzuje druhá strana.": "Predarea numerarului este confirmată întotdeauna de cealaltă parte."
 };

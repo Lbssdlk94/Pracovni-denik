@@ -1,4 +1,4 @@
-import {createMaterialCodesUI,chooseMaterialLabels} from './material-codes-ui.js?v=billed-time-v0913';
+import {createMaterialCodesUI,chooseMaterialLabels} from './material-codes-ui.js?v=cash-handover-v0914';
 import {catalogCodeSearchText,lookupMaterialCode} from './material-scan-ui.js?v=labels-v099';
 import {createMaterialCatalogTools} from './material-catalog-tools.js?v=catalog-v082';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';

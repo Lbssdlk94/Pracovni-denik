@@ -16,7 +16,7 @@ test('The personal UI has no financial controls and discards a late response fro
   await flight;const html=ui.markup();assert.doesNotMatch(html,/data-office-tab="money"|TAJNÝ PRACOVNÍK|Nákupní seznam|Přidat příjem/);assert.equal(html,'');
   const attendance=createTeamOfficeUI({context:'attendance',db:{},getSession:()=>session,esc:String,showModal(){},modal:{querySelector(){return null;}},toast(){}});assert.match(attendance.markup(),/Žádosti o volno/);assert.doesNotMatch(attendance.markup(),/data-office-tab=|Moje zálohy/);
   session={user:{id:'owner',role:'owner'},permissions:{manage:true}};assert.match(attendance.markup(),/Schvalování nepřítomnosti/);assert.doesNotMatch(attendance.markup(),/data-office-new|data-office-tab="money"/);
-  session={user:{id:'worker',role:'worker'},permissions:{manage:false}};assert.match(ui.markup(),/Moje zálohy/);assert.doesNotMatch(ui.markup(),/data-office-tab="leave"/);
+  session={user:{id:'worker',role:'worker'},permissions:{manage:false}};assert.match(ui.markup(),/Pokladna a zálohy/);assert.doesNotMatch(ui.markup(),/data-office-tab="leave"/);
   session={user:{id:'owner',role:'owner'},permissions:{manage:true},rolePreview:{active:true}};assert.match(ui.markup(),/V náhledu role se tato evidence nezobrazuje/);
  }finally{globalThis.window=previousWindow;globalThis.document=previousDocument;if(oldNavigator)Object.defineProperty(globalThis,'navigator',oldNavigator);else delete globalThis.navigator;}
 });

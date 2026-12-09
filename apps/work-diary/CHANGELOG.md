@@ -1,5 +1,10 @@
 # Změny webové aplikace
 
+## 0.9.14 – Oboustranné předání hotovosti
+- Technik vidí částku k úhradě a může zapsat platbu.
+- Předání hotovosti může zadat pracovník i vedení, vždy potvrzuje druhá strana.
+- Nepotvrzená částka zůstává u technika; příjem se nezapočítává podruhé. Bez migrací.
+
 ## 0.9.13 – Úprava účtovaného času technikem
 - Technik upravuje vlastní účtovaný čas s povinným důvodem, bez změny skutečného času a docházky.
 - Vedení vidí změny v historii a upozornění s odkazem na výkaz; vlastní opravy také zanechají audit.
