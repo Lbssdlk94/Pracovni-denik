@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=zdenek-workflows-v0915';
+import {getLocale} from './i18n.js?v=responsive-v0916';
 import {jobCacheScope} from './job-list-cache.js?v=mobile-sections-v0912';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';

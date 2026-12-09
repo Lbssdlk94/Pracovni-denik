@@ -1,4 +1,4 @@
-import {mountBarcodeScanner} from './barcode-scanner.js?v=zdenek-workflows-v0915';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=responsive-v0916';
 import {MATERIAL_CODE_FORMATS,meterUnit,catalogCodeSearchText,lookupMaterialCode,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from './material-scan-ui.js?v=labels-v099';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';
 import {materialQuantity,materialLineTotal,materialTotals,materialMoney,materialChoiceLabel} from './material-model.js?v=catalog-v082';

@@ -1,6 +1,6 @@
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {buildJobTimeline,moveTimelineDay} from './job-timeline-model.js?v=hotfix-v094';
-import {jobWeekDays} from './job-week-ui.js?v=zdenek-workflows-v0915';
+import {jobWeekDays} from './job-week-ui.js?v=responsive-v0916';
 import {jobCalendarDates} from './job-list-cache.js?v=mobile-sections-v0912';
 import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
 import {jobMapState,JOB_MAP_STATES} from './job-map-model.js?v=mobile-sections-v0912';

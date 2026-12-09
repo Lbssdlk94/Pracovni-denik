@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.16 – Sjednocení mobilního a desktopového vzhledu
+- Finance jako vzor: karty, světlé segmenty, zelená hlavní akce a kompaktní sekundární akce.
+- Sklady, materiál, ceníky, zakázky, evidence zákazníků, zahrad, poptávek, docházka, finance, tým, vozidla, výkazy, nastavení, asistent a komunikace dostaly cílené responzivní úpravy.
+- PC využívá dostupnou šířku monitoru; tabulky a plánovací přehledy zachovány.
+- Závazný standard v AGENTS.md, dokumentace a kontrolní prohlížečový test pro další vývoj. Ikona i oprávnění beze změny, bez migrací.
+
 ## 0.9.15 – Schválené znění souhlasu z webu
 - Serverový příjem z Dr. Závlaha ukládá skutečný text potvrzeného souhlasu a čas přijetí, zachovává kontrolu oprávnění a opakovaného odeslání.
 - Veřejný formulář deníku beze změny. Integrace zůstává neaktivní, bez nového tokenu a zásahu do produkce. Bez migrací.

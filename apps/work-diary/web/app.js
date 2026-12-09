@@ -1,62 +1,62 @@
-import {createPricingUI} from './pricing-ui.js?v=pricing-v084';
-import {createStockUI} from './stock-ui.js?v=zdenek-workflows-v0915';
+import {createPricingUI} from './pricing-ui.js?v=responsive-v0916';
+import {createStockUI} from './stock-ui.js?v=responsive-v0916';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=zdenek-workflows-v0915';
+import {createReleaseNotes} from './release-notes.js?v=responsive-v0916';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=zdenek-workflows-v0915';
+import {getLocale} from './i18n.js?v=responsive-v0916';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=zdenek-workflows-v0915';
-import {createCompaniesUI} from './companies-ui.js?v=zdenek-workflows-v0915';
-import {createFormsUI} from './forms-ui.js?v=zdenek-workflows-v0915';
-import {createDispatchUI} from './dispatch-ui.js?v=zdenek-workflows-v0915';
+import {mountLanguageControls} from './i18n.js?v=responsive-v0916';
+import {createCompaniesUI} from './companies-ui.js?v=responsive-v0916';
+import {createFormsUI} from './forms-ui.js?v=responsive-v0916';
+import {createDispatchUI} from './dispatch-ui.js?v=responsive-v0916';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
-import {createTeamOfficeUI} from './team-office-ui.js?v=zdenek-workflows-v0915';
+import {createTeamOfficeUI} from './team-office-ui.js?v=responsive-v0916';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=zdenek-workflows-v0915';
-import {createAccountUI} from './local-auth-ui.js?v=zdenek-workflows-v0915';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=responsive-v0916';
+import {createAccountUI} from './local-auth-ui.js?v=responsive-v0916';
 import {installNativeClient} from './native-client.js?v=job-three-month-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=zdenek-workflows-v0915';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=responsive-v0916';
 import {createOverviewUI} from './overview-ui.js?v=mobile-sections-v0912';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createVehiclesUI} from './vehicles-ui.js?v=zdenek-workflows-v0915';
+import {createVehiclesUI} from './vehicles-ui.js?v=responsive-v0916';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
 import {appDisplayName} from './app-brand.js?v=app-brand-v2';
 import {TEAM_ROLE_NAMES,assignableTeamRoles,canAssignTeamRole,canEditTeamMember} from './team-roles.js?v=workspace-roles-v1';
-import {createOperationsUI} from './operations-ui.js?v=zdenek-workflows-v0915';
+import {createOperationsUI} from './operations-ui.js?v=responsive-v0916';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {createRecordLinksUI} from './record-links-ui.js?v=romanian-v47';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {createGardenHistoryUI} from './garden-history-ui.js?v=zdenek-workflows-v0915';
-import {createDevicePermissionsUI} from './device-permissions-ui.js?v=zdenek-workflows-v0915';
+import {createGardenHistoryUI} from './garden-history-ui.js?v=responsive-v0916';
+import {createDevicePermissionsUI} from './device-permissions-ui.js?v=responsive-v0916';
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=mobile-layout-v0911';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=mobile-layout-v0911';
-import {createMaterialsUI} from './materials-ui.js?v=zdenek-workflows-v0915';
-import {createReminderSettingsUI} from './reminder-settings-ui.js?v=zdenek-workflows-v0915';
+import {createMaterialsUI} from './materials-ui.js?v=responsive-v0916';
+import {createReminderSettingsUI} from './reminder-settings-ui.js?v=responsive-v0916';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
-import {createSubscriptionsUI} from './subscriptions-ui.js?v=zdenek-workflows-v0915';
-import {createServiceWorkUI} from './service-work-ui.js?v=zdenek-workflows-v0915';
-import {createCustomersUI} from './customers-ui.js?v=zdenek-workflows-v0915';
-import {createNotificationsUI} from './notifications-ui.js?v=zdenek-workflows-v0915';
-import {createInquiriesUI} from './inquiries-ui.js?v=zdenek-workflows-v0915';
+import {createSubscriptionsUI} from './subscriptions-ui.js?v=responsive-v0916';
+import {createServiceWorkUI} from './service-work-ui.js?v=responsive-v0916';
+import {createCustomersUI} from './customers-ui.js?v=responsive-v0916';
+import {createNotificationsUI} from './notifications-ui.js?v=responsive-v0916';
+import {createInquiriesUI} from './inquiries-ui.js?v=responsive-v0916';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=zdenek-workflows-v0915';
+import {createJobsUI} from './jobs-ui.js?v=responsive-v0916';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=zdenek-workflows-v0915';
-import {createAccessUI} from './access-ui.js?v=zdenek-workflows-v0915';
+import {createAttendanceUI} from './attendance-ui.js?v=responsive-v0916';
+import {createAccessUI} from './access-ui.js?v=responsive-v0916';
 import {createPlanUI} from './plan-ui.js?v=romanian-v47';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
 import {gardenAddressLocation} from './nearby.js?v=workspace-roles-v1';
 import {appleMapLink} from './map-links.js?v=workspace-roles-v1';
-import {createNearbyUI} from './nearby-ui.js?v=zdenek-workflows-v0915';
+import {createNearbyUI} from './nearby-ui.js?v=responsive-v0916';
 import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1';
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
-import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=zdenek-workflows-v0915';
+import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=responsive-v0916';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
 import * as db from './cloud.js?v=mobile-sections-v0912';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
@@ -148,7 +148,7 @@ function mobileMoreMarkup(buttons,items){const groups=[['Práce',['jobs','attend
 function navigationMarkup(active){
   const items=navigationItems(),byId=new Map(items.map(item=>[item[0],item])),policy=navigationPolicy(sessionInfo,{attendance:enabled('attendance')}),mobilePrimary=new Set(policy.primary);
   const orderOf=id=>({overview:10,jobs:20,attendance:30,home:50,customers:60,inquiries:65,materials:70,stock:75,pricing:76,defects:80,subscriptions:90,vehicles:110,team:120,forms:122,office:125,settings:130}[id]||200);
-  const button=id=>{const item=byId.get(id);if(!item)return '';const label=item[2],short=id==='overview'?'Dnes':id==='team'?'Tým':label;return `<button class="${active===id?'active':''}${mobilePrimary.has(id)?' nav-mobile-primary':''}" style="order:${orderOf(id)};--mobile-nav-order:${id==='overview'?10:id==='office'?30:orderOf(id)}" data-page="${id}" aria-label="${esc(label)}" ${active===id?'aria-current="page"':''}>${id==='overview'?interfaceIcon('overview'):navigationIcon(['stock','pricing'].includes(id)?'materials':id==='inquiries'?'customers':id==='office'?(manageable()?'finance':'purchases'):id)}<span class="nav-long">${esc(label)}</span><span class="nav-short" aria-hidden="true">${esc(short)}</span>${id==='inquiries'?'<em class="nav-count" data-inquiry-count hidden></em>':''}</button>`;};
+  const button=id=>{const item=byId.get(id);if(!item)return '';const label=item[2],short=id==='overview'?'Dnes':id==='team'?'Tým':label;return `<button class="${active===id?'active':''}${mobilePrimary.has(id)?' nav-mobile-primary':''}" style="order:${orderOf(id)};--mobile-nav-order:${id==='overview'?10:id==='office'?30:orderOf(id)}" data-page="${id}" aria-label="${esc(label)}" ${active===id?'aria-current="page"':''}>${navigationIcon(id==='office'?(manageable()?'finance':'purchases'):id)}<span class="nav-long">${esc(label)}</span><span class="nav-short" aria-hidden="true">${esc(short)}</span>${id==='inquiries'?'<em class="nav-count" data-inquiry-count hidden></em>':''}</button>`;};
   const groups=[['Práce',['overview','jobs','attendance'],0],['Evidence',['home','customers','inquiries','materials','stock','pricing','defects','subscriptions'],40],['Tým',['vehicles','team','forms','office','settings'],100]];
   let primary='',overflow='',kickers='';
   for(const [title,ids,kickerOrder] of groups){const present=ids.filter(id=>byId.has(id));if(!present.length)continue;kickers+=`<p class="nav-kicker" style="order:${kickerOrder}">${esc(title)}</p>`;for(const id of present){const html=button(id);if(!mobilePrimary.has(id))overflow+=html;}}
@@ -679,7 +679,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=zdenek-workflows-v0915').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=responsive-v0916').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

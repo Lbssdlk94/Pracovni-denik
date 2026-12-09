@@ -1,0 +1,157 @@
+/* Finance-derived controls for stock, material and price workflows only. */
+#app .main :is(#stock-page,#pricing-page,#materials){width:100%;max-width:none;min-width:0}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-control-panel{
+ display:grid;gap:8px;min-width:0;background:var(--pd-surface);border:1px solid var(--pd-gray);
+ border-radius:16px;padding:14px;margin:12px 0
+}
+#app .main :is(#stock-page,#pricing-page) .note-box{margin:8px 0;padding:10px 14px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#app .main :is(#stock-page,#pricing-page) .stock-segmented{
+ display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--pd-sage-soft);min-width:0;
+ overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;
+}
+#app .main :is(#stock-page,#pricing-page) .stock-segmented .btn{
+ flex:0 0 auto;min-height:44px;white-space:nowrap;padding:8px 14px;border-radius:10px;
+ background:transparent;border:1px solid transparent;color:var(--pd-forest,#173f3a);box-shadow:none;font-size:14px;
+}
+#app .main :is(#stock-page,#pricing-page) .stock-segmented [aria-pressed=true]{
+ background:var(--pd-surface);color:var(--pd-forest,#173f3a);border-color:var(--pd-gray)
+}
+#app .main :is(#stock-page,#pricing-page) :is(.stock-filters,.stock-operations),#app .main #materials .catalog-toolbar{
+ display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin:0;min-width:0;
+}
+#app .main :is(#stock-page,#pricing-page) .stock-filters .field{flex:1 1 180px;min-width:0;margin:0;max-width:none}
+#app .main :is(#stock-page,#pricing-page,#materials) :is(.stock-control-panel,.stock-summary) :is(input:not([type=checkbox]),select,.btn){
+ min-width:0;max-width:100%;min-height:44px;border-radius:12px;
+}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-control-panel :is(input:not([type=checkbox]),select){width:100%;overflow:hidden;text-overflow:ellipsis}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-control-panel .btn:not(.primary){
+ background:var(--pd-surface);border:1px solid var(--pd-gray);color:var(--pd-forest,#173f3a)
+}
+#app .main :is(#stock-page,#pricing-page) .stock-segmented .btn:not(.primary){border-color:transparent;background:transparent}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more{min-width:0}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more>summary{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;border:1px solid var(--pd-gray);
+ border-radius:12px;min-height:44px;padding:8px 12px;font-weight:600;color:var(--pd-forest,#173f3a);background:var(--pd-surface);list-style:none
+}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more>summary::-webkit-details-marker{display:none}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more>summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 2px 3px 0}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more[open]{flex-basis:100%}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-secondary-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#app .main #stock-page .stock-summary{gap:8px;margin:8px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+#app .main #stock-page .stock-summary button{
+ padding:12px 14px;min-height:0;gap:4px;background:var(--pd-sage-soft);border-radius:16px;text-align:left;overflow-wrap:anywhere
+}
+#app .main #stock-page .stock-summary button strong{font-size:14px}
+#app .main #stock-page .stock-summary button span,#app .main #stock-page .stock-summary button small{font-size:12px;color:var(--pd-muted,#4f5f5a)}
+#app .main :is(#stock-page,#pricing-page) .stock-table-scroll{max-width:100%;overflow-x:auto}
+#app .main :is(#stock-page,#pricing-page) .stock-table{width:100%;table-layout:auto}
+#app .main :is(#stock-page,#pricing-page) .stock-table :is(td,th){overflow-wrap:anywhere}
+#app .main #materials .material-search-row{margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;gap:8px}
+#app .main #materials .material-search-row .material-search-input{min-width:0}
+#app .main #materials .material-search-row .material-filter-toggle{min-width:44px}
+#app .main #materials #material-tools:not([hidden]){display:grid;gap:8px;padding:12px;border-radius:12px;margin:0}
+#app .main #materials .catalog-filters{margin:0;min-width:0;gap:8px}
+#app .main #materials .catalog-filters label{min-width:0;max-width:100%;flex-wrap:wrap}
+#app .main #materials .catalog-filters select{max-width:100%}
+#app .main #materials :is(.material-group,.catalog-desktop){min-width:0;max-width:100%}
+#app .main #materials .catalog-desktop{overflow-x:auto}
+#app .main #materials .catalog-table{width:100%;table-layout:auto}
+#app .main #materials .material-item-row [hidden],#app .main #materials .stock-control-panel [hidden]{display:none!important}
+@media(max-width:1049px){
+ #app .main #materials .material-item-row{
+  display:grid;grid-template-columns:minmax(44px,1fr) minmax(44px,1fr) minmax(44px,auto);
+  gap:8px;align-items:center;padding:12px 0;margin:0;
+ }
+ #app .main #materials .material-item-row>div:first-child{grid-column:1/3;grid-row:1;min-width:0}
+ #app .main #materials .material-item-price{grid-column:3;grid-row:1;min-width:0;white-space:normal;text-align:right}
+ #app .main #materials .material-item-row>[data-material-favorite]{grid-column:1;grid-row:2;justify-self:stretch;min-height:44px}
+ #app .main #materials .material-item-row>[data-material-codes]{grid-column:2;grid-row:2;min-width:0;min-height:44px}
+ #app .main #materials .material-item-actions:not([hidden]){grid-column:3;grid-row:2;display:flex;flex-direction:row;gap:4px;justify-content:flex-end}
+ #app .main #materials .material-item-actions .btn{width:44px;min-width:44px;height:44px;padding:8px}
+ #app .main #materials .material-item-row:has(.material-item-actions[hidden]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #app .main #materials .material-item-row:has(.material-item-actions[hidden])>div:first-child{grid-column:1;grid-row:1}
+ #app .main #materials .material-item-row:has(.material-item-actions[hidden]) .material-item-price{grid-column:2;grid-row:1}
+}
+@media(max-width:700px){
+ #app .main :is(#stock-page,#pricing-page,#materials) .stock-control-panel{padding:12px}
+ #app .main #stock-page .stock-summary{display:flex;overflow:auto;scrollbar-width:thin}
+ #app .main #stock-page .stock-summary button{flex:0 0 calc(50% - 4px);min-width:min(135px,100%);display:flex}
+ #app .main #stock-page .stock-summary button:only-child{flex:1 1 100%;display:grid;grid-template-columns:1fr auto;align-items:center}
+ #app .main #stock-page .stock-summary button:only-child small{grid-column:1/-1}
+ #app .main :is(#stock-page,#pricing-page) .stock-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ #app .main :is(#stock-page,#pricing-page) .stock-filters label:has([type=search], [data-price-query]){grid-row:1;grid-column:1/-1}
+ #app .main #pricing-page .stock-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main :is(#stock-page,#pricing-page) .stock-filters .field{width:100%}
+ #app .main :is(#stock-page,#pricing-page) .stock-operations,#app .main #materials .catalog-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
+ #app .main :is(#stock-page,#pricing-page) .stock-operations:empty{display:none}
+ #app .main :is(#stock-page,#pricing-page,#materials) .stock-operations>.primary{grid-column:1/-1}
+ #app .main :is(#stock-page,#pricing-page,#materials) .stock-more[open]{grid-column:1/-1}
+ #app .main :is(#stock-page,#pricing-page,#materials) .stock-secondary-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main :is(#stock-page,#pricing-page,#materials) .stock-control-panel .btn{white-space:normal;overflow-wrap:anywhere;padding:8px 10px;font-size:13px;line-height:1.35}
+ #app .main :is(#stock-page,#pricing-page) .stock-segmented .btn{white-space:nowrap;font-size:13px}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) :is(.stock-table,tbody,tr){display:block;width:100%;min-width:0}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table tr{
+  border:1px solid var(--pd-gray);border-radius:16px;padding:12px 14px;margin:8px 0;background:var(--pd-surface)
+ }
+ #app .main #stock-page .stock-balances .stock-table tr.stock-negative{background:var(--pd-danger-soft)}
+ #app .main #stock-page .stock-balances .stock-table tr.stock-low{background:var(--pd-warning-soft)}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table td{
+  display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px;align-items:center;padding:5px 0;border:0;
+  font-size:14px;line-height:1.4;width:100%;min-width:0;overflow-wrap:anywhere
+ }
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table td::before{
+  content:attr(data-label);font-size:12px;font-weight:500;color:var(--pd-muted,#4f5f5a)
+ }
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table td:empty{display:none}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table td[colspan]{display:block}
+ #app .main :is(#stock-page,#pricing-page) :is([data-stock-list],[data-price-list]) .stock-table td[colspan]::before{display:none}
+ #app .main #stock-page .stock-balances .stock-table td:first-child{display:block;font-size:16px;font-weight:650}
+ #app .main #stock-page .stock-balances .stock-table td:first-child::before{display:none}
+ #app .main #stock-page .stock-balances .stock-table td:nth-child(3){font-size:16px;font-weight:700}
+ #app .main :is(#stock-page,#pricing-page) .stock-table .btn{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ #app .main #materials .catalog-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main #materials .catalog-filters label:has(select){display:block}
+ #app .main #materials .catalog-filters label:has(input[type=checkbox]){grid-column:1/-1}
+}
+@media(max-width:400px){
+ #app .main #materials .material-item-row{grid-template-columns:44px minmax(0,1fr) auto;gap:6px}
+ #app .main #materials .material-item-row .material-item-price{font-size:13px}
+}
+/* The same safe input dimensions in stock/catalog/pricing dialogs, without changing job form layout. */
+:is([data-stock-form],[data-pricing-form],[data-material-dialog]){min-width:0;max-width:100%;overflow-wrap:anywhere}
+:is([data-stock-form],[data-pricing-form],[data-material-dialog]) :is(.field,textarea,input:not([type=checkbox],[type=radio]),select){min-width:0;max-width:100%}
+:is([data-stock-form],[data-pricing-form],[data-material-dialog]) :is(input:not([type=checkbox],[type=radio]),select,textarea,.btn){min-height:44px;border-radius:12px}
+:is([data-stock-form],[data-pricing-form],[data-material-dialog]) .field :is(input:not([type=checkbox],[type=radio]),select,textarea){width:100%}
+:is([data-stock-form],[data-pricing-form],[data-material-dialog]) :is(.stock-table-scroll,.catalog-preview){max-width:100%;overflow-x:auto}
+@media(max-width:700px){
+ [data-stock-form] .stock-line{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ [data-stock-form] .stock-line select{grid-column:1/-1;width:100%}
+ [data-stock-form] .stock-line input{width:100%}
+ [data-stock-form] .stock-line button{grid-column:auto}
+ :is([data-stock-form],[data-pricing-form],[data-material-dialog]) .actions{display:flex;flex-wrap:wrap;gap:8px}
+ :is([data-stock-form],[data-pricing-form],[data-material-dialog]) .actions>.btn{flex:1 1 120px;white-space:normal}
+ :is([data-stock-form],[data-pricing-form],[data-material-dialog]) :is(video,canvas){max-width:100%;height:auto}
+}
+
+#app .main :is(#stock-page,#pricing-page) .stock-cell-content{min-width:0;overflow-wrap:anywhere}
+#app .main #stock-page .stock-warehouse-overview{min-width:0}
+#app .main #stock-page .stock-warehouse-overview>summary{
+ cursor:pointer;min-height:44px;padding:10px 12px;border:1px solid var(--pd-gray);border-radius:12px;
+ color:var(--pd-forest);font-weight:600;font-size:14px
+}
+#app .main #stock-page .stock-warehouse-overview .stock-summary{margin-bottom:0}
+@media(max-width:700px){
+ #app .main #stock-page .stock-operations:has([data-stock-job]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main #stock-page .stock-operations:has([data-stock-job]) .stock-more:not([open]){grid-column:auto}
+ [data-material-dialog] [data-camera-controls]{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+ [data-material-dialog] [data-camera-controls] .btn{min-width:0;white-space:normal}
+ [data-material-dialog] [data-camera-start]{background:var(--pd-forest);color:white}
+ [data-material-dialog] [data-camera-manual]>.btn{width:100%}
+}
+/* Override the legacy absolutely-positioned summary marker; keep it clear of the label. */
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more>summary::after{
+ position:static;inset:auto;flex:0 0 8px;align-self:center;display:block
+}
+#app .main :is(#stock-page,#pricing-page,#materials) .stock-more>summary{font-size:14px;min-width:min(120px,100%)}

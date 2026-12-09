@@ -1,0 +1,131 @@
+/* Job screens share the finance surface/segment pattern. Keep scheduling and
+   role permissions in jobs-ui.js; this file changes layout and appearance only. */
+#jobs,
+#jobs > *,
+#jobs .desktop-job-tools,
+#jobs .jobs-calendar-layout > *,
+#jobs .jobs-list > *,
+#jobs .jobs-timeline-layout > * { min-width:0 }
+#jobs .jobs-view-switch,
+#jobs .jobs-scope-segment { background:var(--pd-sage-soft); border:0; border-radius:12px; padding:4px; gap:4px }
+#jobs .jobs-view-switch button,
+#jobs .jobs-scope-segment button { border:0; border-radius:10px; background:transparent; color:var(--pd-muted); font-weight:600; white-space:nowrap; box-shadow:none }
+#jobs .jobs-view-switch button[aria-pressed=true],
+#jobs .jobs-scope-segment button[aria-pressed=true],
+#jobs[data-active-view=day] .jobs-scope-segment button[aria-pressed=true] { background:var(--pd-surface); color:var(--pd-forest); box-shadow:0 1px 4px rgb(23 63 58 / 10%) }
+#jobs :is(button,a,input,select,summary):focus-visible,
+#modal.job-detail-dialog :is(button,a,input,select,textarea,summary):focus-visible,
+#job-edit-form :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--pd-forest); outline-offset:2px }
+#jobs :is(.jobs-calendar,.worker-job-section,.job-directory-row,.jobs-daily-empty) { border-radius:16px }
+#jobs #jobs-approval-filter { background:#235c8c; border-color:#235c8c; color:#fff }
+#jobs .jobs-searchbar .jobs-search input { padding-inline-start:38px }
+#jobs .job-directory-row { overflow-wrap:anywhere }
+#jobs .job-directory-row .job-directory-actions { flex-shrink:0 }
+#jobs .job-directory-row .job-directory-actions .btn { max-width:100%; white-space:normal }
+#jobs .jobs-month-grid > * { min-width:0 }
+#jobs .calendar-visit-preview { overflow:hidden; min-width:0; max-width:100% }
+@media (max-width:760px) {
+ #jobs .desktop-job-tools { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:8px; padding:14px; background:var(--pd-surface); border:1px solid var(--pd-gray); border-radius:16px; margin:0 0 8px }
+ #jobs .desktop-job-tools > * { grid-column:1; grid-row:auto; margin:0; max-width:100%; min-width:0 }
+ #jobs .desktop-job-tools .page-title { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0; margin:0 }
+ #jobs .desktop-job-tools .page-title > div:first-child { min-width:0; flex:1 }
+ #jobs .desktop-job-tools .page-title h1 { font-size:21px; line-height:1.25; overflow-wrap:anywhere; margin:0 }
+ #jobs .desktop-job-tools .page-title p { font-size:12px; margin:4px 0 0; line-height:1.35 }
+ #jobs .jobs-title-actions { gap:6px }
+ #jobs .jobs-title-actions button { min-width:44px; min-height:44px; padding:0 }
+ #jobs .jobs-view-switch { display:flex; width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin:0; padding:4px; -webkit-overflow-scrolling:touch }
+ #jobs .jobs-view-switch::-webkit-scrollbar { display:none }
+ #jobs .jobs-view-switch button { flex:1 0 auto; min-height:44px; padding:6px 9px; font-size:12px }
+ #jobs .jobs-filters { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:0; border:0; background:transparent; box-shadow:none }
+ #jobs .jobs-filters .jobs-searchbar { margin:0; width:100%; max-width:none; grid-template-columns:minmax(0,1fr) auto 44px; gap:6px }
+ #jobs.search-collapsed .jobs-searchbar { display:none }
+ #jobs .jobs-searchbar .jobs-search { min-width:0; margin:0 }
+ #jobs .jobs-searchbar input { width:100%; min-width:0; font-size:16px; min-height:44px }
+ #jobs .jobs-searchbar .btn { padding:6px 10px; border-radius:12px }
+ #jobs #jobs-approval-filter { min-height:44px; margin:0; width:100%; text-align:center; background:#235c8c; border-color:#235c8c; color:#fff }
+ #jobs #jobs-filter-panel { min-width:0; margin:0; border:1px solid var(--pd-gray); border-radius:12px; background:var(--pd-surface) }
+ #jobs #jobs-filter-panel > summary { min-height:44px; padding:8px 12px; margin:0; align-items:center }
+ #jobs #jobs-filter-panel .jobs-filter-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:8px; border:0; min-width:0 }
+ #jobs .jobs-filter-fields .field { min-width:0; margin:0 }
+ #jobs .jobs-filter-fields select { min-width:0; max-width:100%; font-size:16px; min-height:44px }
+ #jobs .jobs-quick { width:100%; display:flex; flex-wrap:wrap; padding:0; gap:8px; margin:0; background:transparent; border:0 }
+ #jobs .jobs-quick .jobs-scope-segment { width:100%; flex:1 1 100%; display:flex; gap:4px; min-width:0 }
+ #jobs .jobs-quick .jobs-scope-segment:has(>button:only-child[aria-pressed=true]),
+ #jobs .jobs-quick:has(>.jobs-scope-segment:only-child:has(>button:only-child[aria-pressed=true])) { display:none }
+ #jobs .jobs-scope-segment button { flex:1 1 0; min-width:0; min-height:44px; font-size:12px; padding:7px 4px; border-radius:10px }
+ #jobs .jobs-date-shortcuts { display:flex; gap:4px; min-width:0 }
+ #jobs .jobs-date-shortcuts button { min-height:44px; min-width:44px; padding:6px; border-radius:10px; font-size:12px }
+ #jobs .jobs-quick > .jobs-date-shortcuts { flex:1 1 100% }
+ #jobs .jobs-quick > .jobs-date-shortcuts button { flex:1 }
+ #jobs[data-active-view=day] .jobs-daily-nav { grid-template-columns:44px minmax(0,1fr) 44px auto; align-items:center; gap:4px; margin:8px 0 }
+ #jobs .jobs-daily-nav .jobs-day-picker { min-width:0; height:44px }
+ #jobs .jobs-day-caption { min-width:0; font-size:12px }
+ #jobs .jobs-daily-nav > button { border-radius:12px }
+ #jobs .jobs-list { margin:8px 0; gap:8px }
+ #jobs[data-active-view=day] .visit-card { padding:12px; border-radius:16px }
+ #jobs[data-active-view=day] .visit-card .visit-time strong { font-size:clamp(24px,7.3vw,32px); letter-spacing:-.6px }
+ #jobs[data-active-view=day] .visit-card .visit-customer-row { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; align-items:start }
+ #jobs[data-active-view=day] .visit-card .visit-customer-row h2 { margin:0; grid-column:1/-1; grid-row:1; font-size:17px; overflow-wrap:break-word }
+ #jobs[data-active-view=day] .visit-card .visit-customer-row .handoff-summary,
+ #jobs[data-active-view=day] .visit-card .visit-customer-row .job-completion-compact { grid-column:1/-1; grid-row:auto; margin:0; min-width:0 }
+ #jobs[data-active-view=day] .visit-card-actions { gap:6px; margin-top:8px }
+ #jobs .job-directory-row { padding:12px; gap:8px; border-radius:16px }
+ #jobs .job-directory-row .job-directory-actions { flex-basis:100%; justify-content:flex-start; gap:6px; padding-top:8px }
+ #jobs .job-directory-actions > .btn:not([data-job-open]):not([data-job-status]) { flex:1 1 auto; min-width:44px }
+ #jobs .job-directory-heading { gap:6px }
+ #jobs .job-directory-heading h2 { font-size:16px }
+ #jobs .worker-job-section { padding:0; border:1px solid var(--pd-gray); margin:8px 0; background:var(--pd-surface) }
+ #jobs .worker-job-section > summary { min-height:44px; padding:10px 12px; gap:8px; border-radius:16px }
+ #jobs .worker-job-section[open] > summary { background:var(--pd-sage-soft); border-radius:16px 16px 0 0 }
+ #jobs .worker-job-section-body { padding:8px }
+ #jobs .jobs-calendar-layout { margin:8px 0 0; gap:8px; grid-template-columns:minmax(0,1fr) }
+ #jobs .jobs-calendar { padding:12px; margin:0 }
+ #jobs .jobs-month-nav { gap:4px }
+ #jobs .jobs-month-nav h2 { font-size:16px }
+ #jobs .jobs-month-grid { gap:3px; grid-template-columns:repeat(7,minmax(0,1fr)) }
+ #jobs .jobs-month-grid > button { min-height:44px; padding:4px 2px; border-radius:10px }
+ #jobs .jobs-calendar-actions { flex-wrap:wrap; gap:6px }
+ #jobs .jobs-calendar-actions .btn { min-height:44px; min-width:44px; white-space:normal }
+ #jobs .calendar-state-key { gap:6px; flex-wrap:wrap }
+ #jobs .jobs-day { margin-bottom:8px }
+ #jobs .job-map-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-items:end; padding:12px; border:1px solid var(--pd-gray); border-radius:16px; background:var(--pd-surface) }
+ #jobs .job-map-toolbar .field { min-width:0; width:100%; margin:0 }
+ #jobs .job-map-toolbar :is(input,select) { min-width:0; max-width:100%; font-size:16px }
+ #jobs .job-map-toolbar :is(input:not([type=checkbox]),select) { min-height:44px; width:100% }
+ #jobs .job-map-period-nav { display:grid; grid-template-columns:44px minmax(0,1fr) 44px auto; align-items:end; gap:4px }
+ #jobs .job-map-period-nav .btn { min-height:44px; min-width:44px; padding:6px; border-radius:12px }
+ #jobs .job-map-mobile-tabs { padding:4px; gap:4px; background:var(--pd-sage-soft); border-radius:12px }
+ #jobs .job-map-mobile-tabs button { flex:1; border:0; background:transparent; color:var(--pd-muted); min-height:44px; border-radius:10px }
+ #jobs .job-map-mobile-tabs button[aria-pressed=true] { background:var(--pd-surface); color:var(--pd-forest) }
+ #jobs .job-map-layout { min-width:0 }
+ #jobs .job-map-layout > * { min-width:0; max-width:100% }
+ #jobs .jobs-day .job-directory-row .job-directory-actions { display:flex; flex-wrap:wrap }
+ #modal.job-detail-dialog .job-detail-refined :is(.job-detail-facts,.job-work-brief,.job-documentation) { border-radius:16px; min-width:0 }
+ #modal.job-detail-dialog .job-detail-refined .job-detail-quick-actions { gap:6px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+ #modal.job-detail-dialog .job-detail-refined .job-detail-quick-actions > * { min-width:0; min-height:44px; overflow-wrap:anywhere }
+ #modal.job-detail-dialog .job-detail-refined .job-handoff-primary { width:100%; min-height:44px; border-radius:12px }
+ #modal.job-detail-dialog .job-detail-refined :is(.job-detail-facts,.job-work-brief,.job-documentation) :is(p,dd,dt,h2,h3) { overflow-wrap:anywhere }
+ #job-edit-form :is(input,select,textarea) { min-width:0; max-width:100%; font-size:16px; min-height:44px }
+ #job-edit-form .field { min-width:0 }
+ #job-edit-form .btn { min-height:44px; white-space:normal }
+}
+@media (max-width:375px) {
+ #jobs .desktop-job-tools { padding:10px }
+ #jobs[data-active-view=day] .jobs-daily-nav { grid-template-columns:44px minmax(0,1fr) 44px }
+ #jobs[data-active-view=day] .jobs-daily-nav > .jobs-date-shortcuts { grid-column:1/-1 }
+ #jobs[data-active-view=day] .jobs-daily-nav > .jobs-date-shortcuts button { flex:1 }
+ #jobs .jobs-view-switch button { padding:6px 8px }
+ #jobs .jobs-calendar { padding:8px }
+ #jobs .job-map-period-nav { grid-template-columns:44px minmax(0,1fr) 44px }
+ #jobs .job-map-period-nav #jobs-map-today { grid-column:1/-1 }
+}
+@media (min-width:1024px) {
+ #jobs.manager-planning { width:100%; max-width:none; min-width:0 }
+ #jobs.manager-planning:not([data-active-view=map]) > .desktop-job-tools { width:100%; max-width:none; padding:12px 16px; background:var(--pd-surface); border:1px solid var(--pd-gray); border-radius:16px; gap:8px 12px }
+ #jobs.manager-planning .jobs-view-switch { max-width:100%; margin:0 }
+ #jobs.manager-planning .jobs-view-switch button { min-height:36px; padding:8px 12px }
+ #jobs.manager-planning .jobs-searchbar { width:100%; max-width:none }
+ #jobs.manager-planning .jobs-calendar-layout { grid-template-columns:minmax(300px,1fr) minmax(0,2.5fr); gap:16px }
+ #jobs.manager-planning .jobs-calendar { max-width:none }
+ #jobs.manager-planning :is(.jobs-table-wrap,.job-table-scroll,.jobs-timeline-scroll,.jobs-week-scroll) { width:100%; max-width:none; min-width:0; border-radius:16px }
+}

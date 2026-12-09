@@ -40,7 +40,7 @@ try{
  await page.locator('#modal [data-close]').click();
  await page.locator('#material-search').fill('QA');
  await page.locator('[data-material-codes="'+second+'"]:visible').first().waitFor();
- await page.locator('#catalog-print-labels').click();
+ if(await page.locator('.stock-more:not([open]) > summary').isVisible())await page.locator('.stock-more:not([open]) > summary').click();await page.locator('#catalog-print-labels').click();
  await page.locator('[data-label-format]').selectOption('60x40');
  await page.screenshot({path:'.qa/material-labels/label-dialog.png'});
  let download=page.waitForEvent('download');await page.locator('[data-label-download]').click();await (await download).saveAs('.qa/material-labels/bulk-60x40.pdf');

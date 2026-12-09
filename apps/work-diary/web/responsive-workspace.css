@@ -1,0 +1,66 @@
+/* Responsive visual contract – Finance is the reference, not a replacement for role-specific UI.
+   Load after the existing theme and before module-scoped refinements. */
+:root {
+ --pd-workspace-gutter: 20px;
+ --pd-sidebar-width:220px;
+ --pd-panel-padding: 16px;
+ --pd-panel-radius: 16px;
+ --pd-control-radius: 12px;
+ --pd-action-gap: 8px;
+ --pd-touch-target: 44px;
+}
+.pd-workspace-panel {
+ box-sizing:border-box; min-inline-size:0; max-inline-size:100%;
+ background:var(--pd-surface); border:1px solid var(--pd-gray);
+ border-radius:var(--pd-panel-radius); padding:var(--pd-panel-padding);
+}
+.pd-workspace-actions {display:flex;flex-wrap:wrap;align-items:center;gap:var(--pd-action-gap);min-inline-size:0}
+.pd-workspace-actions>*{min-inline-size:0;max-inline-size:100%}
+.pd-workspace-tabs {
+ display:flex;align-items:center;gap:4px;padding:4px;min-inline-size:0;
+ border-radius:var(--pd-control-radius);background:var(--pd-sage-soft);
+ overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;
+}
+.pd-workspace-tabs>button {
+ flex:0 0 auto;min-height:var(--pd-touch-target);padding:8px 12px;
+ border:0;border-radius:10px;background:transparent;color:var(--pd-muted);
+ font:inherit;font-size:14px;font-weight:650;white-space:nowrap;
+}
+.pd-workspace-tabs>button:is([aria-current=page],[aria-selected=true],[aria-pressed=true]){background:var(--pd-surface);color:var(--pd-forest)}
+.pd-workspace-table{max-inline-size:100%;min-inline-size:0;overflow:auto;overscroll-behavior-inline:contain;background:var(--pd-surface);border:1px solid var(--pd-gray);border-radius:var(--pd-control-radius)}
+.pd-workspace-table>table{width:100%;border-collapse:collapse}
+.pd-workspace-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;align-items:start;min-inline-size:0}
+:is(.pd-workspace-tabs,.pd-workspace-actions,.pd-workspace-panel) :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--pd-forest);outline-offset:2px}
+/* All available main-content width remains available at laptop and large monitor sizes.
+   Deliberately narrow content (short forms, conversation text, PDF) keeps its own limits. */
+@media(min-width:761px){
+ #app .shell:not(.admin-shell){width:100%;max-width:none;margin-inline:0}
+ #app .shell:not(.admin-shell)>.sidebar{left:auto;right:auto}
+ #app .shell:not(.admin-shell)>.main{width:0;flex:1 1 0;min-width:0;max-width:none;margin-inline:0;padding-inline:clamp(18px,1.7vw,30px)}
+ #app .shell:not(.admin-shell)>.main.has-job-side-panel{padding-right:calc(440px + clamp(18px,1.7vw,30px))}
+ #app .main > :is(#jobs,#customers,#inquiries,#materials,#stock-page,#pricing-page,#document-page,#attendance,.office-workspace,.settings-workspace){width:100%;max-width:none;min-width:0;margin-inline:0}
+}
+@media(min-width:1600px){:root{--pd-sidebar-width:244px}}
+@media(min-width:1920px){
+ #app .shell:not(.admin-shell)>.sidebar{width:244px;flex:0 0 244px}
+ #app .shell:not(.admin-shell)>.main:not(.has-job-side-panel){padding-inline:30px}
+}
+@media(max-width:760px){
+ :root{--pd-workspace-gutter:16px;--pd-panel-padding:14px}
+ #app .shell:not(.admin-shell)>.main{padding-left:max(var(--pd-workspace-gutter),env(safe-area-inset-left));padding-right:max(var(--pd-workspace-gutter),env(safe-area-inset-right));min-width:0;max-width:100%}
+ #app .shell:not(.admin-shell)>.main>:not(.topbar,.role-preview,.job-side-panel){max-inline-size:100%;min-inline-size:0}
+ #app .main :is(.page-title,.page-heading,.directory-title,.office-header){gap:8px;margin-block:12px 16px}
+ #app .main :is(.page-title,.page-heading,.directory-title,.office-header)>*{min-inline-size:0;max-inline-size:100%}
+ #app .main :is(.btn,.field input,.field select,.field textarea) {max-inline-size:100%;min-inline-size:0}
+ #app .main .btn:not(.small):not(.icon-only){min-height:var(--pd-touch-target);white-space:normal;overflow-wrap:anywhere}
+ #app .main :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea){font-size:max(16px,1em)}
+ #app .main :is(.note-box,.mini-empty){overflow-wrap:anywhere;min-inline-size:0}
+ #app .main .pd-workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main .pd-workspace-actions>.btn{flex:1 1 125px}
+ #app .main .pd-workspace-actions>.btn.primary{flex-basis:100%}
+ #app .main .pd-workspace-tabs{white-space:nowrap}
+}
+@media(max-width:360px){
+ :root{--pd-workspace-gutter:12px;--pd-panel-padding:12px}
+ #app .main .pd-workspace-grid{gap:8px}
+}

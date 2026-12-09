@@ -1,0 +1,87 @@
+/* Office surfaces share Finance's light, compact visual language.
+   Keep native tables on desktop; only the calendar intentionally scrolls on mobile. */
+#app .main :is(#team-office,#attendance,#vehicles,#attendance-leave){min-width:0;width:100%;max-width:none}
+#app .main :is(#team-office,#attendance,#vehicles,#attendance-leave) :is(.office-panel,.finance-panel,.attendance-v087-card,.fleet-selection,.fleet-more,.attendance-month-board,.attendance-presence,.attendance-disclosure){min-width:0;max-width:100%;box-sizing:border-box}
+#app .main :is(#attendance,#vehicles) :is(.attendance-counter,.attendance-times>div,.attendance-summary-tiles article,.fleet-overview-metrics article){background:var(--pd-sage-soft);border:0;border-radius:14px;min-width:0;box-shadow:none}
+#app .main :is(#attendance,#vehicles) :is(.attendance-counter,.attendance-times>div,.attendance-summary-tiles article,.fleet-overview-metrics article) strong{color:var(--pd-forest);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#app .main #attendance :is(.attendance-matrix-scroll,.office-table-scroll){max-width:100%;min-width:0;overscroll-behavior-x:contain}
+#app .main #attendance .attendance-matrix-scroll{border-radius:12px}
+#app .main :is(#attendance,#vehicles) :is(.attendance-disclosure,.fleet-more)>summary{min-height:44px}
+#app .main #vehicles .fleet-overview-metrics{gap:8px}
+#app .main #vehicles .fleet-entry{min-width:0}
+#app .main :is(#team-office,#attendance-leave) :is(.office-record-link,.finance-row-menu>summary){min-height:44px}
+#app .main :is(#team-office,#attendance-leave,#attendance,#vehicles) :is(.btn,.field input:not([type=checkbox],[type=radio]),.field select){min-height:44px}
+#modal :is([data-office-dialog],.fleet-form,[data-attendance-v087-form],#attendance-correction-form,#attendance-pick-correction,#attendance-delete-form,#attendance-manager-delete-form,.job-payments-form,[data-receipt-editor],[data-advance-receipt-editor]){min-width:0;max-width:100%}
+#modal :is([data-office-dialog],.fleet-form,[data-attendance-v087-form],#attendance-correction-form,#attendance-pick-correction,#attendance-delete-form,#attendance-manager-delete-form,.job-payments-form) :is(.btn,.field select,.field input:not([type=checkbox],[type=radio])){min-height:44px;min-width:0;max-width:100%}
+#modal :is([data-receipt-editor],[data-advance-receipt-editor]) :is(canvas,img){max-width:100%;height:auto}
+@media(max-width:760px){
+ #app .main :is(#attendance,#vehicles) .storage-card{padding:14px;border-radius:16px}
+ #app .main #attendance :is(.attendance-counters,.attendance-times,.attendance-summary-tiles){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #app .main #attendance :is(.attendance-counter,.attendance-times>div,.attendance-summary-tiles article){padding:12px;min-width:0;margin:0}
+ #app .main #attendance :is(.attendance-counter,.attendance-times>div,.attendance-summary-tiles article) strong{font-size:clamp(16px,5vw,22px);line-height:1.15}
+ #app .main #attendance .attendance-simple .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #app .main #attendance .attendance-simple .btn{min-width:0;min-height:48px;width:100%;padding:8px}
+ #app .main #attendance .attendance-details-body{min-width:0;padding-inline:0}
+ #app .main #attendance .attendance-filters .field{min-width:0}
+ #app .main #attendance :is(.attendance-day,.attendance-row,.attendance-presence-list article){min-width:0;overflow-wrap:anywhere}
+ #app .main #attendance :is(.attendance-v087-card,.attendance-details-body,.attendance-leave-card) .actions{display:flex;flex-wrap:wrap;gap:8px}
+ #app .main #attendance :is(.attendance-v087-card,.attendance-details-body,.attendance-leave-card) .actions>.btn{flex:1 1 130px;min-width:0;white-space:normal}
+ #app .main #attendance :is(.attendance-v087-card,.attendance-details-body) .actions>.primary{flex-basis:100%}
+ #app .main #attendance .office-responsive-records{overflow:visible;border:0;background:transparent;border-radius:0}
+ #app .main #attendance .office-responsive-records :is(table,tbody){display:block;width:100%;min-width:0}
+ #app .main #attendance .office-responsive-records thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #app .main #attendance .office-responsive-records tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;margin-bottom:8px;border:1px solid var(--pd-gray);border-radius:16px;background:var(--pd-surface);min-width:0}
+ #app .main #attendance .office-responsive-records td{display:block;padding:0;border:0;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ #app .main #attendance .office-responsive-records td[data-label]::before{content:attr(data-label);display:block;color:var(--pd-muted);font-size:11px;margin-bottom:3px}
+ #app .main #attendance .office-responsive-records td:is(:first-child,:last-child,.office-empty){grid-column:1/-1}
+ #app .main #attendance .office-responsive-records td .btn{white-space:normal;max-width:100%}
+ #app .main #vehicles .fleet-selection{padding:14px;gap:10px}
+ #app .main #vehicles .fleet-more{padding:0}
+ #app .main #vehicles .fleet-more-content{padding:14px}
+ #app .main #vehicles .fleet-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #app .main #vehicles .fleet-quick-actions .primary{grid-column:1/-1}
+ #app .main #vehicles :is(.fleet-management,.fleet-detail .actions){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #app .main #vehicles :is(.fleet-management,.fleet-detail .actions) .btn{width:100%;white-space:normal;min-width:0}
+ #app .main #vehicles .fleet-quick-actions .btn{width:100%;white-space:normal;min-width:0}
+ #app .main :is(.team-role-guide,.team-invites,.team-create){border-radius:16px;padding:14px;min-width:0}
+ #app .main .member-row{min-width:0;overflow-wrap:anywhere}
+ #app .main .member-row :is(.btn,.round-button,select){min-height:44px;max-width:100%;white-space:normal}
+ #app .main .invite-form{min-width:0}
+ #modal :is([data-office-dialog],.fleet-form,[data-attendance-v087-form],#attendance-correction-form,#attendance-pick-correction,#attendance-delete-form,#attendance-manager-delete-form) .actions{display:flex;flex-wrap:wrap;gap:8px}
+ #modal :is([data-office-dialog],.fleet-form,[data-attendance-v087-form],#attendance-correction-form,#attendance-pick-correction,#attendance-delete-form,#attendance-manager-delete-form) .actions>.btn{flex:1 1 130px;white-space:normal;min-width:0}
+ #modal :is([data-office-dialog],.fleet-form,[data-attendance-v087-form],#attendance-correction-form,#attendance-pick-correction,#attendance-delete-form,#attendance-manager-delete-form) .actions>.primary{flex-basis:100%}
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .actions>.primary{grid-column:1/-1}
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .btn{white-space:normal;min-width:0}
+}
+@media(min-width:1001px){
+ #app .main #team-office{max-width:none}
+ #app .main #attendance .attendance-list{max-width:none}
+ #app .main #vehicles .fleet-selection{max-width:none}
+ #app .main #vehicles .fleet-overview-metrics{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+ #app .main #vehicles .fleet-selection:has(.fleet-vehicle-photo){grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+ #app .main #vehicles .fleet-selection:has(.fleet-vehicle-photo)>:not(.fleet-vehicle-photo){grid-column:1}
+ #app .main #vehicles .fleet-selection:has(.fleet-vehicle-photo)>.fleet-vehicle-photo{grid-column:2;grid-row:1/6}
+ #app .main #vehicles .fleet-selection:has(.fleet-vehicle-photo)>.fleet-quick-actions{grid-column:1/-1}
+ #app .main #vehicles .fleet-entries{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+ #app .main #vehicles .fleet-entries .fleet-entry{padding:14px;border:1px solid var(--pd-gray);border-radius:14px}
+}
+@media(max-width:760px){
+ #app .main #attendance .attendance-matrix thead th small{color:inherit;opacity:.86}
+ #app .main #attendance .attendance-matrix thead th:last-child{font-size:9px;overflow-wrap:anywhere}
+ #app .main #attendance .office-responsive-records td .btn{margin-inline-end:4px;margin-block-end:4px}
+}
+/* Payment/terminal tables use data-label (rather than data-field). Keep their
+   labels visible in card mode, including separate payer/receiver confirmations. */
+@media(max-width:760px){
+ #app .main #team-office .office-responsive-records td[data-label]:not([data-field])::before{content:attr(data-label);display:block;color:var(--pd-muted);font-size:11px;margin-bottom:3px}
+ #app .main #team-office .office-responsive-records td[data-label="Akce"]:not([data-field]){grid-column:1/-1;border-top:1px solid var(--pd-gray);padding-top:8px}
+ :is(.job-payments-panel,[data-cash-editor],[data-terminal-editor]) .office-form{min-width:0}
+ :is(.job-payments-panel,[data-cash-editor],[data-terminal-editor]) .office-form :is(fieldset,.field,input:not([type=checkbox]),select,textarea){min-width:0;max-width:100%}
+ :is(.job-payments-panel,[data-cash-editor],[data-terminal-editor]) .office-form .actions{display:flex;gap:8px;flex-wrap:wrap}
+ :is(.job-payments-panel,[data-cash-editor],[data-terminal-editor]) .office-form .actions .btn{min-width:0;min-height:44px;flex:1 1 130px;white-space:normal}
+ :is(.job-payments-panel,[data-cash-editor],[data-terminal-editor]) .office-form .actions .primary{flex-basis:100%}
+ .job-payments-panel :is(.btn,.field input:not([type=checkbox]),.field select){min-height:44px}
+ .job-payments-panel .actions>.primary{flex:1 1 100%}
+ .job-payments-panel [data-job-payment-lines] fieldset{padding:12px;border-radius:14px;background:var(--pd-sage-soft);margin-bottom:8px}
+}

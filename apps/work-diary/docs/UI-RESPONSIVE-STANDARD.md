@@ -1,0 +1,21 @@
+# Jednotný responzivní vzhled – Pracovní deník
+
+Vzor: schválená stránka **Finance** (světle šedá plocha, bílá karta, šalvějový přepínač se světlou vybranou položkou, čitelné metriky, jedna jasná zelená primární akce). Nepřekresluj značku ani ikonu; změna ikony vyžaduje samostatné schválení. Funkce, role a serverová oprávnění neměníme pouze kvůli vzhledu.
+
+## Rozložení
+- Mobil do 760 px: okraj 12–16 px, karta 14–16 px vnitřní odsazení, radius 16 px; mezery 8–12 px a logická seskupení. Běžné tlačítko a pole min. 44 px, čitelné texty, vstupní text 16 px kvůli klávesnici iOS. Primární úkon zelený a první, sekundární bílý, výjimečné akce ve sbalené sekci. Zpět/zavřít viditelné, přístupné i klávesnicí. Zabránit náhodnému opakování finančních/stock akcí.
+- Moduly s více záložkami: jeden vodorovný přepínač (podobný Financím), vybraná položka kontrastní, lokální posouvání. Žádný přeplněný shluk tlačítek. Filtry vyhledání vždy viditelné nebo na jedno klepnutí.
+- Dlouhé názvy, popisky a hodnoty se zalamují. Přihlížej k bezpečným okrajům, klávesnici, horní liště a spodní navigaci. V rámci tabulky či kalendáře lze rolovat horizontálně, nikoli celý web. Čtenář má pouze autorizované čtení.
+- Desktop od 761 px: pracovní prostor vyplní dostupnou šířku po odečtení navigace. Monitor 1440/1920 a širší využij pomocí více sloupců, širokých tabulek, užitečných filtrů a detailních panelů. Nedávej dlouhý seznam úkonů jen do jednoho úzkého mobilního sloupce. Nepřeháněj řádky typograficky; dialogy, komunikace a PDF mají účelné limity.
+
+## Sdílené stavební prvky
+Používej `--pd-*` z `web/design-tokens.css` a doplňkové proměnné/třídy `pd-workspace-panel`, `pd-workspace-tabs`, `pd-workspace-actions`, `pd-workspace-table`, `pd-workspace-grid` z `web/responsive-workspace.css`. Modulové odchylky drž lokálně a zdůvodni je. Nepoužívej kopii obchodní logiky kvůli mobilní a desktopové verzi; data se načítají jednou, mění se prezentace.
+
+## Podmínka přijetí každé další části
+- Skutečná vstupní cesta uživatele, šířky 320/390/430/768/1440/1920 px.
+- Role vlastníka, administrátora/správce, pracovníka a čtenáře podle dostupnosti; nic nezpřístupnit navíc. Český i rumunský text, včetně dlouhých překladů.
+- Základní, prázdný, načítací, chybový stav; dlouhá jména, ceny, čísla, filtry, dialogy, posuv, klávesnice a potvrzovací tlačítka. Ověřit dostupnost všech sekundárních akcí. Zachovat ověřený offline postup; neprovádět skutečné SMS/e-maily ani produkční zápisy v testech.
+- Čerstvé sestavení, cílené testy, `npm run check:i18n`, test offline cache a `node scripts/test-responsive-workspace-browser.mjs`. U změněných konkrétních dialogů cílený izolovaný průchod. Snímky obou zobrazení. Fyzické zařízení jen skutečná zkouška.
+- Pravidla platí při každém budoucím vydání, nikoli pravidelný automatický dohled.
+
+- Každá samostatná položka hlavní navigace a rychlých akcí musí mít vlastní významově odlišnou ikonu; stejný modul používá konzistentní symbol.
