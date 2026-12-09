@@ -11,7 +11,7 @@ import {createMaterialPicker} from '/material-picker.js';
 const category={id:'pipes',name:'Potrubí a spojky',active:true};
 const items=[{id:'pipe',name:'Potrubí PE 32 mm',sku:'PE32',unit:'m',priceMinor:3400,currency:'CZK',categoryId:'pipes',version:1,active:true},{id:'connector',name:'Spojka 32 mm s dlouhým názvem pro mobilní zobrazení',sku:'SP32',unit:'ks',priceMinor:5800,currency:'CZK',categoryId:'pipes',version:1,active:true}];
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
-window.picker=createMaterialPicker({root:document.querySelector('#picker'),db:{session:()=>({user:{id:'synthetic'}}),materialCatalog:async()=>({items,categories:[category]})},esc,compact:true});
+window.picker=createMaterialPicker({root:document.querySelector('#picker'),db:{session:()=>({user:{id:'synthetic',role:new URLSearchParams(location.search).get('role')||'worker'}}),materialCatalog:async()=>({items,categories:[category]})},esc,compact:true});
 </script></body></html>`;
 const server=createServer((req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path==='/'){res.setHeader('content-type','text/html');res.end(html);return}if(!/^\/[\w.-]+\.(js|css)$/.test(path)){res.writeHead(404).end();return}try{res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');res.end(readFileSync('web'+path))}catch{res.writeHead(404).end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -34,5 +34,6 @@ try{
  await page.locator('[data-material-step="1"]').first().click();assert.equal(await page.evaluate(()=>window.picker.read()[0].quantity),7);
  await page.locator('[data-material-remove="connector"]').click();assert.equal(await page.evaluate(()=>window.picker.read().length),1);
  await page.setViewportSize({width:1280,height:900});await page.locator('[data-material-query]').fill('PE32');await page.locator('[data-material-suggest="pipe"]').click();assert.equal(await page.evaluate(()=>window.picker.read()[0].quantity),8,'desktop keeps original immediate add behavior');
+ const admin=await browser.newPage({viewport:{width:390,height:844}});await admin.goto('http://127.0.0.1:'+server.address().port+'/?role=admin');await admin.locator('.job-material-manual-toggle').click();await admin.locator('[data-material-query]').fill('PE32');await admin.locator('[data-material-suggest="pipe"]').click();assert.equal(await admin.evaluate(()=>window.picker.read()[0].quantity),1,'admin keeps original selection behavior');assert.equal(await admin.locator('.job-material-field-mode').count(),0);await admin.close();
  assert.deepEqual(errors,[]);console.log('PASS: mobile selection, explicit add, meter shortcuts, quantity stepper, 320–430 px layout, removal, desktop compatibility.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

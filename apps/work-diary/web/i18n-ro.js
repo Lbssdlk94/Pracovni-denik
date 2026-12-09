@@ -1,6 +1,8 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Uložit materiál a vrátit se":"Salvează materialele și revino",
+"Materiál stačí uložit jednou. Další rozepsané výkazy a protokoly načtou společný podklad.":"Materialele se salvează o singură dată. Celelalte rapoarte și procese-verbale în lucru preiau baza comună.",
 "Snížit množství":"Redu cantitatea",
 "Zvýšit množství":"Mărește cantitatea",
 "Změnit":"Schimbă",
