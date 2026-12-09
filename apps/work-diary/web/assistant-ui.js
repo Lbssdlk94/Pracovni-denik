@@ -1,9 +1,10 @@
+import {assistantOperationalCommand} from './assistant-intent.js?v=release-v093';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=unified-v090';
-import {interpretAssistant} from './assistant-commands.js?v=catalog-v082';
-import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=inquiries-v1';
+import {getLocale} from './i18n.js?v=release-v093';
+import {interpretAssistant} from './assistant-commands.js?v=release-v093';
+import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=release-v093';
 import {peekCachedJobs} from './cloud.js?v=unified-v090';
-import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=assistant-intent-v1';
+import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=release-v093';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 
 
@@ -920,7 +921,7 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
   const alive = ()=>generation===runtime.generation;
   try{
     if(session?.rolePreview?.active&&(confirmId||cancelId)){if(alive()) push(session,'assistant','V náhledu role změny neukládám.');return false;}
-    if(!confirmId&&!cancelId&&!file&&runtime.mode==='local'&&desktopCanRunMinistral()){
+    if(!confirmId&&!cancelId&&!file&&!assistantOperationalCommand(clean)&&runtime.mode==='local'&&desktopCanRunMinistral()){
       const model = localMinistral();
       if(!model.snapshot().installed){if(alive()) push(session,'assistant','Ministral 3B v prohlížeči není. Používám základní režim, který bere jen data z evidence.');}
       else{

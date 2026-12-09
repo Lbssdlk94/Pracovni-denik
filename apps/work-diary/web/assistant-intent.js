@@ -17,6 +17,21 @@ export function intentFold(value){
   return String(value||'').toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim()
     .replace(/\bzakzk\w*\b/g,'zakazka').replace(/\bpootm\b/g,'potom').replace(/\bkamm\b/g,'kam').replace(/\bprzist\w*\b/g,'pristi');
 }
+// Strictly read-only, explicit phrases. Do not interpret a clause that combines
+// a read and a write; the existing assistant handles those separately.
+export function assistantOperationalCommand(raw){
+ const text=intentFold(raw);
+ const obligations=text.match(/^(?:ukaz|zobraz|precti) (moje |firemni |vsechny )?(?:povinnosti|cekajici povinnosti|povinne kroky)(?: prosim)?$/)
+   ||text.match(/^(?:jake mam povinnosti|co mam jeste splnit|co musim jeste splnit)$/);
+ if(/^(?:arata|afiseaza) obligatiile (?:mele|firmei)$/.test(text))return {intent:'obligations.list',params:{mode:text.endsWith('firmei')?'company':'personal'},text:raw};
+ if(obligations)return {intent:'obligations.list',params:{mode:obligations[1]=== 'firemni '||obligations[1]==='vsechny '?'company':'personal'},text:raw};
+ const stock=text.match(/^(?:je|mame|mam) (.+?) (?:skladem|na sklade)(?: prosim)?$/)
+   ||text.match(/^(?:kolik|uka[zž]|zobraz) (?:mame |mam )?(?:skladem |na sklade )?(.+?) (?:skladem|na sklade)(?: prosim)?$/)
+   ||text.match(/^(?:ukaz|zobraz) skladovy stav (.+?)(?: prosim)?$/)
+   ||text.match(/^este (.+?) in stoc$/);
+ if(stock&&!/\b(?:a pak|potom|vytvor|zaloz|pridej|naskladni|odepis|vyskladni|smaz|zrus|presun|ukonci|zapis)\b/.test(text))return {intent:'materials.stock',params:{query:stock[1].replace(/^(?:ten|ta|to) /,'')},text:raw};
+ return null;
+}
 function stemName(value){
   return String(value||'').replace(/(ovi|em|ou|a|e|u|y)$/,'').slice(0,80);
 }
@@ -58,6 +73,8 @@ function scoredIntent(intent, text, extra={}){
 export function understandUtterance(original, today, context){
   const text = intentFold(original);
   if(!text) return {intent:null};
+  const operational=assistantOperationalCommand(original);
+  if(operational)return {intent:operational.intent,override:true,params:operational.params};
   const saw = feature(text);
   const hypothetical = /\bco se stane\b/.test(text) || (/\bkdyz\b/.test(text) && /\b(dokonc|smaz|uloz|odesl|zavol)\w*/.test(text));
   if(hypothetical) return scoredIntent('assistant.explain', 'To je otázka, co by se stalo. Zakázku jsem nedokončil, dokument jsem neodeslal a docházku jsem nezavřel.');

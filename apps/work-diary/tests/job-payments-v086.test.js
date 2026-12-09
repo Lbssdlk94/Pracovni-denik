@@ -100,3 +100,35 @@ test('Approved work report without a contract appears in the invoice queue',asyn
   assert.equal(next.report.reportInvoiceQueue.find(r=>r.jobId==='else').unbilledMinor,15000);
  }finally{f.env.sqlite.close();}
 });
+
+test('Ambiguous final reports need management review, preserve payments, and clear review after authoritative contract',async()=>{
+ const f=setup();try{
+  const insert=f.db.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1)');
+  for(const [id,state] of [['a','approved'],['b','sent'],['draft','draft']]){
+   const d={id,jobId:'else',reviewState:state,template:{kind:'working',name:'Report',questions:[{id:'labor',type:'labor'}]},answers:{labor:[{name:'Work',quantity:2,priceMinor:10000,unit:'hod'}]}};
+   insert.run('job-form:else:'+id,JSON.stringify(d));
+  }
+  await f.call('',other,'POST',{jobId:'else',operationId:'multi-cash',payments:[{method:'cash',amountMinor:5000,date}]});
+  let view=await f.finance('?month='+date.slice(0,7));
+  assert.deepEqual(view.report.reportInvoiceReview,[{jobId:'else',title:'else',discipline:'irrigation',reviewReason:'multipleWorkingReports'}]);
+  assert.ok(!view.report.reportInvoiceQueue.some(r=>r.jobId==='else'));
+  let job=await f.call('?jobId=else');
+  assert.equal(job.summary.reviewReason,'multipleWorkingReports');assert.equal(job.summary.priceMinor,null);assert.equal(job.summary.unbilledMinor,null);assert.equal(job.summary.paidMinor,5000);
+  assert.equal((await f.call('?jobId=else',other)).summary.reviewReason,null);
+  const before=f.db.prepare("SELECT COUNT(*) n FROM office_records").get().n;
+  await f.finance('',owner,'POST',{id:'review-contract',operationId:'review-contract-op',jobId:'else',discipline:'irrigation',kind:'contract',title:'Confirmed',priceMinor:25000});
+  view=await f.finance('?month='+date.slice(0,7));
+  assert.equal(view.report.reportInvoiceReview.length,0);assert.equal(view.report.jobResults.find(r=>r.jobId==='else').unbilledMinor,20000);
+  job=await f.call('?jobId=else');assert.equal(job.summary.priceSource,'contract');assert.equal(job.summary.reviewReason,null);assert.equal(job.summary.paidMinor,5000);
+  assert.equal(f.db.prepare("SELECT COUNT(*) n FROM office_records").get().n,before);
+ }finally{f.db.close();}
+});
+test('Final but malformed working report is not hidden or assigned an invented amount',async()=>{
+ const f=setup();try{
+  const d={id:'invalid',jobId:'else',reviewState:'approved',template:{kind:'working',name:'Report',questions:null},answers:{}};
+  f.db.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1)').run('job-form:else:invalid',JSON.stringify(d));
+  const view=await f.finance('?month='+date.slice(0,7));
+  assert.equal(view.report.reportInvoiceReview.find(r=>r.jobId==='else').reviewReason,'unreadableWorkingReport');
+  assert.equal((await f.call('?jobId=else')).summary.unbilledMinor,null);
+ }finally{f.db.close();}
+});

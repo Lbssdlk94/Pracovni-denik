@@ -1,7 +1,7 @@
 import {flexibleDate, foldCzech, splitAssistantRequests, parseAssistantCommand, matchAssistantNames, interpretAssistant, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, parseServiceDictation, reviseServiceDraft, annotateProtocolMaterials, serviceDraftQuestions, parseDictionaryCommand, applyAssistantDictionary, matchProtocolQuery} from '../web/assistant-commands.js';
 import {formatSelectionReply, selectionCards} from '../web/job-selection.js';
 import {readJobKinds} from './job-kinds.js';
-import {modelReadCommand, pickNextWork} from '../web/assistant-intent.js';
+import {modelReadCommand, pickNextWork, assistantOperationalCommand} from '../web/assistant-intent.js';
 import {planWork, revisePlan, matchPeople, planCollisions, planSummary, nameStem, customerHit} from '../web/job-plan.js';
 import {workspaceJobScope} from './workspace-policy.js';
 
@@ -20,6 +20,7 @@ import {handleJobTime} from './job-time.js';
 import {handleGardenHistory} from './garden-history.js';
 import {handleSubscriptions} from './subscriptions.js';
 import {inquiryCommand} from './inquiries.js';
+import {assistantStock,assistantObligations} from './assistant-operations.js';
 
 const MANAGERS = ['owner','administrator','admin'];
 const STATUS = {planned:'plánovaná', on_way:'na cestě', in_progress:'probíhá', done:'hotová', incomplete:'nedokončená'};
@@ -152,12 +153,6 @@ async function navigationAddress(env, m, h, params, today, options){
   const href = mapsHref(job);
   if(!href) return {reply:`U „${job.title}“ adresa v evidenci není. Mapu jsem neotevřel a adresu jsem si nevymyslel.`, cards:jobCards([job])};
   return {reply:`Adresa „${job.title}“: ${[job.address, job.city].filter(Boolean).join(', ')}. Tlačítko jen otevře mapu. Cestu jsem nezahájil.`, cards:jobCards([job])};
-}
-async function catalogStock(env, m, h, query){
-  const found = await catalogLookup(env, m, h, query);
-  if(found.reply) return found;
-  const name = found.choices?query:found.item.name;
-  return {reply:`Skladové množství u „${name}“ katalog neeviduje. Číslo si nevymýšlím.${found.choices?' Vyhovuje víc položek: '+found.choices.map(item=>item.name).join(', ')+'.':''}`};
 }
 async function catalogLookup(env, m, h, query){
   const wanted = String(query||'').trim();
@@ -301,6 +296,8 @@ export async function handleAssistant(request, env, ctx, m, h){
   const text = parseDictionaryCommand(rawText)?rawText:applyAssistantDictionary(rawText, entries);
   const kinds = await readJobKinds(env);
   let command = interpretAssistant(text,today,context,kinds);
+  const operational=assistantOperationalCommand(rawText);
+  if(operational&&['unknown','materials.stock','assistant.clarify'].includes(command.intent))command=operational;
   const learning=parseLearningCommand(typeof body.text==='string'?body.text:'',today);
   if(learning)command=learning;
   else if(command.intent==='unknown'&&!preview&&!body.context?.draftId){
@@ -632,7 +629,8 @@ async function run(env, ctx, m, h, command, today, options){
   }
   if(intent==='jobs.next') return nextWork(env, m, h, params, today, options);
   if(intent==='navigation.address') return navigationAddress(env, m, h, params, today, options);
-  if(intent==='materials.stock') return catalogStock(env, m, h, params.query||'');
+  if(intent==='materials.stock') return assistantStock(env,m,h,params.query||'',options.preview);
+  if(intent==='obligations.list') return assistantObligations(env,m,h,params.mode||'personal',options.preview);
   if(!options.propose&&intent==='import.customers') return applyCustomerImport(env, m, h, params);
   if(!options.propose&&intent==='import.materials') return applyMaterialImport(env, m, h, params);
   if(intent==='unknown') return {reply:'Tomuhle příkazu nerozumím. Můžete zkusit některou z dostupných akcí.', suggestions:assistantSuggestions()};

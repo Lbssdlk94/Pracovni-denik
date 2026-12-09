@@ -80,3 +80,13 @@ test('Manager metrics distinguish unpaid job price from unbilled balance and int
  assert.equal(r.metrics.unpaidJobs,0);assert.equal(r.metrics.cashAtTechniciansMinor,12345);
  assert.equal((await call('/api/obligations?mode=personal',people.owner)).metrics,null);
 }));
+
+test('Overview flags ambiguous report pricing without claiming complete unpaid-job count',()=>fixture(async({db,call})=>{
+ db.prepare("DELETE FROM office_finance WHERE id='f-mine'").run();
+ const insert=db.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1)');
+ for(const id of ['approved1','approved2'])insert.run('job-form:mine:'+id,JSON.stringify({id,jobId:'mine',reviewState:'approved',template:{kind:'working',questions:[]}}));
+ const manager=await call('/api/obligations?mode=company&discipline=garden');ok(manager);
+ assert.equal(manager.metrics.unpaidJobs,null);assert.equal(manager.counts.invoice,1);
+ const review=manager.items.find(x=>x.kind==='invoice');assert.equal(review.route.jobId,'mine');assert.equal(review.route.filter,'invoiceReview');assert.equal(review.label,'Cena výkazu vyžaduje kontrolu');
+ const own=await call('/api/obligations?mode=personal&discipline=garden',people.worker);ok(own);assert.equal(own.counts.invoice,undefined);
+}));

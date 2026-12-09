@@ -1,4 +1,4 @@
-import {createMaterialCodesUI,printMaterialLabels} from './material-codes-ui.js?v=unified-v090';
+import {createMaterialCodesUI,printMaterialLabels} from './material-codes-ui.js?v=release-v093';
 import {catalogCodeSearchText,lookupMaterialCode} from './material-scan-ui.js?v=barcode-v089';
 import {createMaterialCatalogTools} from './material-catalog-tools.js?v=catalog-v082';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';

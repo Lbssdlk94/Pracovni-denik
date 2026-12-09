@@ -34,28 +34,35 @@ async function scopedJob(env,m,id,fail){
 async function formsForJob(env,jobId){
  return (await officeAll(env,'SELECT key,value,version FROM settings WHERE key>=? AND key<?',jobPrefix(jobId),jobPrefix(jobId)+'~')).map(r=>({...data({data:r.value}),dbVersion:r.version,key:r.key})).filter(d=>['working','internal'].includes(d.template?.kind)&&d.id&&d.jobId===jobId);
 }
-export function jobPaymentReportPrice(forms){
+// A final working report can be a second copy or a distinct visit. Until management
+// sets an authoritative contract price, never assume that multiple totals can be added.
+export function jobPaymentReportAssessment(forms){
  const approved=forms.filter(d=>d.template?.kind==='working'&&['approved','sent','archived'].includes(d.reviewState));
- if(approved.length!==1)return null;
- const d=approved[0],lines=t=>d.template.questions.filter(q=>q.type===t).flatMap(q=>d.answers?.[q.id]||[]);
- const materials=materialTotals(lines('materials'));if(materials.some(t=>t.currency!=='CZK'))return null;
- const amount=chargeTotal([...lines('labor'),...lines('travel')])+(materials[0]?.amount||0);
- return Number.isSafeInteger(amount)&&amount>=0?amount:null;
+ if(!approved.length)return {priceMinor:null,reviewReason:null};
+ if(approved.length!==1)return {priceMinor:null,reviewReason:'multipleWorkingReports'};
+ try{
+  const d=approved[0],lines=t=>d.template.questions.filter(q=>q.type===t).flatMap(q=>d.answers?.[q.id]||[]);
+  const materials=materialTotals(lines('materials'));if(materials.some(t=>t.currency!=='CZK'))return {priceMinor:null,reviewReason:'unreadableWorkingReport'};
+  const amount=chargeTotal([...lines('labor'),...lines('travel')])+(materials[0]?.amount||0);
+  if(Number.isSafeInteger(amount)&&amount>=0)return {priceMinor:amount,reviewReason:null};
+ }catch{}
+ return {priceMinor:null,reviewReason:'unreadableWorkingReport'};
 }
+export function jobPaymentReportPrice(forms){return jobPaymentReportAssessment(forms).priceMinor;}
 async function jobView(env,m,job,fail){
  const scope=officeScope(m),manager=officeManager(m),forms=await formsForJob(env,job.id);
  const rows=await officeAll(env,"SELECT r.*,p.name owner_name FROM office_records r LEFT JOIN members p ON p.user_id=r.owner_id WHERE r.job_id=? AND "+tag+" AND "+scope.sql+" ORDER BY r.created_at DESC,r.id",job.id,...scope.args);
  const paid=await officeOne(env,"SELECT COALESCE(SUM(json_extract(r.data,'$.amountMinor')),0) amount FROM office_records r WHERE r.job_id=? AND r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income' AND "+scope.sql,job.id,...scope.args);
- let price=null,priceSource=null,invoiceOutstandingMinor=0,invoices=[];
+ let price=null,priceSource=null,reviewReason=null,invoiceOutstandingMinor=0,invoices=[];
  if(manager){
   const contract=await officeOne(env,"SELECT r.data FROM office_finance r WHERE r.kind='contract' AND r.status<>'void' AND r.job_id=? AND "+scope.sql,job.id,...scope.args);
-  if(contract){const d=data(contract);price=d.priceMinor+(d.extras||[]).reduce((n,x)=>n+x.amountMinor,0);priceSource='contract';}else{try{price=jobPaymentReportPrice(forms);}catch{price=null;}priceSource=price===null?null:'workingReport';}
+  if(contract){const d=data(contract);price=d.priceMinor+(d.extras||[]).reduce((n,x)=>n+x.amountMinor,0);priceSource='contract';}else{const assessment=jobPaymentReportAssessment(forms);price=assessment.priceMinor;reviewReason=assessment.reviewReason;priceSource=price===null?null:'workingReport';}
   const bills=await officeAll(env,"SELECT r.* FROM office_finance r WHERE r.kind='bill' AND r.status<>'void' AND r.job_id=? AND json_extract(r.data,'$.direction')='income' AND "+scope.sql+" ORDER BY r.created_at DESC",job.id,...scope.args);
   invoices=bills.map(r=>{const d=data(r),remainingMinor=Math.max(0,d.amountMinor-d.paidMinor);return {id:r.id,title:d.title,amountMinor:d.amountMinor,paidMinor:d.paidMinor,remainingMinor,version:r.version,status:r.status,reference:d.reference||'',issued:!!d.invoice};});
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(paymentDTO),summary:{priceMinor:price,priceSource,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(paymentDTO),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);

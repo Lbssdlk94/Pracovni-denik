@@ -18,3 +18,15 @@ test('Manager can add a purchase only to active advances, retaining assignment o
  const ui=createOfficeFinanceUI({db:{},getSession:()=>({permissions:{manage:true},user:{id:'owner',role:'owner'}}),getData:()=>data,getOptions:()=>({}),getMonth:()=>'2026-12',onPaint(){},esc:v=>String(v??'')});
  const tab={dataset:{financeView:'advances'}};ui.bind({querySelector(){return null;},querySelectorAll:s=>s==='[data-finance-view]'?[tab]:[]});tab.onclick();const html=ui.markup();assert.match(html,/data-finance-report="active-advance"/);assert.match(html,/Přidat nákup/);assert.match(html,/Přiřadit nákup/);assert.doesNotMatch(html,/data-finance-report="closed-advance"/);
 });
+
+test('Unknown work-report prices stay visible in both management tabs without a fictitious total',()=>{
+ let session={permissions:{manage:true},user:{id:'owner',role:'owner'}};
+ const data={items:[],records:[],report:{jobResults:[],reportInvoiceReview:[{jobId:'needs-review',title:'Fixture',discipline:'garden',reviewReason:'multipleWorkingReports'}]}};
+ const ui=createOfficeFinanceUI({db:{},getSession:()=>session,getData:()=>data,getOptions:()=>({}),getMonth:()=>'2026-12',onPaint(){},esc:v=>String(v??'')});
+ for(const view of ['overview','contracts']){
+  const tab={dataset:{financeView:view}};ui.bind({querySelector(){return null;},querySelectorAll:s=>s==='[data-finance-view]'?[tab]:[]});tab.onclick();
+  const html=ui.markup();assert.match(html,/Zakázky k ručnímu ověření ceny/);assert.match(html,/Více schválených pracovních výkazů/);assert.match(html,/nejsou zahrnuty do součtu/);assert.match(html,/data-finance-price-job="needs-review"/);
+ }
+ session={permissions:{manage:false},user:{id:'worker',role:'worker'}};
+ assert.equal(ui.markup(),'');assert.doesNotMatch(ui.markup({personal:true}),/needs-review/);
+});
