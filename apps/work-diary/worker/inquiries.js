@@ -1,4 +1,4 @@
-import {inquiryAllowsService,inquiryCategoryLabel,inquiryClosed,inquiryService,inquiryServiceLabel,inquiryStatusLabel,INQUIRY_CONSENT,INQUIRY_STATUSES} from '../web/inquiry-catalog.js';
+import {inquiryAllowsService,inquiryCategoryLabel,inquiryClosed,inquiryService,inquiryServiceLabel,inquiryStatusLabel,INQUIRY_CONSENT,INQUIRY_STATUSES,INQUIRY_REFERRERS} from '../web/inquiry-catalog.js';
 import {handleCustomers} from './customers.js';
 import {handleJobs} from './jobs.js';
 import {readEmailConfiguration} from './email-config.js';
@@ -11,6 +11,18 @@ const categoryVisible=`(NOT EXISTS(SELECT 1 FROM workspaces WHERE state IN ('act
 const managerSql=`EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role IN ('owner','administrator','admin') AND ${categoryVisible.replaceAll('category','inquiries.category')})`;
 const digits=value=>String(value||'').replace(/\D/g,'').slice(-9);
 const mailKey=value=>String(value||'').trim().toLowerCase();
+// Website marketing origin is separate from the transport source. Exact legacy lines
+// from the PHP form are recognized read-only, without rewriting stored inquiries.
+const originChoices=INQUIRY_REFERRERS.map(v=>"'"+v.replaceAll("'","''")+"'").join(',');
+const marker="char(10)||'Jak nás našel: '";
+const legacyTail="substr(description,instr(description,"+marker+")+length("+marker+"))";
+const legacyValue="trim(substr("+legacyTail+",1,instr("+legacyTail+"||char(10),char(10))-1),char(13)||' ')";
+const referrerSql="CASE WHEN source='drzavlaha.cz' THEN CASE WHEN json_extract(extras,'$.referrer') IN ("+originChoices+") THEN json_extract(extras,'$.referrer') WHEN substr(description,1,7)='Služba:' AND instr(description,"+marker+")>0 AND "+legacyValue+" IN ("+originChoices+") THEN "+legacyValue+" ELSE NULL END ELSE NULL END";
+function filterReferrer(url,h,where,args){
+ const value=url.searchParams.get('referrer');if(!value)return;
+ if(value!=='unknown'&&!INQUIRY_REFERRERS.includes(value))h.fail(400,'Vyberte platný zdroj zákazníka.');
+ where.push("source='drzavlaha.cz'");where.push(value==='unknown'?'('+referrerSql+') IS NULL':'('+referrerSql+')=?');if(value!=='unknown')args.push(value);
+}
 const yearOf=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric'}).format(new Date());
 async function inquirySha256(value){const bytes=typeof value==='string'?new TextEncoder().encode(value):value;return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');}
 function imageKind(bytes){
@@ -31,7 +43,7 @@ async function takeRate(env,bucket,limit,windowMs){
 function inquiryManager(m,fail){if(!INQUIRY_MANAGERS.includes(m.role)) fail(403,'Poptávky spravuje správce.');}
 function dto(row,extra={}){
  const projectedStatus=row.status==='new'&&row.assignee_id?'claimed':row.status;
- return {id:row.id,origin:row.origin||'public',number:row.public_number,source:row.source||'public_form',claimedAt:row.claimed_at||null,rejectionReason:row.rejection_reason||'',category:row.category,categoryLabel:(inquiryCategoryLabel(row.category)||'Bez oboru'),serviceType:row.service_type,serviceLabel:(inquiryServiceLabel(row.service_type)||'Neuvedeno'),status:projectedStatus,statusLabel:inquiryStatusLabel(projectedStatus),closed:inquiryClosed(row.status),firstName:row.first_name,lastName:row.last_name,company:row.company,phone:row.phone,email:row.email,street:row.street,city:row.city,zip:row.zip,address:row.address,position:row.latitude==null?null:{latitude:row.latitude,longitude:row.longitude},description:row.description,preferredDate:row.preferred_date,extras:JSON.parse(row.extras||'{}'),assigneeId:row.assignee_id,internalNote:row.internal_note,customerId:row.customer_id,gardenId:row.garden_id,jobId:row.job_id,photoCount:row.photo_count,createdAt:row.created_at,updatedAt:row.updated_at,version:row.version,...extra};
+ return {id:row.id,origin:row.origin||'public',number:row.public_number,source:row.source||'public_form',referrer:row.referrer??null,claimedAt:row.claimed_at||null,rejectionReason:row.rejection_reason||'',category:row.category,categoryLabel:(inquiryCategoryLabel(row.category)||'Bez oboru'),serviceType:row.service_type,serviceLabel:(inquiryServiceLabel(row.service_type)||'Neuvedeno'),status:projectedStatus,statusLabel:inquiryStatusLabel(projectedStatus),closed:inquiryClosed(row.status),firstName:row.first_name,lastName:row.last_name,company:row.company,phone:row.phone,email:row.email,street:row.street,city:row.city,zip:row.zip,address:row.address,position:row.latitude==null?null:{latitude:row.latitude,longitude:row.longitude},description:row.description,preferredDate:row.preferred_date,extras:JSON.parse(row.extras||'{}'),assigneeId:row.assignee_id,internalNote:row.internal_note,customerId:row.customer_id,gardenId:row.garden_id,jobId:row.job_id,photoCount:row.photo_count,createdAt:row.created_at,updatedAt:row.updated_at,version:row.version,...extra};
 }
 async function notify(env,inquiry,title,body,key){
  await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,m.user_id,?, ?,?,?,? FROM members m WHERE m.role IN ('owner','administrator','admin')`).bind(key,key.endsWith(':new')?'inquiry_new':'inquiry_status',inquiry.id,title,body,Date.now()).run();
@@ -43,8 +55,8 @@ async function sendMails(env,inquiry){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  let sent=false;
  try{
-  const customer=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'manual',signal:controller.signal,headers:{authorization:'Bearer '+config.apiKey,'content-type':'application/json','idempotency-key':'inquiry-customer-'+inquiry.id},body:JSON.stringify({from:config.from,to:[inquiry.email],subject:'Poptávku jsme přijali '+inquiry.public_number,text:`Dobrý den,\n\npoptávku ${inquiry.public_number} jsme přijali. Ozveme se vám na tento e-mail nebo na telefon ${inquiry.phone}.\n\n${name}\n${inquiry.address}`})});
-  sent=customer.status>=200&&customer.status<300;
+  if(inquiry.email){const customer=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'manual',signal:controller.signal,headers:{authorization:'Bearer '+config.apiKey,'content-type':'application/json','idempotency-key':'inquiry-customer-'+inquiry.id},body:JSON.stringify({from:config.from,to:[inquiry.email],subject:'Poptávku jsme přijali '+inquiry.public_number,text:`Dobrý den,\n\npoptávku ${inquiry.public_number} jsme přijali. Ozveme se vám na tento e-mail nebo na telefon ${inquiry.phone}.\n\n${name}\n${inquiry.address}`})});
+  sent=customer.status>=200&&customer.status<300;}
   const flags=JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key='features'").first())?.value||'{}');
   if(flags.emailNotifications===false||flags.notifications===false) return sent;
   const managers=await env.DB.prepare("SELECT email FROM members WHERE role IN ('owner','administrator','admin') AND email<>''").all();
@@ -55,15 +67,15 @@ async function sendMails(env,inquiry){
  }catch{return sent;}finally{clearTimeout(timer);}
  return sent;
 }
-function publicPayload(b,fail,clean){
+function publicPayload(b,fail,clean,{ingress=false}={}){
  if(!b||typeof b!=='object'||Array.isArray(b)) fail(400,'Zkontrolujte vyplněné údaje.');
  if(typeof b.website==='string'&&b.website.trim()) fail(400,'Poptávku se nepodařilo odeslat.');
  const firstName=clean(b.firstName,80,true),lastName=clean(b.lastName,80,true),company=clean(b.company||'',160);
  const phone=clean(b.phone,50,true);
  if(!/^\+?[0-9 ()\-./]{6,50}$/.test(phone)||digits(phone).length<9) fail(400,'Zkontrolujte telefon. Použijte číslice a případně předvolbu +420.');
- const email=clean(b.email,254,true).toLowerCase();
- if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) fail(400,'Zadejte platný e-mail.');
- const street=clean(b.street,160,true),city=clean(b.city,80,true),zip=clean(b.zip||'',12);
+ const email=clean(ingress?(b.email??''):b.email,254,!ingress).toLowerCase();
+ if(email&&!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) fail(400,'Zadejte platný e-mail.');
+ const street=clean(ingress?(b.street??''):b.street,160,!ingress),city=clean(b.city,80,true),zip=clean(b.zip||'',12);
  if(zip&&!/^[0-9 ]{4,8}$/.test(zip)) fail(400,'PSČ zadejte čísly.');
  const category=b.category,serviceType=b.serviceType;
  if(!inquiryAllowsService(category,serviceType)) fail(400,'Vyberte kategorii a k ní odpovídající typ práce.');
@@ -72,10 +84,11 @@ function publicPayload(b,fail,clean){
  const preferredDate=clean(b.preferredDate||'',10);
  if(preferredDate&&!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) fail(400,'Preferovaný termín zadejte jako datum, nebo ho nechte prázdný.');
  const extras=b.extras&&typeof b.extras==='object'&&!Array.isArray(b.extras)?b.extras:{};
- if(Object.keys(extras).some(key=>!['area','water','gardenNote'].includes(key))) fail(400,'Zkontrolujte doplňující otázky.');
+ if(Object.keys(extras).some(key=>!['area','water','gardenNote',...(ingress?['referrer']:[])].includes(key))) fail(400,'Zkontrolujte doplňující otázky.');
  const cleanExtras={};
  if(category!=='garden'){cleanExtras.area=clean(extras.area||'',80);cleanExtras.water=clean(extras.water||'',160);}
  if(category!=='irrigation') cleanExtras.gardenNote=clean(extras.gardenNote||'',500);
+ if(ingress&&extras.referrer!=null&&extras.referrer!==''){const referrer=clean(extras.referrer,80);if(!INQUIRY_REFERRERS.includes(referrer))fail(400,'Vyberte platný zdroj zákazníka.');cleanExtras.referrer=referrer;}
  let latitude=null,longitude=null;
  if(b.latitude!=null||b.longitude!=null){
   if(!Number.isFinite(b.latitude)||b.latitude<-90||b.latitude>90||!Number.isFinite(b.longitude)||b.longitude<-180||b.longitude>180) fail(400,'Polohu se nepodařilo přečíst. Adresu můžete nechat bez GPS.');
@@ -178,7 +191,7 @@ async function suggestAddress(request,env,h){
  finally{clearTimeout(timer);}
 }
 async function visible(env,m,id){
- return env.DB.prepare('SELECT inquiries.* FROM inquiry_directory inquiries WHERE id=? AND '+managerSql).bind(id,m.user_id).first();
+ return env.DB.prepare('SELECT inquiries.*,('+referrerSql+') AS referrer FROM inquiry_directory inquiries WHERE id=? AND '+managerSql).bind(id,m.user_id).first();
 }
 async function duplicates(env,row,m){
  const customers=(await env.DB.prepare("SELECT id,name,email,phones,addresses FROM customers WHERE deleted=0 AND ((?<>'' AND lower(email)=?) OR EXISTS(SELECT 1 FROM json_each(customers.phones) p WHERE replace(replace(replace(replace(replace(json_extract(p.value,'$.number'),' ',''),'+',''),'-',''),'(',''),')','') IN (?,?))) ORDER BY name LIMIT 20").bind(row.email_key,row.email_key,row.phone_key,'420'+row.phone_key).all()).results||[];
@@ -234,7 +247,8 @@ async function listInquiries(env,m,h,url){
  if(to){where.push('created_at<?');args.push((Date.parse(to+'T00:00:00Z')||0)+86400000);}
  const q=cleanText(url.searchParams.get('q')||'',120);
  if(q){const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';where.push("(public_number LIKE ? ESCAPE '\\' OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern,pattern,pattern,pattern,pattern,pattern);}
- const rows=await env.DB.prepare('SELECT inquiries.* FROM inquiry_directory inquiries WHERE '+where.join(' AND ')+` ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).bind(...args).all();
+ filterReferrer(url,h,where,args);
+ const rows=await env.DB.prepare('SELECT inquiries.*,('+referrerSql+') AS referrer FROM inquiry_directory inquiries WHERE '+where.join(' AND ')+` ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).bind(...args).all();
  return {inquiries:(rows.results||[]).map(row=>dto(row))};
 }
 async function readPhoto(env,m,fail,inquiryId,photoId){
@@ -513,9 +527,11 @@ async function inquiryStats(env,m,h,url){
  if(category){if(!['irrigation','garden','both'].includes(category))h.fail(400,'Vyberte kategorii.');where.push(category==='both'?"category='both'":"category IN (?,'both')");if(category!=='both')args.push(category);}
  if(assignee==='none')where.push('assignee_id IS NULL');else if(assignee){h.validId(assignee);where.push('assignee_id=?');args.push(assignee);}
  for(const name of ['from','to']){const day=url.searchParams.get(name);if(!day)continue;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))h.fail(400,'Zkontrolujte rozsah data.');where.push(name==='from'?'created_at>=?':'created_at<?');args.push(Date.parse(day+'T00:00:00Z')+(name==='to'?86400000:0));}
+ filterReferrer(url,h,where,args);
  const sql=where.join(' AND '),counts=await env.DB.prepare(`SELECT COUNT(*) total,COALESCE(SUM(status NOT IN ('converted','rejected','archived') AND assignee_id IS NULL),0) unclaimed,COALESCE(SUM(status NOT IN ('converted','rejected','archived') AND assignee_id IS NOT NULL),0) active,COALESCE(SUM(status='converted'),0) won,COALESCE(SUM(status='rejected'),0) rejected,AVG(CASE WHEN claimed_at>=created_at THEN claimed_at-created_at END) averageClaimMs FROM inquiry_directory inquiries WHERE ${sql}`).bind(...args).first();
  const sources=(await env.DB.prepare(`SELECT source,COUNT(*) total,SUM(status='converted') won FROM inquiry_directory inquiries WHERE ${sql} group by source order by total desc,source`).bind(...args).all()).results;
- return {stats:counts,sources:sources.map(r=>({...r,successRate:r.total?r.won/r.total:null})),periodBasis:'receivedAt',timeZone:'UTC'};
+ const referrers=(await env.DB.prepare(`SELECT (${referrerSql}) AS referrer,COUNT(*) total,SUM(status='converted') won FROM inquiry_directory inquiries WHERE ${sql} AND source='drzavlaha.cz' GROUP BY referrer ORDER BY total DESC,referrer`).bind(...args).all()).results;
+ return {stats:counts,sources:sources.map(r=>({...r,successRate:r.total?r.won/r.total:null})),referrers:referrers.map(r=>({...r,successRate:r.total?r.won/r.total:null})),periodBasis:'receivedAt',timeZone:'UTC'};
 }
 export async function handleInquiryIngress(request,env,ctx,h){
  const {fail,json,body,cleanText}=h;let status=500;
@@ -526,9 +542,13 @@ export async function handleInquiryIngress(request,env,ctx,h){
   const a=await inquirySha256(supplied),b=await inquirySha256(wanted);let different=0;for(let i=0;i<a.length;i++)different|=a.charCodeAt(i)^b.charCodeAt(i);if(different)fail(401,'Neplatný přístup k příjmu poptávek.');
   if(!await takeRate(env,'ingress:drzavlaha.cz',60,60000))fail(429,'Příjem poptávek je dočasně omezen.');
   const raw=await body(request,16000);if(raw.source!=='drzavlaha.cz')fail(400,'Neplatný zdroj poptávky.');
-  const value=publicPayload({...raw,clientToken:request.headers.get('idempotency-key')},fail,cleanText),hash=await inquirySha256(JSON.stringify(value));
+  const value=publicPayload({...raw,clientToken:request.headers.get('idempotency-key')},fail,cleanText,{ingress:true});
+  // A legacy submission can replay its original hash; new submissions must confirm the exact displayed notice.
+  if(raw.consentText!=null&&raw.consentText!==INQUIRY_CONSENT)fail(400,'Znění souhlasu neodpovídá schválené verzi.');
+  const hash=await inquirySha256(JSON.stringify(raw.consentText===INQUIRY_CONSENT?{...value,consentText:INQUIRY_CONSENT}:value));
   const prior=await env.DB.prepare('SELECT id,public_number,payload_hash,source FROM inquiries WHERE client_token=?').bind(value.clientToken).first();
   if(prior){if(prior.payload_hash!==hash||prior.source!==raw.source)fail(409,'Stejné odeslání má jiné údaje.');return json({ok:true,id:prior.id,number:prior.public_number,replayed:true});}
+  if(raw.consentText!==INQUIRY_CONSENT)fail(400,'Přiložte přesné znění zobrazeného souhlasu.');
   const response=await createReceivedInquiry(env,ctx,h,value,raw.source,hash),saved=await response.json();return json({ok:saved.ok,id:saved.id,number:saved.number,replayed:saved.replayed});
  }catch(error){status=Number.isInteger(error.status)?error.status:500;const code=({400:'invalid_payload',401:'unauthorized',409:'idempotency_conflict',429:'rate_limit',503:'unavailable'})[status]||'internal_error';
   // No request payload, personal data or credentials in the error log.

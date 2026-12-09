@@ -32,13 +32,15 @@ Neposílat prohlížečové `Origin`/`Sec-Fetch-Site: cross-site`. Základní oc
   "serviceType": "service",
   "source": "drzavlaha.cz",
   "description": "Prosím o kontrolu zavlažování zahrady.",
-  "consent": true
+  "extras": {"referrer": "Google"},
+  "consent": true,
+  "consentText": "Souhlasím se zpracováním jména, kontaktu, adresy a fotografií za účelem vyřízení této poptávky. Údaje uvidí jen oprávnění pracovníci firmy, které formulář patří. Neslouží k hromadné nabídce a veřejně se nezobrazují."
 }
 ```
 
-Jde o ilustraci, neposílat ji do produkce. `description` je poznámka/požadavek (8–4000 znaků). Jméno a příjmení 1–80, telefon 6–50 s alespoň 9 číslicemi, validní e-mail do 254, ulice do 160 a město do 80 jsou povinné. PSČ nepovinné. Kategorie: `irrigation`, `garden`, `both`. Služby závlahy: `new_install`, `service`, `winterize`, `spring_start`, `extension`; Garden: `garden_build`, `maintenance`, `planting`, `lawn`, `other`. Obojí přijímá služby obou kategorií. Server odmítá nesoulad služby a kategorie.
+Jde o ilustraci, neposílat ji do produkce. `description` je poznámka/požadavek (8–4000 znaků). Jméno a příjmení 1–80, telefon 6–50 s alespoň 9 číslicemi, město do 80 jsou povinné. E-mail do 254 znaků a ulice do 160 mohou být u serverového příjmu prázdné; je-li e-mail vyplněn, musí být platný. Veřejný formulář samotného deníku se nemění. PSČ nepovinné. Kategorie: `irrigation`, `garden`, `both`. Služby závlahy: `new_install`, `service`, `winterize`, `spring_start`, `extension`; Garden: `garden_build`, `maintenance`, `planting`, `lawn`, `other`. Obojí přijímá služby obou kategorií. Server odmítá nesoulad služby a kategorie.
 
-Volitelné: `company` (160), `preferredDate` YYYY-MM-DD, `extras.area` (80), `extras.water` (160), `extras.gardenNote` (500), souřadnice latitude/longitude. Maximální JSON 16000 bytů. Souhlas musí být skutečné potvrzení uživatele; nepředvyplňovat jej automaticky. Aktuální znění souhlasu je `INQUIRY_CONSENT` v `web/inquiry-catalog.js`; znění a rozsah má provozovatel před aktivací potvrdit. Deník ukládá text souhlasu a čas přijetí.
+Volitelné: `extras.referrer` je jedna z hodnot Google, Instagram / Facebook, Doporučení, ChatGPT nebo jiná AI, Billboard, Firemní auto, Jiné (max. 80 znaků). Technický zdroj zůstává `drzavlaha.cz`; poznámku a původní lokalitu zachovejte v popisu. `company` (160), `preferredDate` YYYY-MM-DD, `extras.area` (80), `extras.water` (160), `extras.gardenNote` (500), souřadnice latitude/longitude. Maximální JSON 16000 bytů. Souhlas musí být skutečné potvrzení uživatele; nepředvyplňovat jej automaticky. Aktuální znění souhlasu je `INQUIRY_CONSENT` v `web/inquiry-catalog.js`; znění a rozsah má provozovatel před aktivací potvrdit. Od 0.9.7 musí nové podání obsahovat `consentText` přesně ve znění uvedeném výše, až poté deník uloží text souhlasu a čas přijetí. Souhlas nesmí být předzaškrtnutý; pouze přijatá hodnota z formuláře je důvodem pro jeho potvrzení. Sjednocení znění a rozhodnutí provozovatele o povinnosti e-mailu si vyžádají koordinaci. Novému podání bez odpovídajícího textu deník vrátí 400. Opakování staršího již přijatého pokynu se stejným klíčem a tělem zůstává kompatibilní.
 
 ## Odpovědi a opakování
 
@@ -49,6 +51,13 @@ Volitelné: `company` (160), `preferredDate` YYYY-MM-DD, `extras.area` (80), `ex
 - Při timeoutu/5xx opakovat s postupným odstupem a STEJNÝM klíčem i tělem. Serverová fronta musí klíč a tělo uchovat až do potvrzení. Neukazovat zákazníkovi falešný úspěch.
 
 Zachovat současné e-mailové odeslání jako zálohu. Pokud se zapojí po nejistém timeoutu, uvést UUID i v interním e-mailu a upozornit obsluhu, že záznam může již být v deníku. Nespouštět konverzi Ads podruhé při opakovaném serverovém pokusu; existující analytiku vůbec neměnit.
+
+## Změny na webu, které Zdeněk ještě musí připravit
+
+- `mail.php`: do stávajícího JSON doplnit `extras.referrer` s hodnotou pole „Jak jste na nás přišli“ a `consentText` s aktuálními slovy, která zákazník skutečně viděl. Neměnit technický `source`. Nevyplněný e-mail ani ulici nevymýšlet; pro volitelný e-mail přizpůsobit validaci a záložní e-mail (Reply-To přidat jen pro platnou vyplněnou adresu).
+- HTML: odstranit předzaškrtnutí souhlasu a zobrazit shodný text, zkontrolovat případný odkaz na zásady. O právním nastavení rozhodne provozovatel.
+- Současné tři pokusy v rámci HTTP požadavku nestačí při delším výpadku. Před prvním odesláním trvale, atomicky uložit UUID a přesné tělo do chráněné fronty mimo veřejný kořen hostingu; přístup jen serverovým účtům. Opakovat v pozadí se stejným UUID a tělem, s odstupem, do potvrzené odpovědi 200 obsahující `ok: true` a číslo poptávky. Po potvrzení záznam bezpečně odstranit, při 400/401/403/409 předat k ručnímu řešení, neobnovovat UUID automaticky. Stanovit retenční dobu, expiraci a proces ručního řešení a kontrolovat frontu a záložní e-mail; log bez osobních údajů a secretu. Pokud se frontu nepodaří bezpečně uložit ani odeslat e-mail, nepředstírat přijetí. Webová změna zatím neprovedena.
+- Uchovat stávající měření Ads a záložní e-mail; neodesílat reálný test bez společné dohody. Konfigurace secretu a aktivace zůstávají vypnuté/nenastavované v rámci této přípravy.
 
 ## Diagnostika a ověření
 

@@ -1,4 +1,4 @@
-import {dashboardMarkup,dashboardScope} from './overview-dashboard.js?v=approvals-v096';
+import {dashboardMarkup,dashboardScope} from './overview-dashboard.js?v=referrals-v097';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {workspaceFilterMarkup} from './workspace-ui.js?v=company-reports-v41';
 import {ownCloseoutPending} from './job-travel.js?v=editable-forms-v28';

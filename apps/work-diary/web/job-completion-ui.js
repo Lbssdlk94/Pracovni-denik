@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=approvals-v096';
+import {getLocale} from './i18n.js?v=referrals-v097';
 import {completionTrend} from './job-completion-model.js?v=completion-v1';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {attachFormDraft} from './form-drafts.js?v=draft-recovery-v1';

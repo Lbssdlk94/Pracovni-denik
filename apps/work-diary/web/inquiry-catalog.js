@@ -28,6 +28,7 @@ export const INQUIRY_CATEGORIES=[
  {id:'garden',label:'Garden'},
  {id:'both',label:'Obojí'}
 ];
+export const INQUIRY_REFERRERS=Object.freeze(['Google','Instagram / Facebook','Doporučení','ChatGPT nebo jiná AI','Billboard','Firemní auto','Jiné']);
 export const INQUIRY_CONSENT='Souhlasím se zpracováním jména, kontaktu, adresy a fotografií za účelem vyřízení této poptávky. Údaje uvidí jen oprávnění pracovníci firmy, které formulář patří. Neslouží k hromadné nabídce a veřejně se nezobrazují.';
 export const inquiryStatusLabel=id=>INQUIRY_STATUSES.find(item=>item.id===id)?.label||'Neznámý stav';
 export const inquiryCategoryLabel=id=>INQUIRY_CATEGORIES.find(item=>item.id===id)?.label||'';
