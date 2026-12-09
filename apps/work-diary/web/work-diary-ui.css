@@ -298,3 +298,11 @@ dialog::backdrop { background:rgb(17 40 35 / 38%); backdrop-filter:blur(4px); }
 #notifications-center .notification-item :is(time,p,.notification-kind){color:var(--pd-muted)}
 #notifications-center .notification-actions{gap:8px;flex-wrap:wrap}
 #notifications-center .notification-actions button{min-height:44px}
+
+/* One deliberate, high-contrast acknowledgement action, independent of opening the job. */
+.job-handoff-primary{display:grid;gap:6px;margin:8px 0 12px;padding:12px;border:1px solid #75a98a;border-radius:14px;background:#eaf6ee;color:#164b32}
+.job-handoff-primary p{margin:0;font-weight:650}
+.job-handoff-primary button.btn.primary,#notifications-center .notification-accept{background:#176b42;color:#fff;border:1px solid #176b42;border-radius:12px;font-weight:700;min-height:48px;padding:10px 16px;cursor:pointer;text-align:center}
+#notifications-center .notification-item:has(.notification-accept){flex-wrap:wrap}
+#notifications-center .notification-accept{flex:1 0 100%;margin-top:8px}
+#notifications-center .notification-accept:disabled,.job-handoff-primary button:disabled{opacity:.6;cursor:wait}
