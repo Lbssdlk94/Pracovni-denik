@@ -1,7 +1,7 @@
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
-import {protocolBadge} from './job-workflow-model.js?v=worker-sections-v0911';
+import {protocolBadge} from './job-workflow-model.js?v=mobile-sections-v0912';
 import {buildJobTimeline,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';
-import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
+import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
 import {planTimeSummary,planningGaps} from './planning-model.js?v=workspace-roles-v1';
 const handoffText=j=>j.handoffs?.length?'Převzato '+j.handoffs.filter(h=>h.status==='accepted').length+'/'+j.handoffs.length:'';
 const uncertain=j=>planningGaps(j).some(g=>['time','duration'].includes(g));

@@ -1,6 +1,6 @@
-import {getLocale} from './i18n.js?v=mobile-layout-v0911';
+import {getLocale} from './i18n.js?v=mobile-sections-v0912';
 import {prepareGalleryPhoto} from './gallery-photo.js';
-import {pragueToday,jobDayLabel} from './job-schedule.js?v=workspace-roles-v1';
+import {pragueToday,jobDayLabel} from './job-schedule.js?v=mobile-sections-v0912';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 export function createJobDiaryUI({db,esc,getSession,toast}){
  let job=null,root=null,data=null,epoch=0,dirty=false,busy=false,editor=null,photos=[],timer=null;const mediaUrls=new Map(),previewQueues=new Map();

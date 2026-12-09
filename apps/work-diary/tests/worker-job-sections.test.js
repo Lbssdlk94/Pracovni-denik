@@ -9,3 +9,9 @@ test('worker list keeps actionable jobs up front and isolates own pending and co
 test('historical pending own completion is archived only without a later visit',()=>{
  const prior=job('old','in_progress',{dueDate:'2026-12-08',completionPercent:100,myCloseout:{date:'2026-12-08',state:'pending'}});assert.deepEqual(ids(partitionWorkerJobs([prior],{today}).review),['old']);assert.deepEqual(ids(partitionWorkerJobs([{...prior,completionPercent:60}],{today}).active),['old']);assert.deepEqual(ids(partitionWorkerJobs([{...prior,dueEndDate:'2026-12-10'}],{today}).active),['old']);
 });
+test('team review uses authorized team closeout counts while worker keeps own work active',()=>{
+ const pending=job('team','in_progress',{closeoutPending:1});
+ assert.deepEqual(ids(partitionWorkerJobs([pending],{today,team:true}).review),['team']);
+ assert.deepEqual(ids(partitionWorkerJobs([pending],{today}).active),['team']);
+ assert.deepEqual(ids(partitionWorkerJobs([{...pending,dueDate:'2026-12-10'}],{today,team:true}).active),['team']);
+});

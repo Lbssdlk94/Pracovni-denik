@@ -1,9 +1,9 @@
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {buildJobTimeline,moveTimelineDay} from './job-timeline-model.js?v=hotfix-v094';
-import {jobWeekDays} from './job-week-ui.js?v=mobile-layout-v0911';
-import {jobCalendarDates} from './job-list-cache.js?v=hotfix-v094';
-import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=workspace-roles-v1';
-import {jobMapState,JOB_MAP_STATES} from './job-map-model.js?v=workspace-roles-v1';
+import {jobWeekDays} from './job-week-ui.js?v=mobile-sections-v0912';
+import {jobCalendarDates} from './job-list-cache.js?v=mobile-sections-v0912';
+import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
+import {jobMapState,JOB_MAP_STATES} from './job-map-model.js?v=mobile-sections-v0912';
 export function jobMapPeriod(range,day,to=day){
  if(['day','today'].includes(range))return {from:day,to:day};
  if(range==='week'){const days=jobWeekDays(day);return {from:days[0],to:days.at(-1)};}

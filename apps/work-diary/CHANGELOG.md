@@ -1,5 +1,9 @@
 # Změny webové aplikace
 
+## 0.9.12 – Rozbalovací zakázky pro všechny role na mobilu
+- V denním přehledu, seznamu a kalendáři jsou hotové a čekající zakázky sbalené pro všechny role pouze na telefonu.
+- Desktop zachovává běžný seznam; oprávnění zůstávají beze změn.
+
 ## 0.9.11 – Mobilní výkaz a přehled zakázek
 - Kompaktní přidávání materiálu, viditelný vyhledávač i při otevřené klávesnici, menší náhled skeneru.
 - Jedna posuvná plocha, menší mezery a tlačítka, zachované role, ceny, sklady a předvyplnění výkazů.

@@ -1,4 +1,4 @@
-import {compareWorkJobs,jobWorkRank} from './job-workflow-model.js?v=worker-sections-v0911';
+import {compareWorkJobs,jobWorkRank} from './job-workflow-model.js?v=mobile-sections-v0912';
 import {workInterval,planClock} from './planning-model.js?v=workspace-roles-v1';
 export function pragueToday(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));
