@@ -4,7 +4,7 @@ import {DOCUMENT_STATES,DOCUMENT_TYPES,documentSignatureHash,documentSignaturePa
 import {createFormChargePicker} from './form-charge-picker.js?v=pricing-v084';
 import {normalizeChargeCatalog,chargeMoney,chargeTotal} from './form-charge-model.js?v=pricing-v084';
 import {FORM_FIELD_TYPES,FORM_KINDS,CHECKLIST_PROOFS,normalizeFormTemplate,formQuestionVisible,formVisibleQuestions,checklistProgress,validateFormAnswers} from './form-schema.js?v=checklists-v088';
-import {createMaterialPicker} from './material-picker.js?v=referrals-v097';
+import {createMaterialPicker} from './material-picker.js?v=mobile-material-v098';
 import {attachFormDraft} from './form-drafts.js?v=draft-recovery-v1';
 import {bindDialogBack} from './view-back-stack.js';
 import {downloadFormPDF} from './forms-pdf.js?v=referrals-v097';

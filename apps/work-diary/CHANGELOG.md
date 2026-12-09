@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.8 – Přidávání materiálu do zakázky na telefonu
+- Výsledky katalogu dovolují vybrat položku, zkontrolovat cenu a zadat množství před přidáním.
+- Velké ovladače množství, rychlé metráže, přehledné karty položek a součet.
+- Zachované skenování, ruční výběr, oblíbené, poslední položky, sklad a ceny bez změn serverových pravidel.
+- [Dokumentace vydání](docs/RELEASE-WEB-0.9.8.md).
+
 ## 0.9.7 – Příprava napojení poptávek z Dr. Závlaha
 - Samostatný zákaznický zdroj, filtry, konverze podle zdroje a kompatibilní zobrazení dřívějších textových hodnot.
 - Příjem serverového formuláře podporuje chybějící e-mail a ulici; nové podání dokládá přesné znění souhlasu.
