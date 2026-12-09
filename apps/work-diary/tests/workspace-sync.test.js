@@ -30,3 +30,13 @@ test('same user ID on an unrelated installation cannot silently receive the old 
  const caches={records:[],gardens:[{id:'shared-garden'}],services:[{id:'new-allowed',gardenId:'shared-garden',discipline:'garden',version:0,_pending:true}],serviceWork:[],defects:[]},inventory=workspaceInventory(caches),result=planWorkspaceReconciliation(current,current,caches,inventory,manifest(inventory));
  assert.equal(result.reduced,false);assert.equal(result.keep.services.length,1);
 });
+
+test('workspace reconciliation keeps separate pending records for one job',()=>{
+ const kinds=[['','serviceWork'],['|jobForm|doc-a','jobForm'],['|jobForm|doc-b','jobForm'],['|jobTime|action-a','jobTimeAction'],['|jobTime|action-b','jobTimeAction'],['|diary|entry-a','jobDiary']];
+ const caches={records:[],gardens:[],services:[],defects:[],serviceWork:kinds.map(([suffix,kind],i)=>({id:'worker|garden-job'+suffix,jobId:'garden-job',ownerId:'worker',kind,pending:true,payload:{operationId:'operation-'+i}}))};
+ const inventory=workspaceInventory(caches),result=planWorkspaceReconciliation(current,current,caches,inventory,manifest(inventory));
+ assert.equal(result.keep.serviceWork.length,kinds.length);
+ assert.equal(new Set(result.keep.serviceWork.map(row=>row.id)).size,kinds.length);
+ assert.deepEqual(result.keep.serviceWork.map(row=>row.id),caches.serviceWork.map(row=>row.id));
+ assert.deepEqual(result.keep.serviceWork.map(row=>row.payload),caches.serviceWork.map(row=>row.payload));
+});

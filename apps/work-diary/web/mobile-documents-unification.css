@@ -209,3 +209,10 @@
 /* Keep the count together when a Romanian or Czech review label wraps. */
 [data-document-archive] .document-review-switch .btn>span:first-child{min-width:0;overflow-wrap:normal}
 [data-document-archive] .document-review-switch .btn>span[data-no-i18n]{flex:none;white-space:nowrap;overflow-wrap:normal}
+[data-document-archive] .document-table .document-empty td { color:var(--pd-muted); text-align:center; }
+@media(max-width:760px) {
+  [data-document-archive] .document-table .document-empty td { grid-column:1/-1; padding:12px!important; }
+}
+@media(min-width:1050px) {
+  #modal [data-document-time] > p.note-box { grid-column:1/-1; }
+}

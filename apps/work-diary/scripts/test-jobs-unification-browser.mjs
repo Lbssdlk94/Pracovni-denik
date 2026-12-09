@@ -5,7 +5,7 @@ const out=process.env.GUIDED_QA_OUTPUT||'.qa/jobs-unification';let mf,server,man
 const log=(...v)=>console.log(...v);
 try {
 mkdirSync(out,{recursive:true});
-mf=new Miniflare({modules:true,scriptPath:workerPath,compatibilityDate:'2026-08-06',d1Databases:{DB:'qa-isolated'},r2Buckets:['BUCKET'],bindings:{TEAM_OWNER_EMAIL:owner.email,INSTALLATION_ID:installation,DRIVE_TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,21).toString('base64url')}});
+mf=new Miniflare({modules:true,scriptPath:workerPath,compatibilityDate:'2026-08-06',d1Databases:{DB:'qa-isolated'},r2Buckets:['BUCKET'],outboundService:()=>new Response('Isolated synthetic fixture: outbound disabled',{status:503}),bindings:{TEAM_OWNER_EMAIL:owner.email,INSTALLATION_ID:installation,DRIVE_TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,21).toString('base64url')}});
 const db=await mf.getD1Database('DB');for(const e of JSON.parse(readFileSync('drizzle/meta/_journal.json')).entries)for(const sql of readFileSync('drizzle/'+e.tag+'.sql','utf8').split('--> statement-breakpoint'))if(sql.trim())await db.prepare(sql).run();await db.prepare("UPDATE installation_state SET instance_id=? WHERE singleton='primary'").bind(installation).run();
 const call=async(path,method='GET',value,person=owner)=>{const r=await mf.dispatchFetch('http://test.local'+path,{method,headers:{...headers,...auth(person),'content-type':'application/json'},...(value===undefined?{}:{body:JSON.stringify(value)})});assert.equal(r.status,200,await r.clone().text());return r.json();};
 await call('/api/me');await call('/api/invitations','POST',{email:tech.email,role:'worker'});await call('/api/me','GET',undefined,tech);await db.prepare('UPDATE members SET name=? WHERE user_id=?').bind('Luboš Test',tech.id).run();await db.prepare("INSERT INTO settings(key,value,version) VALUES('features',?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({googleDrive:false,drivePhotos:false,protocolPhotos:false,location:true,offline:false})).run();
@@ -58,6 +58,17 @@ for(const view of ['day','list','calendar','timeline','week','table','workload',
  assert.ok(await button.isVisible(),'missing desktop view '+view);
  await button.click();await managerPage.locator('#jobs[data-active-view="'+view+'"]').waitFor();
  await fit(managerPage,'manager-1920-'+view);
+ if(view==='timeline'){
+  const board=managerPage.locator('.jobs-timeline-board');
+  await managerPage.locator('[data-timeline-scale=working]').click();
+  await board.waitFor();
+  assert.equal(await board.getAttribute('data-timeline-from'),'420');assert.equal(await board.getAttribute('data-timeline-to'),'1080');assert.notEqual(await managerPage.locator('[data-timeline-scale=working]').evaluate(e=>getComputedStyle(e).backgroundColor),await managerPage.locator('[data-timeline-scale=fit]').evaluate(e=>getComputedStyle(e).backgroundColor));
+  assert.ok(await managerPage.locator('.jobs-timeline-scroll').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await managerPage.locator('[data-timeline-scale=fit]').click();
+  assert.equal(await board.getAttribute('data-timeline-from'),'0');assert.equal(await board.getAttribute('data-timeline-to'),'1440');
+  await managerPage.locator('[data-timeline-scale=working]').click();
+ }
+
  await managerPage.screenshot({path:out+'/manager-1920-'+view+'.png'});
 }
 await managerPage.setViewportSize({width:390,height:844});

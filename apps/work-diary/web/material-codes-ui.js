@@ -1,7 +1,7 @@
 import {normalizeMaterialCode,materialLabelCode} from './material-code-model.js?v=labels-v099';
-import {mountBarcodeScanner} from './barcode-scanner.js?v=responsive-v0916';
-import {printFullMaterialLabels} from './qr-labels.js?v=responsive-v0916';
-import {MATERIAL_CODE_FORMATS,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=labels-v099';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=audit-v0917';
+import {printFullMaterialLabels} from './qr-labels.js?v=audit-v0917';
+import {MATERIAL_CODE_FORMATS,lookupMaterialCode,unwrapAppMaterialCode,codeScope} from './material-scan-ui.js?v=audit-v0917';
 const manager=session=>['owner','administrator','admin'].includes(session?.user?.role)&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const writer=session=>!!session?.permissions?.write&&!session?.rolePreview?.active&&!session?.rolePreview?.selectedRole;
 const opts=(values,esc)=>Object.entries(values).map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');

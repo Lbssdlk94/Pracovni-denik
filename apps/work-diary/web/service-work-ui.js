@@ -1,13 +1,13 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=responsive-v0916';
+import {getLocale} from './i18n.js?v=audit-v0917';
 import {prepareGalleryPhoto} from './gallery-photo.js';
-import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=mobile-sections-v0912';
+import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=audit-v0917';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
-import {createLiveProtocolPreview} from './live-protocol-preview.js?v=catalog-v082';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=responsive-v0916';
+import {createLiveProtocolPreview} from './live-protocol-preview.js?v=audit-v0917';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=audit-v0917';
 import {createWorkChargesUI} from './work-charges-ui.js?v=pricing-v084';
 import {materialMoney} from './material-model.js?v=catalog-v082';
-import {createMaterialPicker} from './material-picker.js?v=responsive-v0916';
+import {createMaterialPicker} from './material-picker.js?v=audit-v0917';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){
@@ -69,14 +69,14 @@ export function createServiceWorkUI({gardenHistory,onTrackDefect,onCompleted,onC
   const run=async()=>{
    const progress=root.querySelector('#protocol-progress'),error=root.querySelector('#protocol-error'),retry=root.querySelector('#protocol-retry');retry.hidden=true;error.textContent='';progress.textContent='Připravuji PDF…';
    try{
-    const {createServiceProtocolPDF}=await import('./service-protocol-pdf.js?v=catalog-v082');if(!current())return;
+    const {createServiceProtocolPDF}=await import('./service-protocol-pdf.js?v=audit-v0917');if(!current())return;
     const result=await createServiceProtocolPDF(entry,{signal:controller.signal,onProgress:text=>{if(current())progress.textContent=text;},loadPhoto:async(id,photo)=>{
      const path='/api/jobs/'+encodeURIComponent(entry.jobId)+'/';
      const response=await fetch(path+(photo?'service/photos/'+encodeURIComponent(id):'photos/'+encodeURIComponent(id)+'/content'),{credentials:'same-origin',cache:'no-store',signal:controller.signal});
      if(!response.ok)throw Error('Fotografii se nepodařilo načíst. Ověřte připojení a přístup k zakázce a zkuste PDF znovu.');return response.blob();
     }});
     if(!current())return;const url=URL.createObjectURL(result.blob);urls.push(url);if(preview)previewUrls.push(url);progress.textContent='PDF je připravené.';
-    root.querySelector('#protocol-result').innerHTML=`<a class="btn primary" id="protocol-open" target="_blank" rel="noopener" href="${url}">Zobrazit PDF</a><a class="btn" id="protocol-download" download="${esc(result.filename)}" href="${url}">Stáhnout PDF</a><button type="button" class="btn" id="protocol-share" hidden>Sdílet PDF</button>${result.warnings.length?'<p class="note-box">Některé fotografie nelze v tomto prohlížeči zobrazit: '+esc(result.warnings.join(', '))+'. V PDF jsou uvedené názvem, originály zůstávají u zakázky.</p>':''}<iframe class="protocol-pdf-frame" title="Servisní protokol PDF" src="${url}#view=FitH"></iframe><p class="mini-empty">Pokud se náhled nezobrazí správně, použijte Zobrazit PDF pro otevření v nové kartě. Stažení není potřeba.</p><p class="mini-empty">Na iPhonu můžete přes Sdílet PDF zvolit Uložit do Souborů nebo předat dokument zákazníkovi.</p>`;
+    root.querySelector('#protocol-result').innerHTML=`<a class="btn primary" id="protocol-open" target="_blank" rel="noopener" href="${url}">Zobrazit PDF</a><a class="btn" id="protocol-download" download="${esc(result.filename)}" href="${url}">Stáhnout PDF</a><button type="button" class="btn" id="protocol-share" hidden>Sdílet PDF</button>${result.warnings.length?'<p class="note-box">Některé fotografie nelze v tomto prohlížeči zobrazit: '+esc(result.warnings.join(', '))+'</p>':''}<iframe class="protocol-pdf-frame" title="Servisní protokol PDF" src="${url}#view=FitH"></iframe><p class="mini-empty">Pokud se náhled nezobrazí správně, použijte Zobrazit PDF pro otevření v nové kartě. Stažení není potřeba.</p><p class="mini-empty">Na iPhonu můžete přes Sdílet PDF zvolit Uložit do Souborů nebo předat dokument zákazníkovi.</p>`;
     if(getSession()?.user.role==='owner'){const section=document.createElement('section');section.className='service-material-picker';section.id='protocol-email-panel';root.querySelector('#protocol-result').append(section);const r=entry.snapshot.report;emailUI=createProtocolEmailUI({root:section,db,esc,jobId:entry.jobId,jobVersion:entry.snapshot.job.version,reportVersion:r?.version||0,pdf:result.blob,email:entry.snapshot.job.customerEmail||'',canCompose:!entry.pending&&!entry.unsaved&&!!r&&!entry.snapshot.job.cancelled});}
     const file=new File([result.blob],result.filename,{type:'application/pdf'}),share=root.querySelector('#protocol-share');
     if(navigator.canShare?.({files:[file]})){share.hidden=false;share.onclick=async()=>{try{await navigator.share({files:[file],title:'Servisní protokol'});}catch(e){if(e.name!=='AbortError'&&current())error.textContent='Sdílení se nepodařilo. Použijte Stáhnout PDF.';}};}

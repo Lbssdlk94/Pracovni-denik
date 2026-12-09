@@ -1,5 +1,5 @@
-import {protocolBadge} from './job-workflow-model.js?v=mobile-sections-v0912';
-import {jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
+import {protocolBadge} from './job-workflow-model.js?v=audit-v0917';
+import {jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=audit-v0917';
 export const JOB_TABLE_COLUMNS=[['date','Termín'],['time','Čas'],['title','Zakázka'],['customer','Zákazník'],['assignee','Kolegové'],['status','Stav'],['type','Druh'],['address','Adresa']];
 const values={date:j=>j.dueDate,time:j=>j.startTime,title:j=>scheduledJobTitle(j),customer:j=>j.customerName,assignee:j=>j.assignedName,status:j=>j.status,type:j=>j.jobType,address:j=>j.address};
 export function sortJobTable(rows,key='date',direction=1){const value=values[key]||values.date;return [...rows].sort((a,b)=>{const av=value(a)||'',bv=value(b)||'';if(!av||!bv)return av?-1:bv?1:a.id.localeCompare(b.id);return direction*av.localeCompare(bv,'cs',{numeric:true})||a.id.localeCompare(b.id);});}

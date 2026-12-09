@@ -15,3 +15,10 @@ test('team review uses authorized team closeout counts while worker keeps own wo
  assert.deepEqual(ids(partitionWorkerJobs([pending],{today}).active),['team']);
  assert.deepEqual(ids(partitionWorkerJobs([{...pending,dueDate:'2026-12-10'}],{today,team:true}).active),['team']);
 });
+
+test('team day and calendar keep a later visit active while an earlier report awaits review',()=>{
+ const pending=job('multi-team','in_progress',{closeoutPending:1,closeoutPendingDays:['2026-12-09'],visits:[{date:'2026-12-09'},{date:'2026-12-10'}]});
+ assert.deepEqual(ids(partitionWorkerJobs([pending],{day:today,today,team:true}).review),['multi-team']);
+ assert.deepEqual(ids(partitionWorkerJobs([pending],{day:'2026-12-10',today,team:true}).active),['multi-team']);
+ assert.deepEqual(ids(partitionWorkerJobs([{...pending,closeoutPendingDays:undefined}],{day:'2026-12-10',today,team:true}).active),['multi-team']);
+});

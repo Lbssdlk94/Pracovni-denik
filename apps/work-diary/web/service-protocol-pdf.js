@@ -68,8 +68,8 @@ export async function createServiceProtocolPDF(entry,{signal,onProgress=()=>{},l
  for(let i=0;i<ids.length;i++){
   signal?.throwIfAborted();onProgress(`Připravuji fotografii ${i+1} z ${ids.length}…`);
   const id=ids[i],local=(entry.photos||[]).find(p=>p.id===id),remote=(snapshot.photos||[]).find(p=>p.id===id),name=r.protocolDetails?.photos?.find(p=>p.id===id)?.caption||local?.file.name||remote?.name||'Fotografie '+(i+1);
-  const blob=local?.file||await loadPhoto(id,remote);
-  let img;try{img=await readPhoto(blob,signal);}catch(e){if(e.message!=='unsupported_image')throw e;warnings.push(name);section('Fotografie '+(i+1),name+' – tento formát se v prohlížeči nepodařilo zobrazit. Originál zůstává u zakázky.');continue;}
+  let img;try{const blob=local?.file||await loadPhoto(id,remote);img=await readPhoto(blob,signal);}
+  catch(e){signal?.throwIfAborted();if(e.name==='AbortError')throw e;warnings.push(name);section('Fotografie '+(i+1),name+(e.message==='unsupported_image'?' – tento formát se v prohlížeči nepodařilo zobrazit.':' – fotografie není dostupná.'));continue;}
   const maxHeight=105,factor=Math.min(width/img.width,maxHeight/img.height),w=img.width*factor,h=img.height*factor;
   if(y+h+20>bottom)newPage();text('Fotografie '+(i+1)+' · '+name,9);y+=2;doc.addImage(img.data,'JPEG',left+(width-w)/2,y,w,h,undefined,'FAST');y+=h+10;
  }

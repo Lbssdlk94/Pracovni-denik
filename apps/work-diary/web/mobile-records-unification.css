@@ -242,3 +242,9 @@
  #app .main .editor-layout {grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr)}
  #app .main .editor-layout .editor-aside .panel {padding:16px}
 }
+#inquiries #inquiries-more,#customers #customers-more {min-height:44px;margin-top:8px}
+@media(max-width:760px){#inquiries #inquiries-more,#customers #customers-more {width:100%}}
+.garden-directory #garden-directory-search {min-width:0;width:100%}
+.garden-directory .garden-directory-footer {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.garden-directory .garden-directory-footer .btn {min-height:44px}
+#defects-overview .defect-list-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}

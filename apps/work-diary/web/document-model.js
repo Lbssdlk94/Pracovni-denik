@@ -8,3 +8,16 @@ export function documentPublic(record){const out=structuredClone(record),interna
 
 export function documentSignaturePayload(template,answers,time=[]){const fields={};for(const q of template.questions.filter(q=>q.type!=='signature')){const value=answers[q.id]??null;fields[q.id]=['materials','labor','travel'].includes(q.type)?(value||[]).map(l=>({name:l.name,quantity:Number(l.quantity),unit:l.unit,priceMinor:l.priceMinor,totalMinor:l.pricing?.item?priceLine(l.pricing.item,Number(l.quantity),l.pricing.level,l.pricing.override).totalMinor:l.totalMinor??Math.round(Number(l.quantity)*l.priceMinor)})):value;}return JSON.stringify({answers:fields,time:time.map(t=>({userId:t.userId,actualMinutes:t.actualMinutes,travelMinutes:t.travelMinutes,breakMinutes:t.breakMinutes,billedMinutes:t.billedMinutes,reason:t.reason||''}))});}
 export async function documentSignatureHash(template,answers,time){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(documentSignaturePayload(template,answers,time)));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
+
+// Keep stable group IDs for the responsive material/keyboard layout. Omit
+// categories absent from the template instead of showing empty wizard pages.
+export function documentWizardGroup(question){
+ return question.type==='signature'?6:question.type==='photos'?3:question.type==='materials'?2:['labor','travel'].includes(question.type)?1:['defects','recommendation','next_visit'].includes(question.id)?4:0;
+}
+export function documentWizardSteps(template,{hasTime=true}={}){
+ const groups=new Set((template.questions||[]).map(documentWizardGroup));
+ if(hasTime)groups.add(1);
+ if(groups.has(6))groups.add(5); // Check content before asking for signatures.
+ groups.add(7); // Explicit final handoff stays available for every template.
+ return [...groups].sort((a,b)=>a-b);
+}

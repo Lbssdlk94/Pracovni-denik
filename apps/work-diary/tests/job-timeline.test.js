@@ -61,3 +61,12 @@ test('Explicit visits project every day even outside the legacy range, without d
  assert.equal(buildJobTimeline([old],people,null,{day:days[2]}).rows[0].events[0].start,420);
  assert.deepEqual(jobVisitsOnDay([{...old,dueEndDate:days[2]}],days[1]),[]);
 });
+
+test('fit working day uses 07–18 and expands without hiding out-of-hours appointments',()=>{
+ const ordinary=buildJobTimeline([job('work','09:00','10:30')],[],null,{workingDay:true});
+ assert.equal(ordinary.from,420);assert.equal(ordinary.to,1080);assert.equal(ordinary.rows[0].events[0].width,90/660*100);
+ const extended=buildJobTimeline([job('early','05:45','06:30'),job('late','20:00','21:30')],[],null,{workingDay:true});
+ assert.equal(extended.from,300);assert.equal(extended.to,1320);assert.equal(extended.timedCount,2);
+ assert.ok(extended.rows[0].events.every(e=>e.left>=0&&e.left+e.width<=100));
+ const full=buildJobTimeline([],[],null,{fullDay:true,workingDay:true});assert.equal(full.from,0);assert.equal(full.to,1440);
+});

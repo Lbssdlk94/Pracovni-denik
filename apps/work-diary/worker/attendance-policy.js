@@ -28,7 +28,12 @@ export async function runAttendanceRules(env,{now=Date.now(),reminders=true}={})
   const shift=await db.prepare('SELECT id FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL').bind(worker.user_id).first();
   const jobs=(await db.prepare("SELECT j.id,j.status,j.due_date,j.updated_at FROM jobs j WHERE j.deleted=0 AND j.service_approval='confirmed' AND (? IS NULL OR j.discipline=?) AND ((j.due_date=? AND (j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) a WHERE a.value=?))) OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date=? AND (EXISTS(SELECT 1 FROM json_each(t.assigned_users) a WHERE a.value=?) OR (json_array_length(t.assigned_users)=0 AND (j.assigned_to=? OR EXISTS(SELECT 1 FROM json_each(j.assigned_users) a WHERE a.value=?))))))").bind(scope,scope,day.date,worker.user_id,worker.user_id,day.date,worker.user_id,worker.user_id,worker.user_id).all()).results||[];
   if(!jobs.length)continue;
-  const notice=async(kind,event,title,message,resource)=>db.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) VALUES(lower(hex(randomblob(16))),?,?,?,?,?,?,?)").bind(event,worker.user_id,kind,resource,title,message,now).run();
+  const notice=async(kind,event,title,message,resource)=>{
+   // A repeated attendance read must not create a fenced no-op write for
+   // a reminder already issued. INSERT OR IGNORE still resolves concurrent races.
+   if(await db.prepare('SELECT 1 FROM notifications WHERE event_key=? AND user_id=?').bind(event,worker.user_id).first())return;
+   await db.prepare("INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) VALUES(lower(hex(randomblob(16))),?,?,?,?,?,?,?)").bind(event,worker.user_id,kind,resource,title,message,now).run();
+  };
   // A finished earlier shift must not cause another arrival reminder that day.
   const anyToday=await db.prepare('SELECT id FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND start_at>=? AND start_at<?').bind(worker.user_id,day.start,day.end).first();
   if(!shift&&!anyToday&&local.slice(11)>='06:00'&&jobs.some(j=>!['done','incomplete'].includes(j.status)))await notice('attendance_start_reminder','attendance-start:'+day.date,'Nezapomeňte zaznamenat příchod','Dnes máte naplánovaný výjezd. Před odjezdem zapněte docházku.',worker.user_id);

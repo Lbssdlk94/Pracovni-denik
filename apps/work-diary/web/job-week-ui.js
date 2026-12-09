@@ -1,8 +1,8 @@
-import {getLocale} from './i18n.js?v=responsive-v0916';
+import {getLocale} from './i18n.js?v=audit-v0917';
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
-import {protocolBadge} from './job-workflow-model.js?v=mobile-sections-v0912';
-import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';
-import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=mobile-sections-v0912';
+import {protocolBadge} from './job-workflow-model.js?v=audit-v0917';
+import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=audit-v0917';
+import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=audit-v0917';
 export function jobWeekDays(day){const date=new Date(day+'T12:00:00Z'),offset=(date.getUTCDay()+6)%7,start=moveTimelineDay(day,-offset);return [...new Set(Array.from({length:7},(_,i)=>moveTimelineDay(start,i)))];}
 export function jobWeekMarkup({jobs,people,day,user,esc,labels,manager,absences=[]}){
  const days=jobWeekDays(day),all=buildJobTimeline(days.flatMap(d=>jobVisitsOnDay(jobs,d).map(j=>({...j,visitKey:j.visitKey||j.id+'|'+d}))),people,user,{includeEmpty:manager}),from=all.from,to=all.to,hours=all.hours,models=new Map(days.map(d=>[d,buildJobTimeline(jobs,people,user,{includeEmpty:manager,day:d})])),ticks=Array.from({length:hours+1},(_,i)=>`<span style="top:${i/hours*100}%">${String(from/60+i).padStart(2,'0')}:00</span>`).join('');

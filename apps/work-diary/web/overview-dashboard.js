@@ -1,7 +1,7 @@
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
 import {interfaceIcon as icon} from './interface-icons.js?v=close-controls-v57';
 import {attendanceDayBounds} from './attendance-model.js?v=workspace-roles-v1';
-import {jobDayLabel} from './job-schedule.js?v=mobile-sections-v0912';
+import {jobDayLabel} from './job-schedule.js?v=audit-v0917';
 
 const states={work:'Pracuje',travel:'Na cestě',break:'Přestávka',other:'V práci',off:'Mimo práci'};
 const kinds={inquiry:'Poptávky',document:'Dokumenty',checklist:'Checklisty',signature:'Podpisy',receipt:'Účtenky',cash:'Hotovost',attendance:'Docházka',stock:'Sklad',invoice:'Fakturace'};
@@ -12,10 +12,11 @@ const clock=value=>Number.isFinite(value)?new Intl.DateTimeFormat('cs-CZ',{hour:
 const name=job=>job.customerName||job.title||'Zakázka';
 function jobRow(job,esc){return '<button type="button" class="overview-dashboard-row" data-overview-job="'+esc(job.id)+'"><span><strong>'+esc(name(job))+'</strong><small>'+esc([job.title!==name(job)?job.title:'',job.plannedStart||job.startTime,job.dueDate?jobDayLabel(job.dueDate):'',job.address].filter(Boolean).join(' · '))+'</small></span>'+icon('chevron')+'</button>';}
 export function dashboardScope(session){return JSON.stringify([session?.user?.id,session?.user?.role,session?.rolePreview,session?.workspace?.workspaceId||session?.workspace?.id,session?.workspace?.selectedDiscipline,session?.workspace?.authorizationVersion,session?.permissions?.manage,session?.permissions?.write]);}
-export function dashboardMarkup({data,mode,manage,enabled,esc,error='',online=true,filter='all',canWrite=false,obligationLoading=false,obligationError=''}){
+export function dashboardMarkup({data,mode,manage,enabled,esc,error='',online=true,filter='all',canWrite=false,obligationLoading=false,obligationError='',loading=false,segment='all'}){
  if(!online)return '';
  const modeBar=manage?'<div class="overview-dashboard-mode" role="group" aria-label="Rozsah přehledu"><button type="button" data-field-mode="company" aria-pressed="'+(mode==='company')+'">Celý tým</button><button type="button" data-field-mode="personal" aria-pressed="'+(mode!=='company')+'">Moje práce</button></div>':'';
- if(!data)return modeBar+(error?'<p role="alert" class="mini-empty">'+esc(error)+'</p><button type="button" class="btn small" data-overview-retry>Zkusit znovu</button>':'');
+ if(segment==='mode')return modeBar;
+ if(!data)return segment==='secondary'?'':(segment==='primary'?'':modeBar)+(error?'<p role="alert" class="mini-empty">'+esc(error)+'</p><button type="button" class="btn small" data-overview-retry>Zkusit znovu</button>':loading?'<p class="mini-empty" role="status">Načítám přehled…</p>':'');
  const company=manage&&mode==='company'&&data.mode==='company',stats=data.stats||{},jobEnabled=enabled('jobs'),attendanceEnabled=enabled('attendance');
  const metric=(title,value)=>'<div class="overview-dashboard-metric"><small>'+esc(title)+'</small><strong>'+esc(value)+'</strong></div>';
  const obligationsData=data.obligations,obligationCounts=obligationsData?.counts||{},obligationMetrics=obligationsData?.metrics||{},knownCount=key=>obligationsData?String(obligationCounts[key]||0)+(obligationsData.complete===false?'+':''):'—',money=value=>Number.isFinite(value)?new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format(value/100):'—';
@@ -36,5 +37,8 @@ export function dashboardMarkup({data,mode,manage,enabled,esc,error='',online=tr
  const available=Object.entries(kinds).filter(([k])=>obligations?.counts?.[k]>0);
  const items=Array.isArray(obligations?.items)?obligations.items.filter(item=>filter==='all'||item.kind===filter):[];
  const obligationMarkup=(manage||canWrite)&&!obligations&&(obligationLoading||obligationError)?'<section class="overview-dashboard-card" id="overview-obligations"><h2>Povinnosti</h2>'+(obligationLoading?'<p role="status">Načítám povinnosti…</p>':'<p role="alert">'+esc(obligationError)+'</p><button type="button" class="btn small" data-obligations-retry>Zkusit znovu</button>')+'</section>':obligations&&Array.isArray(obligations.items)?'<section class="overview-dashboard-card" id="overview-obligations">'+(obligationLoading?'<p role="status" class="mini-empty">Aktualizuji údaje…</p>':obligationError?'<p role="alert" class="mini-empty">'+esc(obligationError)+'</p><button type="button" class="btn small" data-obligations-retry>Zkusit znovu</button>':'')+'<div class="overview-dashboard-head"><h2>Povinnosti</h2><strong>'+esc(amount(obligations.total))+'</strong></div><label class="overview-obligation-filter">Druh povinnosti<select data-obligation-filter><option value="all">Vše</option>'+available.map(([k,v])=>'<option value="'+esc(k)+'" '+(filter===k?'selected':'')+'>'+esc(v)+' ('+esc(amount(obligations.counts[k]))+')</option>').join('')+'</select></label>'+items.map(item=>'<button type="button" class="overview-dashboard-row" data-overview-obligation="'+esc(item.id)+'"><span><strong>'+esc(item.title||item.label||kinds[item.kind]||'Povinnost')+'</strong><small>'+esc([item.label,kinds[item.kind],item.discipline==='garden'?'Dr. Garden':item.discipline==='irrigation'?'Dr. Závlaha':''].filter(Boolean).join(' · '))+'</small></span>'+icon('chevron')+'</button>').join('')+(!items.length?'<p class="mini-empty">'+(filter==='all'?'Žádné otevřené povinnosti.':'V zobrazených výsledcích nejsou další povinnosti.')+'</p>':'')+((obligations.truncated||obligations.complete===false)?'<p class="mini-empty">Zobrazená je pouze část výsledků. Další záznamy jsou v příslušných sekcích.</p>':'')+'</section>':'';
- return modeBar+metrics+'<div class="overview-dashboard-grid">'+current+shiftSummary+quick+jobs+active+people+attentionMarkup+obligationMarkup+'</div>';
+ const primary=current+quick+shiftSummary,secondary=jobs+active+people+attentionMarkup+obligationMarkup;
+ if(segment==='primary')return (primary?'<div class="overview-dashboard-grid overview-dashboard-primary">'+primary+'</div>':'');
+ if(segment==='secondary')return secondary?'<div class="overview-dashboard-grid">'+secondary+'</div>':'';
+ return modeBar+metrics+'<div class="overview-dashboard-grid">'+primary+secondary+'</div>';
 }

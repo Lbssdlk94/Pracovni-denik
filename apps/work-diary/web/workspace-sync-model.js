@@ -32,6 +32,19 @@ export function workspaceCanKeepPending(store,record,next,manifest,legacyDiscipl
   return false;
 }
 
+// Rebase only the account part of a stored key. The suffix distinguishes a
+// report, document, diary entry and each pending time mutation for one job.
+// Never collapse multiple pending operations into one IndexedDB key.
+function serviceWorkRekey(record,userId){
+  const oldPrefix=record.ownerId+'|'+record.jobId;
+  const newPrefix=userId+'|'+record.jobId;
+  if(record.id===oldPrefix||record.id?.startsWith(oldPrefix+'|'))return newPrefix+record.id.slice(oldPrefix.length);
+  // Older records may omit ownerId; preserve their stored job suffix.
+  const boundary=typeof record.id==='string'?record.id.indexOf('|'):-1;
+  if(boundary>=0){const suffix=record.id.slice(boundary+1);if(suffix===record.jobId||suffix.startsWith(record.jobId+'|'))return userId+'|'+suffix;}
+  return record.id;
+}
+
 export function planWorkspaceReconciliation(previous,next,caches,inventory,manifest){
   if(!workspaceSameAccount(previous,next))throw Object.assign(Error('V zařízení jsou údaje jiného účtu.'),{code:'pending_account'});
   if(!manifest?.completeForRequestedIds||!manifest.allowed||STORES.some(store=>manifest.requestedCounts?.[store]!==inventory[store].length||!Array.isArray(manifest.allowed[store])||manifest.allowed[store].some(id=>!inventory[store].includes(id))))throw Error('Server nepotvrdil úplný rozsah ověřovaných místních identifikátorů.');
@@ -50,7 +63,7 @@ export function planWorkspaceReconciliation(previous,next,caches,inventory,manif
     }
     for(const record of caches[store]||[]){
       if(record._pending||record.pending){
-        if(workspaceCanKeepPending(store,record,next,manifest,legacyDiscipline))keep[store].push({...record,...record.ownerId?{ownerId:next.user.id}:{},...store==='serviceWork'?{id:next.user.id+'|'+record.jobId+(record.kind==='jobDiary'?'|diary|'+record.entryId:record.kind==='jobDiaryIndex'?'|diary':'')}:{},...store!=='records'&&store!=='serviceWork'?{discipline:record.discipline||record.payload?.discipline||legacyDiscipline}:{}});
+        if(workspaceCanKeepPending(store,record,next,manifest,legacyDiscipline))keep[store].push({...record,...record.ownerId?{ownerId:next.user.id}:{},...store==='serviceWork'?{id:serviceWorkRekey(record,next.user.id)}:{},...store!=='records'&&store!=='serviceWork'?{discipline:record.discipline||record.payload?.discipline||legacyDiscipline}:{}});
         else revoked.push({kind:store,record});
       }else if(manifest.allowed[store].includes(store==='serviceWork'?record.jobId:record.id))keep[store].push(record);
     }

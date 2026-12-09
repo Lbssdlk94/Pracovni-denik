@@ -1,5 +1,13 @@
 # Změny webové aplikace
 
+## 0.9.17 – Audit pracovních postupů, výkonu a synchronizace
+- Mobilní převzetí, výjezd a dokončení, aktuální materiál přenesený z jednoho záznamu; přehled pracovního dne na PC bez schovávání návštěv.
+- Kratší průvodce výkazy podle šablony, vyhledávání archivu a PDF i při nedostupném snímku.
+- Zrychlené katalogy, seznamy a sklad, průběžné vyhledávání, načítání nezávislých finančních a docházkových přehledů; celá fotografie účtenky na jeden krok.
+- Přehlednější pracovní akce, upozornění, upozornění na připojení a povolení zařízení. Úpravy uživatelského rozhraní nemění oprávnění.
+- Offline operace pro výkazy, čas a formuláře mají samostatné klíče při ověření pracovního prostoru. Odstraněny zbytečné databázové zápisy firemních politik a opakovaných připomínek.
+- Bez migrace schématu, importu dat nebo změny ikony. Produkční integrace a fyzický iPhone zůstávají samostatným ověřením.
+
 ## 0.9.16 – Sjednocení mobilního a desktopového vzhledu
 - Finance jako vzor: karty, světlé segmenty, zelená hlavní akce a kompaktní sekundární akce.
 - Sklady, materiál, ceníky, zakázky, evidence zákazníků, zahrad, poptávek, docházka, finance, tým, vozidla, výkazy, nastavení, asistent a komunikace dostaly cílené responzivní úpravy.
