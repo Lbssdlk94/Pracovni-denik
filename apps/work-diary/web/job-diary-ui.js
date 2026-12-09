@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=mobile-sections-v0912';
+import {getLocale} from './i18n.js?v=billed-time-v0913';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {pragueToday,jobDayLabel} from './job-schedule.js?v=mobile-sections-v0912';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';

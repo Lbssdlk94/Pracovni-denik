@@ -9677,5 +9677,13 @@ export const ROMANIAN_CATALOG={
  "Zobrazují se dříve evidované události dokončení, převzetí a nedokončené pokusy.": "Sunt afișate evenimentele de finalizare, preluare și încercările nefinalizate înregistrate anterior.",
  "Žádné evidované události.": "Niciun eveniment înregistrat.",
  "Žádost o upřesnění": "Solicitare de clarificare",
- "Přidat fotografii": "Adaugă o fotografie"
+ "Přidat fotografii": "Adaugă o fotografie",
+ "Důvod poslední úpravy:": "Motivul ultimei modificări:",
+ "Neplatné úpravy účtovaného času.": "Modificări nevalide ale timpului facturat.",
+ "Povinný při změně účtovaného času": "Obligatoriu la modificarea timpului facturat",
+ "Pracovník upravuje pouze vlastní účtovaný čas.": "Lucrătorul poate modifica doar propriul timp facturat.",
+ "Ruční úprava času čeká na kontrolu vedením.": "Modificarea manuală a timpului așteaptă verificarea conducerii.",
+ "Úprava účtovaného času": "Modificarea timpului facturat",
+ "Úpravy účtovaného času": "Modificări ale timpului facturat"
+
 };

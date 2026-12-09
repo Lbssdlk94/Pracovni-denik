@@ -76,6 +76,7 @@ export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){co
 function notificationTarget(row){
  const kind=row.kind,id=row.resource_id;
  if(kind==='dispatch_message')return {page:'dispatch',recordId:id};
+ if(kind==='job_status'&&row.event_key?.startsWith('billed-time:'+id+':')){const recordId=row.event_key.split(':')[2];if(/^[-a-zA-Z0-9_]{1,100}$/.test(recordId))return {page:'jobs',jobId:id,filter:'forms',recordId};}
  if(kind.startsWith('job_'))return {page:'jobs',jobId:id};
  if(kind==='vehicle_deadline')return {page:'vehicles',recordId:id};
  if(kind.startsWith('inquiry_'))return {page:'inquiries',recordId:id};

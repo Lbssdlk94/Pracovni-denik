@@ -1,5 +1,10 @@
 # Změny webové aplikace
 
+## 0.9.13 – Úprava účtovaného času technikem
+- Technik upravuje vlastní účtovaný čas s povinným důvodem, bez změny skutečného času a docházky.
+- Vedení vidí změny v historii a upozornění s odkazem na výkaz; vlastní opravy také zanechají audit.
+- Zachována revize podpisů, oprávnění, historické záznamy a předvyplnění. Bez migrací.
+
 ## 0.9.12 – Rozbalovací zakázky pro všechny role na mobilu
 - V denním přehledu, seznamu a kalendáři jsou hotové a čekající zakázky sbalené pro všechny role pouze na telefonu.
 - Desktop zachovává běžný seznam; oprávnění zůstávají beze změn.
