@@ -1,4 +1,4 @@
-import {MATERIAL_COLUMNS,materialMapping,materialImportPreview,materialExportRows,materialCsvExport,catalogPrice,materialCategorySuggestions} from './material-import-model.js?v=catalog-v082';
+import {MATERIAL_COLUMNS,materialMapping,materialImportPreview,materialExportRows,materialCsvExport,catalogPrice,materialCategorySuggestions} from './material-import-model.js?v=material-import-year-v0918';
 import {readMaterialSpreadsheet,materialXlsx} from './material-spreadsheet.js?v=catalog-v082';
 import {materialMoney} from './material-model.js?v=catalog-v082';
 export const MATERIAL_CATEGORY_TEMPLATES={irrigation:['Potrubí a hadice','Tvarovky a spojky','Postřikovače','Trysky','Ventily','Čerpací technika','Filtrace','Řídicí jednotky','Senzory','Elektroinstalace','Kapková závlaha','Spotřební materiál'],garden:['Rostliny a osiva','Hnojiva','Substráty a zemina','Mulčovací materiál','Travní koberce','Obrubníky','Zahradní materiál','Spotřební materiál']};
