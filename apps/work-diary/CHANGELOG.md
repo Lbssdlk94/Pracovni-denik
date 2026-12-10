@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 0.9.18 – Detail materiálu a katalog podle roku
+- Detail materiálu obsahuje fotografii, odkazy a skutečné PDF přílohy; QR a čárový kód otevře přímo detail.
+- Rok katalogu 2026/2027; dosavadní položky bez roku jsou 2026, žádná data se nemažou.
+- Import katalogu Meandr je samostatný úkol.
+- Bez migrace schématu.
+
 ## 0.9.17 – Audit pracovních postupů, výkonu a synchronizace
 - Mobilní převzetí, výjezd a dokončení, aktuální materiál přenesený z jednoho záznamu; přehled pracovního dne na PC bez schovávání návštěv.
 - Kratší průvodce výkazy podle šablony, vyhledávání archivu a PDF i při nedostupném snímku.
