@@ -1,5 +1,5 @@
 import {mountChecklistProgress} from './checklist-progress-ui.js?v=workflow-v099';
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {downloadFormPDF} from './forms-pdf.js?v=audit-v0917';
 import {bindDialogBack} from './view-back-stack.js';
 import {completionColor} from './job-completion-model.js?v=completion-v1';

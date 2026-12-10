@@ -3,11 +3,11 @@ import {createStockUI} from './stock-ui.js?v=audit-v0917';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {createReleaseNotes} from './release-notes.js?v=material-detail-v0918';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=material-detail-v0918';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=material-detail-v0918';
+import {mountLanguageControls} from './i18n.js?v=startup-import-v0919';
 import {createCompaniesUI} from './companies-ui.js?v=audit-v0917';
 import {createFormsUI} from './forms-ui.js?v=audit-v0917';
 import {createDispatchUI} from './dispatch-ui.js?v=audit-v0917';
@@ -36,7 +36,7 @@ import {createDevicePermissionsUI} from './device-permissions-ui.js?v=audit-v091
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=mobile-layout-v0911';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=mobile-layout-v0911';
-import {createMaterialsUI} from './materials-ui.js?v=material-detail-v0918';
+import {createMaterialsUI} from './materials-ui.js?v=startup-import-v0919';
 import {createReminderSettingsUI} from './reminder-settings-ui.js?v=audit-v0917';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {createSubscriptionsUI} from './subscriptions-ui.js?v=audit-v0917';
@@ -58,7 +58,7 @@ import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1'
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=audit-v0917';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
-import * as db from './cloud.js?v=audit-v0917';
+import * as db from './cloud.js?v=startup-import-v0919';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
 import {preparePhoto,annotatedPhoto,download,blobToDataURL} from './export.js?v=workspace-roles-v1';
 
@@ -580,7 +580,7 @@ async function start(){
  clearTimeout(startupRetryTimer);startupRetryTimer=null;
  const platformInvite=new URLSearchParams(location.hash.slice(1)).get('platform-invite');if(platformInvite){app.innerHTML='<div class="loading">Ověřuji firemní pozvánku…</div>';try{await db.request('/api/platform-invitation',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:platformInvite})});history.replaceState(null,'',location.pathname+location.search);}catch(e){if(e.status===401){app.innerHTML='<main class="login-page"><h1>Pozvánka do firmy</h1><p>Přihlaste se účtem, na který byla pozvánka vystavena.</p><a class="btn primary" target="_top" href="/signin-with-chatgpt?returnTo='+encodeURIComponent('/#platform-invite='+platformInvite)+'">Přihlásit se</a></main>';}else startupError(e);return;}}const access=new URLSearchParams(location.hash.slice(1)).get('access');if(access){jobsUI.clear();sessionGeneration++;sessionInfo=null;clearURLs();await accessUI.open(access);return;}if(new URLSearchParams(location.search).get('login')==='1'){showLogin();return;}
  const generation=++sessionGeneration;
- app.innerHTML='<div class="loading" role="status">Ověřuji přístup do vašeho závlahového deníku…</div>';
+ app.innerHTML='<main class="login-page" aria-busy="true"><img src="./work-diary-mark.svg?v=green-icon-v1" alt="" width="64" height="64"><h1>Pracovní deník</h1><p class="loading" role="status">Otevírám pracovní deník…</p></main>';
  try{
   sessionInfo=await db.connect();if(generation!==sessionGeneration)return;page=new URLSearchParams(location.search).has('drive')?'settings':landingPage();
   app.querySelector('.loading').textContent=page==='overview'?'Otevírám pracovní přehled…':page==='attendance'?'Otevírám docházku…':'Načítám vaše zahrady…';
@@ -695,7 +695,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=material-detail-v0918').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=startup-import-v0919').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

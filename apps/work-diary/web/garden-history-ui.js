@@ -1,5 +1,5 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';

@@ -1,5 +1,5 @@
 import {jobCalendarDates} from './job-list-cache.js?v=audit-v0917';
-import {getLocale,translate} from './i18n.js?v=audit-v0917';
+import {getLocale,translate} from './i18n.js?v=startup-import-v0919';
 import {showTimeConflict} from './time-conflict-ui.js?v=audit-v0917';
 import {mountJobTranslation} from './job-translation-ui.js?v=audit-v0917';
 import {openJobArrival} from './job-arrival-ui.js?v=audit-v0917';

@@ -1,4 +1,4 @@
-import {mountLanguageControls} from './i18n.js?v=audit-v0917';
+import {mountLanguageControls} from './i18n.js?v=startup-import-v0919';
 import {createPasswordUI} from './local-auth-ui.js?v=audit-v0917';
 import {DEFAULT_APP_NAME} from './app-brand.js?v=app-brand-v2';
 export function createAccessUI({app,esc,db,onReady,onBeforeSwitch=async()=>{}}){

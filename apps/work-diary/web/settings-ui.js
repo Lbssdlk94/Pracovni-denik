@@ -1,4 +1,4 @@
-import {getLanguage} from './i18n.js?v=audit-v0917';
+import {getLanguage} from './i18n.js?v=startup-import-v0919';
 import {FEATURE_OPTIONS,DEFAULT_FEATURES,featureEnabled,FEATURE_GROUPS,featureGroup,PROFESSION_SECTIONS,professionFeatureKeys,licensedFeature} from './features.js?v=fleet-photo-v1';
 export function settingsPage(session,{embedded=false}={}){
  const editable=session.permissions.manage;

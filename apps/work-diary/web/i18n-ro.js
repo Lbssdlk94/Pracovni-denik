@@ -4037,6 +4037,7 @@ export const ROMANIAN_CATALOG={
  "Ověřuji a nahrávám šifrovaný balíček…": "Se verifică și se încarcă un pachet criptat...",
  "Ověřuji a odesílám změnu…": "Se validează și se trimite modificarea...",
  "Ověřuji firemní pozvánku…": "Se verifică o invitație corporativă...",
+ "Otevírám pracovní deník…": "Se deschide jurnalul de lucru...",
  "Ověřuji přístup do vašeho závlahového deníku…": "Se verifică accesul la jurnalul de irigare...",
  "Ověřuji změněný přístup a zabezpečuji neodeslanou práci…": "Validarea accesului modificat și securizarea lucrărilor netrimise...",
  "Ověřuji…": "Se verifică...",

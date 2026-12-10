@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {attendanceControlsMarkup,attendanceIssueLabels,payrollMarkup,bindAttendanceV087} from './attendance-v087-ui.js?v=attendance-v087';
 import {attendanceMonthMarkup,attendanceMonthModel,attendanceBreaksForDay} from './attendance-month.js?v=attendance-v087';
 import {attendanceLocal,attendanceInstant,attendanceDayBounds,attendanceDuration,attendanceHours,attendanceOverview} from './attendance-model.js?v=workspace-roles-v1';

@@ -7,7 +7,7 @@ import {FORM_FIELD_TYPES,FORM_KINDS,CHECKLIST_PROOFS,normalizeFormTemplate,formQ
 import {createMaterialPicker} from './material-picker.js?v=audit-v0917';
 import {attachFormDraft} from './form-drafts.js?v=draft-recovery-v1';
 import {bindDialogBack} from './view-back-stack.js';
-import {translate,getLanguage} from './i18n.js?v=audit-v0917';
+import {translate,getLanguage} from './i18n.js?v=startup-import-v0919';
 import {downloadFormPDF} from './forms-pdf.js?v=audit-v0917';
 export function createFormsUI({db,esc,getSession,showModal,modal,toast,onMaterials=()=>{},onCompanies=()=>{},onPhotos=null}){
  let templates=[],templateCompany=null,templateJobKinds=[{id:'service',label:'Servis'},{id:'installation',label:'Realizace'},{id:'survey',label:'Zaměření'},{id:'blowout',label:'Zazimování'},{id:'maintenance',label:'Údržba zahrady'}],epoch=0;const documentsUI=createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument:async (record,back)=>{const data=await db.jobForms(record.jobId,true),fresh=data.documents.find(d=>d.id===record.id);if(!fresh)throw Error('Dokument nebyl nalezen.');await openDocument(fresh,data,back||(async()=>{modal.close();await bind();}));}});
