@@ -40,6 +40,32 @@ export async function handleMaterialCatalog(request,env,m,h){
   }
   items.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);return h.json({items:items.slice(0,200),categories:categories.filter(c=>allowed.includes(c.origin)||items.some(i=>i.categoryId===c.id)),nextCursor:items.length>200?items[199].id:null});
  }
+ const attachment=path.match(/^\/api\/materials\/catalog\/items\/([-\w]{1,110})\/documents\/([-\w]{1,80})$/);
+ if(attachment){
+  const {origin,id}=mcParse(attachment[1],h.fail),documentId=attachment[2],prefix=mcPrefix(origin);
+  const row=await db.prepare('SELECT * FROM '+prefix+'material_items WHERE id=? AND deleted=0').bind(id).first();
+  if(!row||!mcReadable(row,allowed))h.fail(404,'Materiál nebyl nalezen.');
+  const details=JSON.parse(row.catalog_details||'{}'),files=Array.isArray(details.documentFiles)?details.documentFiles:[],previous=files.find(f=>f.id===documentId);
+  if(request.method==='GET'){
+   if(!previous)h.fail(404,'Dokument nebyl nalezen.');
+   const object=await env.BUCKET.get(previous.key);if(!object)h.fail(404,'Dokument nebyl nalezen.');
+   return new Response(object.body,{headers:{'content-type':'application/pdf','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(previous.name),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  }
+  if(request.method!=='PUT'||!manager||!mcWritable(row.catalog_company,allowed))h.fail(403,'Dokumenty materiálu upravuje správce.');
+  const version=Number(request.headers.get('x-material-version'));if(version!==row.version)h.fail(409,'Katalog se změnil. Obnovte položku.');
+  if(previous||files.length>=30)h.fail(409,'Dokument již existuje nebo je dosažen limit příloh.');
+  let name;try{name=decodeURIComponent(request.headers.get('x-material-document-name')||'').trim();}catch{h.fail(400,'Neplatný název dokumentu.');}
+  if(!name||name.length>160||/[\s\S]*[\r\n\u0000]/.test(name)||!name.toLowerCase().endsWith('.pdf'))h.fail(400,'Vyberte PDF s platným názvem.');
+  const chunks=[],reader=request.body?.getReader();let size=0;if(!reader)h.fail(400,'Vyberte PDF.');
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>10*1024*1024){await reader.cancel();h.fail(413,'Dokument smí mít nejvýše 10 MB.');}chunks.push(value);}
+  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+  if(size<8||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')h.fail(400,'Vyberte platný soubor PDF.');
+  const key='material-catalog/'+origin+'/'+id+'/documents/'+crypto.randomUUID(),next={...details,documentFiles:[...files,{id:documentId,name,size,key}]},now=Date.now(),snapshot={itemId:id,itemVersion:version+1,categoryId:details.categoryRef||row.category_id,name:row.name,sku:row.sku,unit:row.unit,priceMinor:row.price_minor,currency:row.currency};
+  await env.BUCKET.put(key,bytes);
+  const result=await db.batch([db.prepare(`UPDATE ${prefix}material_items SET catalog_details=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))`).bind(JSON.stringify(next),now,m.user_id,id,version,m.user_id),db.prepare(`INSERT OR IGNORE INTO ${prefix}material_item_revisions(id,item_id,item_version,snapshot,created_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ${prefix}material_items WHERE id=? AND version=? AND catalog_details=?)`).bind(id+':'+(version+1),id,version+1,JSON.stringify(snapshot),now,id,version+1,JSON.stringify(next))]);
+  if(!result[0].meta.changes){await env.BUCKET.delete(key);h.fail(409,'Katalog se změnil. Obnovte položku.');}
+  return h.json({ok:true,version:version+1,document:{id:documentId,name,size}});
+ }
  const photo=path.match(/^\/api\/materials\/catalog\/items\/([-\w]{1,110})\/photo$/);
  if(photo){const {origin,id}=mcParse(photo[1],h.fail),prefix=mcPrefix(origin),row=await db.prepare('SELECT * FROM '+prefix+'material_items WHERE id=? AND deleted=0').bind(id).first();if(!row||!mcReadable(row,allowed))h.fail(404,'Materiál nebyl nalezen.');const details=JSON.parse(row.catalog_details||'{}');
   if(request.method==='GET'){if(!details.photoKey)h.fail(404,'Fotografie nebyla nalezena.');const object=await env.BUCKET.get(details.photoKey);if(!object)h.fail(404,'Fotografie nebyla nalezena.');return new Response(object.body,{headers:{'content-type':details.photoType,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});}
