@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ownQrValue,appMaterialQr,unwrapAppMaterialCode,cachedMaterialCode,lookupMaterialCode,materialSearchFold,materialSearchIndex,meterUnit,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from '../web/material-scan-ui.js';
+import {ownQrValue,appMaterialQr,unwrapAppMaterialCode,cachedMaterialCode,lookupMaterialCode,materialSearchFold,materialSearchIndex,meterUnit,preferredMaterialWarehouse,preferredJobMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from '../web/material-scan-ui.js';
 const item={id:'mc_i_pipe',version:2,categoryId:'cat',active:true,name:'Potrubí',sku:'PIPE',unit:'m',priceMinor:10000,currency:'CZK',codes:[{type:'ean13',value:'0036000291452',key:'gtin:00036000291452'}]};
 const catalog={items:[item],categories:[{id:'cat',active:true}],codeLocations:[{id:'bin',type:'qr',value:'PD1:BIN:warehouse:bin',targetKind:'bin',warehouseId:'warehouse'}]};
 test('Stable app QR is intentional same-origin navigation; other URLs are only code text',()=>{
@@ -45,4 +45,16 @@ test('Catalogue search index matches Czech diacritics, manufacturer, category, i
  const index=materialSearchIndex(input),text=index.items.get(item.id).text;
  for(const term of ['pripojka','cerpaci','vyrobce','32 mm','0036000291452',ownQrValue(item.id)])assert.ok(text.includes(materialSearchFold(term)),term);
  assert.equal(index.categories.get('cat').active,true);assert.ok(index.items.get('legacy').text.includes('starsi polozka'));
+});
+
+
+test('Job material defaults to assigned crew, not the unrelated editing manager',()=>{
+ const rows=[{id:'manager',active:1,discipline:'irrigation',vehicle_id:'manager-car',responsible_id:'manager'},{id:'tech',active:1,discipline:'irrigation',vehicle_id:'tech-car',responsible_id:'tech'},{id:'other',active:1,discipline:'irrigation',vehicle_id:'other-car',responsible_id:'other'}];
+ const job={id:'job',discipline:'irrigation',assignedTo:'tech',assignedTos:['tech']},manager={id:'manager',role:'manager'};
+ assert.equal(preferredJobMaterialWarehouse(rows,job,manager,'manager-car'),'tech');
+ assert.equal(preferredJobMaterialWarehouse(rows,{...job,assignedTos:['tech','other']},manager,'manager-car'),'');
+ assert.equal(preferredJobMaterialWarehouse(rows,{...job,assignedTos:['tech','other']},{id:'tech',role:'worker'},'manager-car'),'tech');
+ assert.equal(preferredJobMaterialWarehouse(rows,{...job,vehicleId:'other-car'},manager,'manager-car'),'other');
+ assert.equal(preferredJobMaterialWarehouse(rows,{id:'job',discipline:'irrigation'},manager,'manager-car'),'');
+ assert.equal(preferredJobMaterialWarehouse([...rows,{...rows[1],id:'another-tech-stock'}],job,manager,'manager-car'),'');
 });
