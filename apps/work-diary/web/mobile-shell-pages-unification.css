@@ -130,3 +130,39 @@
   #assistant-root.is-open #assistant-page {left:var(--pd-sidebar-width,220px);right:0}
   #overview .overview-dashboard-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* A compact status light communicates actual connection/synchronization state,
+   not just browser connectivity; retain the descriptive accessible button label. */
+#app .top-status[data-connection] .dot {
+  width:10px;height:10px;box-sizing:border-box;flex:0 0 10px;border-radius:50%;
+  background:#377356;border:1px solid #377356;
+}
+#app .top-status:is([data-connection=loading],[data-connection=pending]) .dot {
+  background:#b66b13;border-color:#b66b13;
+}
+#app .top-status[data-connection=loading] .dot {
+  background:transparent;border:2px solid #b66b13;
+}
+#app .top-status:is([data-connection=offline],[data-connection=error]) .dot {
+  background:#b43740;border-color:#b43740;border-radius:3px;
+}
+#app .top-status[data-connection=offline] .dot {
+  height:4px;border-radius:1px;
+}
+
+/* Keep recurrent device warnings visibly actionable without covering the day's
+   schedule. First-time setup, actual permission checks and exception flow stay full. */
+#app .device-permissions.worker-device-compact {
+  margin-bottom:12px;padding:12px;border-radius:16px;
+}
+#app .device-permissions.worker-device-compact > :not(.device-permissions-head):not(.device-compact-status) {
+  display:none;
+}
+#app .device-permissions.worker-device-compact .device-permissions-head {align-items:center;gap:8px}
+#app .device-permissions.worker-device-compact .device-permissions-head h2 {font-size:16px;line-height:1.3;margin:2px 0}
+#app .device-permissions.worker-device-recurring [data-device-expand] {
+  display:block;min-height:44px;max-width:48%;white-space:normal;flex-shrink:0;
+}
+#app .device-permissions.worker-device-compact .device-compact-status {
+  margin:4px 0 0;color:var(--pd-muted);font-size:13px;font-weight:600;
+}

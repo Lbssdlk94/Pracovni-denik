@@ -26,3 +26,18 @@ test('Staff have a leave shortcut inside the daily and monthly summary, followed
   const html=ui.markup(),counter=html.match(/<section class="attendance-counters"[\s\S]*?<\/section>/)[0];assert.match(counter,/Dnes odpracováno/);assert.match(counter,/Tento měsíc/);assert.match(counter,/data-attendance-leave-request/);assert.match(counter,/2 h 00 min/);assert.match(html,/Moje žádosti o volno/);assert.doesNotMatch(html,/Právě v práci|Schválit opravu/);
  }finally{globalThis.document=previous;}
 });
+
+test('Monthly attendance starts independent requests together; a failed leave summary does not hide attendance',async t=>{
+ t.mock.method(globalThis,'setInterval',()=>0);
+ const previous=globalThis.document;globalThis.document={querySelector(){return null;}};
+ try{
+  let finishBase;const base=new Promise(resolve=>{finishBase=resolve;}),paths=[];
+  const ui=createAttendanceUI({db:{request(path){paths.push(path);if(path.startsWith('/api/attendance?'))return base;if(path.includes('/availability'))return Promise.reject(new Error('Fixture unavailable'));return Promise.resolve({});}},esc:String,getSession:()=>({user:{id:'owner-id',role:'owner'},permissions:{manage:true}})});
+  const flight=ui.refresh();
+  assert.equal(paths.length,4,'All four independent reads should be in flight before the core response arrives');
+  finishBase({canManage:true,employees:[],shifts:[],summary:[],corrections:[],pendingCorrections:[],presence:[{userId:'technician',userName:'Zkušební technik',startAt:Date.now()}]});
+  await flight;
+  assert.match(ui.markup(),/Zkušební technik/);
+  assert.match(ui.markup(),/Volno se nepodařilo načíst/);
+ }finally{globalThis.document=previous;}
+});

@@ -17,11 +17,23 @@ export function unwrapAppMaterialCode(raw,base=globalThis.location?.href){
 function parsedCode(type,value){try{return normalizeMaterialCode(type||'other',value,{strict:false});}catch{return null;}}
 function match(a,b){return !!a&&!!b&&materialCodeMatches(a,b);}
 export function catalogCodeSearchText(item){
- return [...(item.codes||[]).map(c=>c.value),...(item.identifiers||[]).map(c=>c.value),ownQrValue(item.id),materialLabelCode(item.id)].join(' ');
+ let label='';try{label=materialLabelCode(item.id);}catch{/* Older fixture/local rows may not have a scoped label ID. */}
+ return [...(item.codes||[]).map(c=>c.value),...(item.identifiers||[]).map(c=>c.value),ownQrValue(item.id),label].join(' ');
+}
+// Build the catalogue search text only when a catalogue snapshot changes. In
+// the field the same hundreds of items are searched after each keystroke.
+export const materialSearchFold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('cs-CZ').trim();
+export function materialSearchIndex(catalog){
+ const categories=new Map((catalog?.categories||[]).map(c=>[c.id,c]));
+ return {categories,items:new Map((catalog?.items||[]).map(item=>[item.id,{
+  item,name:materialSearchFold(item.name),
+  text:materialSearchFold([item.name,item.sku,item.manufacturer,item.variant,categories.get(item.categoryId)?.name,catalogCodeSearchText(item)].filter(Boolean).join(' '))
+ }]))};
 }
 export function cachedMaterialCode(catalog,value,format,{warehouseId='',stock=null}={}){
  value=unwrapAppMaterialCode(value);const code=parsedCode(format,value);if(!code)return {status:'unknown',code:{value,type:format||'other'}};
- const items=(catalog?.items||[]).filter(i=>i.active!==false&&(!catalog.categories||catalog.categories.some(c=>c.id===i.categoryId&&c.active!==false)));
+ const activeCategories=catalog?.categories?new Set(catalog.categories.filter(c=>c.active!==false).map(c=>c.id)):null;
+ const items=(catalog?.items||[]).filter(i=>i.active!==false&&(!activeCategories||activeCategories.has(i.categoryId)));
  const matches=[];
  // A label known to conflict on the last authoritative refresh must not bind offline.
  if(/^PDL\d{14}$/.test(value)&&items.some(i=>(i.codes||[]).some(c=>c.generated&&c.value===value&&c.labelConflict)))return {status:'ambiguous',code,matches:[],offline:true};

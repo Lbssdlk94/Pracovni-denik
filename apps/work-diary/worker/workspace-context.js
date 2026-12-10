@@ -11,7 +11,21 @@ export async function workspaceRequestContext(env,request,member,all=false){
  const workspace=await env.DB.prepare("SELECT id FROM workspaces WHERE state IN ('active','read_only') LIMIT 1").first();if(!workspace)return env;
  const local=await localCompanyContext(env,request,member);if(local){
   const policy=await tenantFeaturePolicy(env,normalizeFeatures(JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key='features'").first())?.value||'null')));
-  for(const context of local.contexts){context._workspaceLicenseActive=policy.license?.active??true;await env.DB.prepare('UPDATE workspace_organization_policies SET active=?,expires_at=?,features=?,max_users=?,checked_at=? WHERE organization_id=?').bind(Number(policy.license?.active??true),policy.license?.expiresAt||Date.now()+300000,JSON.stringify(policy.features),policy.license?.maxUsers||100,Date.now(),context.WORKSPACE_ORGANIZATION_ID).run();}
+  // Normal reads must not rewrite both company policies every time. Read the
+  // current authoritative state and retain the short unlicensed lease only
+  // while its remaining validity is sufficient. Explicit licence expiry or
+  // feature changes are still applied on the very next request.
+  const now=Date.now(),active=Number(policy.license?.active??true),licensedExpiry=policy.license?.expiresAt||null,features=JSON.stringify(policy.features),maxUsers=policy.license?.maxUsers||100;
+  const rows=(await env.DB.prepare("SELECT organization_id,active,expires_at,features,max_users FROM workspace_organization_policies WHERE organization_id IN ('local-irrigation','local-garden')").all()).results;
+  const updates=[];
+  for(const context of local.contexts){
+   context._workspaceLicenseActive=!!active;
+   const row=rows.find(r=>r.organization_id===context.WORKSPACE_ORGANIZATION_ID);
+   const expiryCurrent=licensedExpiry?row?.expires_at===licensedExpiry:row?.expires_at>now+60000&&row.expires_at<=now+300000;
+   if(row&&row.active===active&&expiryCurrent&&row.features===features&&row.max_users===maxUsers)continue;
+   updates.push(env.DB.prepare('UPDATE workspace_organization_policies SET active=?,expires_at=?,features=?,max_users=?,checked_at=? WHERE organization_id=?').bind(active,licensedExpiry||now+300000,features,maxUsers,now,context.WORKSPACE_ORGANIZATION_ID));
+  }
+  if(updates.length)await env.DB.batch(updates);
   return all?local.contexts:local.selected;
  }
  const physical=(await env.DB.prepare("SELECT instance_id FROM installation_state WHERE singleton='primary'").first()).instance_id;

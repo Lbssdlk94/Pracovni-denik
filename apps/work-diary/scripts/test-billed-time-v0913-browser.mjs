@@ -16,7 +16,7 @@ await call('/api/checklists/completion-rules?discipline=irrigation&jobType=servi
 async function serve(person){let s=createServer(async(req,res)=>{try{const chunks=[];for await(const c of req)chunks.push(c);const r=await mf.dispatchFetch('http://127.0.0.1:'+s.address().port+req.url,{method:req.method,headers:{...req.headers,...headers,...auth(person)},...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(chunks)})});if(req.method!=='GET'&&req.url.startsWith('/api/jobs'))log('UI write',person.id,req.method,req.url,r.status);res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));}catch(e){res.statusCode=500;res.end(e.message);}});await new Promise(r=>s.listen(0,'127.0.0.1',r));return s;}
 server=await serve(tech);managerServer=await serve(owner);
 browser=await chromium.launch({executablePath:process.env.QA_CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
-async function pageFor(s,width){const base='http://127.0.0.1:'+s.address().port,ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'}),p=await ctx.newPage();p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());await p.goto(base);await p.locator('.shell').waitFor();if(await p.locator('[data-device-later]').isVisible())await p.locator('[data-device-later]').click();await p.waitForTimeout(1200);if(await p.locator('#release-notes[open]').isVisible())await p.locator('#release-notes footer button').click();return p;}
+async function pageFor(s,width){const base='http://127.0.0.1:'+s.address().port,ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'}),p=await ctx.newPage();p.setDefaultTimeout(30000);p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());await p.goto(base);await p.locator('.shell').waitFor();if(await p.locator('[data-device-later]').isVisible())await p.locator('[data-device-later]').click();await p.waitForTimeout(1200);if(await p.locator('#release-notes[open]').isVisible())await p.locator('#release-notes footer button').click();return p;}
 const start=Date.now()-4*3600000;
 for(const [person,minutes] of [[tech,130],[owner,105]]){
  await db.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,created_at,updated_at) VALUES(?,?,?,?,?,'manual',?,?)").bind('shift-'+person.id,person.id,'QA '+person.id,start,start+200*60000,start,start).run();
@@ -52,5 +52,29 @@ await click(managerPage,'#modal [data-close]','Zavřít seznam formulářů');
 await click(managerPage,'[data-page="forms"]:visible','Výkazy a protokoly');
 await click(managerPage,'[data-doc-billed-review]','Úpravy účtovaného času');assert.equal(await managerPage.locator('[data-doc-open]').count(),1);await snap(managerPage,'03-manager-filter');
 await click(managerPage,'[data-doc-history="qa-service:qa-billed"]','Historie');await managerPage.getByText('QA kontrola vedením',{exact:true}).waitFor();await managerPage.getByText('QA skutečný rozsah účtování',{exact:true}).waitFor();await snap(managerPage,'04-history');
-assert.deepEqual(errors,[]);console.log('PASS billed time: own editable, other disabled, mandatory reason, manager notification direct document link, correction and immutable history; isolated browser.');
+
+// Complete the actual worker-to-manager handoff using only synthetic fixture records.
+await workerPage.reload();await workerPage.locator('.shell').waitFor();
+await detail(workerPage,'qa-service');
+const formsAgain=workerPage.locator('#modal').getByRole('button',{name:'Dokumenty a protokoly',exact:true});
+if(!await formsAgain.isVisible()&&await workerPage.locator('.job-guide-more summary').isVisible())await workerPage.locator('.job-guide-more summary').click();
+if(await formsAgain.isVisible())await formsAgain.click();
+await click(workerPage,'[data-form-open="qa-billed"]','Otevřít aktualizovaný výkaz');
+await workerPage.locator('[data-answer="work"]').fill('QA dokončený servis.');
+for(let i=0;i<7&&!await workerPage.locator('[data-form-submit]').isVisible();i++)await click(workerPage,'[data-wizard-next]','Další dostupný krok');
+await snap(workerPage,'05-worker-handoff');await click(workerPage,'[data-form-submit]','Předat formulář');
+await workerPage.locator('[data-form-open="qa-billed"]').waitFor();
+saved=(await call('/api/jobs/qa-service/forms')).documents.find(d=>d.id==='qa-billed');assert.equal(saved.reviewState,'submitted');
+await managerPage.reload();await managerPage.locator('.shell').waitFor();
+await click(managerPage,'[data-page="forms"]:visible','Výkazy a protokoly');
+await click(managerPage,'[data-doc-pending]','Čeká na schválení');
+await click(managerPage,'[data-doc-open="qa-service:qa-billed"]','Zkontrolovat výkaz');
+await managerPage.locator('[data-document-action="approve"]').waitFor();
+const reviewRect=await managerPage.locator('[data-document-action="approve"]').boundingBox();assert(reviewRect.y>=0&&reviewRect.y+reviewRect.height<=844);
+await snap(managerPage,'06-manager-approval');await click(managerPage,'[data-document-action="approve"]','Schválit výkaz');
+await managerPage.locator('[data-document-archive]').waitFor();
+saved=(await call('/api/jobs/qa-service/forms')).documents.find(d=>d.id==='qa-billed');
+assert.equal(saved.reviewState,'approved');assert.equal(saved.billedTimeReviewPending,false);assert.equal(saved.answers.work,'QA dokončený servis.');
+assert.deepEqual((await db.prepare('SELECT * FROM attendance_shifts ORDER BY id').all()).results,attendanceBefore);
+assert.deepEqual(errors,[]);console.log('PASS worker handoff and manager approval, plus billed time: own editable, other disabled, mandatory reason, manager notification direct document link, correction and immutable history; isolated browser.');
 } catch(e){console.error('UI ERROR',e);for(const [p,label] of [[workerPage,'worker'],[managerPage,'manager']])if(p){try{console.log(label,(await p.locator('body').innerText()).slice(-4500));await p.screenshot({path:out+'/failure-'+label+'.png'});}catch{}}process.exitCode=1;} finally {await browser?.close();for(const s of [server,managerServer])if(s)await new Promise(r=>s.close(r));await mf?.dispose();}

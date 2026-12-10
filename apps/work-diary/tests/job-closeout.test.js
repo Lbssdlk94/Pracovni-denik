@@ -86,3 +86,20 @@ test('Manager review queue includes pending and returned reports, then 100% work
   assert.deepEqual((await queue()).jobs,[]);
  }finally{f.env.sqlite.close();}
 });
+
+test('Daily closeout captures the common material summary once, preserves prior reports, and creates no consumption',async()=>{
+ const f=await setup();
+ try{
+  const source={stockDocumentId:'service:a',materials:[{name:'QA potrubí',quantity:5,unit:'m'}],confirmed:false};
+  f.env.sqlite.prepare("INSERT INTO settings(key,value,version) VALUES('document-source:a',?,1)").run(JSON.stringify(source));
+  let current=await f.call('/api/jobs/a/closeout',people.worker);
+  assert.deepEqual(current.materialSummary,{text:'QA potrubí 5 m',count:1});
+  let saved=await f.submit('summary-one',{questionnaireVersion:3,answers:{extra:'no'},material:'stale local data'});
+  assert.equal(saved.http,200,JSON.stringify(saved));assert.equal(saved.entries[0].material,'QA potrubí 5 m');assert.equal(saved.entries[0].materialScope,'job-summary');
+  const dates=(await f.current()).closeoutPendingDays;assert.deepEqual(dates,[saved.entries[0].date]);
+  f.env.sqlite.prepare("UPDATE settings SET value=?,version=2 WHERE key='document-source:a'").run(JSON.stringify({...source,materials:[{name:'QA potrubí',quantity:7,unit:'m'}]}));
+  current=await f.call('/api/jobs/a/closeout',people.worker);
+  assert.equal(current.materialSummary.text,'QA potrubí 7 m');assert.equal(current.entries[0].material,'QA potrubí 5 m');
+  assert.equal(f.env.sqlite.prepare('SELECT count(*) n FROM stock_consumptions').get().n,0);
+ }finally{f.env.sqlite.close();}
+});

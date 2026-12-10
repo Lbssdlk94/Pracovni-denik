@@ -20,3 +20,18 @@ test('The personal UI has no financial controls and discards a late response fro
   session={user:{id:'owner',role:'owner'},permissions:{manage:true},rolePreview:{active:true}};assert.match(ui.markup(),/V náhledu role se tato evidence nezobrazuje/);
  }finally{globalThis.window=previousWindow;globalThis.document=previousDocument;if(oldNavigator)Object.defineProperty(globalThis,'navigator',oldNavigator);else delete globalThis.navigator;}
 });
+
+test('Finance avoids the unused legacy summary; leave remains visible when availability is unavailable',async()=>{
+ const previousWindow=globalThis.window,previousDocument=globalThis.document,oldNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ globalThis.window={addEventListener(){}};globalThis.document={addEventListener(){},querySelector(){return null;}};Object.defineProperty(globalThis,'navigator',{configurable:true,value:{onLine:true}});
+ try{
+  const paths=[],session={user:{id:'owner',role:'owner'},permissions:{manage:true}};
+  const args={db:{async request(path){paths.push(path);if(path.includes('/availability'))throw Error('Fixture unavailable');if(path.includes('/options'))return {jobs:[],members:[],disciplineChoices:['irrigation']};if(path.includes('/office-finance'))return {manager:true,items:[],records:[],report:{}};return {records:[{id:'leave-fixture',kind:'leave',ownerId:'staff',ownerName:'Zkušební pracovník',status:'pending',data:{startAt:1800000000000,endAt:1800010000000,type:'personal'},version:1}]};}},getSession:()=>session,esc:String,showModal(){},modal:{querySelector(){return null;}},toast(){}};
+  const ui=createTeamOfficeUI(args);await ui.refresh();
+  assert.ok(!paths.some(p=>p.includes('/summary')),'Unrendered old summary must not delay finance');
+  const leave=createTeamOfficeUI({...args,context:'attendance'});await leave.refresh();
+  assert.match(leave.markup(),/Zkušební pracovník/);
+  assert.match(leave.markup(),/Volno se nepodařilo načíst/);
+  assert.doesNotMatch(leave.markup(),/Žádná schválená nepřítomnost v tomto období/);
+ }finally{globalThis.window=previousWindow;globalThis.document=previousDocument;if(oldNavigator)Object.defineProperty(globalThis,'navigator',oldNavigator);else delete globalThis.navigator;}
+});

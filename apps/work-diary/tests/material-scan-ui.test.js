@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ownQrValue,appMaterialQr,unwrapAppMaterialCode,cachedMaterialCode,lookupMaterialCode,meterUnit,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from '../web/material-scan-ui.js';
+import {ownQrValue,appMaterialQr,unwrapAppMaterialCode,cachedMaterialCode,lookupMaterialCode,materialSearchFold,materialSearchIndex,meterUnit,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from '../web/material-scan-ui.js';
 const item={id:'mc_i_pipe',version:2,categoryId:'cat',active:true,name:'Potrubí',sku:'PIPE',unit:'m',priceMinor:10000,currency:'CZK',codes:[{type:'ean13',value:'0036000291452',key:'gtin:00036000291452'}]};
 const catalog={items:[item],categories:[{id:'cat',active:true}],codeLocations:[{id:'bin',type:'qr',value:'PD1:BIN:warehouse:bin',targetKind:'bin',warehouseId:'warehouse'}]};
 test('Stable app QR is intentional same-origin navigation; other URLs are only code text',()=>{
@@ -38,4 +38,11 @@ test('Vehicle source prioritizes current authorized active warehouse and negativ
  lines=addScannedMaterialLine(lines,item,5,'vehicle');assert.equal(lines[0].quantity,15.25);
  assert.throws(()=>addScannedMaterialLine(lines,item,1,'central'));assert.throws(()=>addScannedMaterialLine(lines,{...item,version:3},1,'vehicle'));
  assert.throws(()=>addScannedMaterialLine(lines,item,1.0001,'vehicle'));
+});
+
+test('Catalogue search index matches Czech diacritics, manufacturer, category, identifiers and generated labels',()=>{
+ const input={categories:[{id:'cat',name:'Čerpací technika',active:true}],items:[{...item,name:'Přípojka závlahy',manufacturer:'Výrobce',variant:'32 mm'},{id:'legacy',categoryId:'cat',name:'Starší položka'}]};
+ const index=materialSearchIndex(input),text=index.items.get(item.id).text;
+ for(const term of ['pripojka','cerpaci','vyrobce','32 mm','0036000291452',ownQrValue(item.id)])assert.ok(text.includes(materialSearchFold(term)),term);
+ assert.equal(index.categories.get('cat').active,true);assert.ok(index.items.get('legacy').text.includes('starsi polozka'));
 });

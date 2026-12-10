@@ -85,3 +85,11 @@
  .job-payments-panel .actions>.primary{flex:1 1 100%}
  .job-payments-panel [data-job-payment-lines] fieldset{padding:12px;border-radius:14px;background:var(--pd-sage-soft);margin-bottom:8px}
 }
+
+/* File confirmation supports an uncropped photo with the same size limit. */
+[data-receipt-original]{min-height:44px;max-width:100%}
+@media(max-width:760px){
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .office-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .office-actions .btn{min-height:44px;white-space:normal;min-width:0}
+ #modal :is([data-receipt-editor],[data-advance-receipt-editor]) .office-actions [data-receipt-original]{grid-column:1/-1}
+}

@@ -1,5 +1,6 @@
 import {reopenJobCloseout} from './job-reopen.js';
 import {formRequiredPending} from './forms.js';
+import {documentSource} from './document-core.js';
 import {jobAssignedIds} from './assignments.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {timeState,timeCommands,timeBatch,timeAssertApplied} from './job-time.js';
@@ -12,6 +13,15 @@ export async function assertJobCloseoutReviewed(env,m,id,fail){
  const entries=(row.results||[]).map(r=>JSON.parse(r.value));
  if(entries.length&&(!['owner','administrator','admin'].includes(m.role)||entries.some(e=>['pending','returned'].includes(e.state))))fail(409,'Výkaz musí nejdříve zkontrolovat správce. Ukončení dnešní práce ponechá zakázku otevřenou.');
 }
+// Shared materials are a job-wide snapshot, not a second stock transaction or a
+// claim that all these quantities were consumed on a particular day.
+async function sharedMaterialSummary(env,job){
+ const source=await documentSource(env,job);
+ if(!source.version||source.ambiguous)return null;
+ const rows=(source.materials||[]).map(line=>[line.name,line.quantity,line.unit].filter(v=>v!==undefined&&v!==null&&v!=='').join(' ')).filter(Boolean);
+ let text=rows.join('\n');if(text.length>3900)text=text.slice(0,3900)+'…';
+ return {text,count:rows.length};
+}
 export async function handleJobCloseout(request,env,m,id,h){
  const {json,body,fail,validId,cleanText,expectedVersion}=h,scope=workspaceJobScope(),manager=['owner','administrator','admin'].includes(m.role),prefix=closeoutPrefix(id);
  const job=await env.DB.prepare(`SELECT j.* FROM jobs j WHERE j.id=? AND j.deleted=0 AND ${scope}`).bind(id,m.user_id).first();if(!job)fail(404,'Zakázka není dostupná.');
@@ -20,7 +30,7 @@ export async function handleJobCloseout(request,env,m,id,h){
   const report=await env.DB.prepare('SELECT date,work,material,material_items,notes,recommendations,photo_ids FROM service_reports WHERE job_id=?').bind(id).first();
   const diary=await env.DB.prepare('SELECT date,work,material,notes,next_step,photo_ids FROM job_diary_entries WHERE job_id=? AND created_by=? AND deleted_at IS NULL ORDER BY date DESC LIMIT 10').bind(id,m.user_id).all();
   const photos=await env.DB.prepare("SELECT id,name,created_at AS createdAt,'service' AS source FROM service_photos WHERE job_id=? AND status='ready'"+(h.features?.googleDrive!==false&&h.features?.drivePhotos!==false?" UNION SELECT id,original_name AS name,created_at AS createdAt,'drive' AS source FROM job_photos WHERE job_id=? AND status='complete'":"")).bind(id,...(h.features?.googleDrive!==false&&h.features?.drivePhotos!==false?[id]:[])).all();
-  const crew=[];for(const userId of jobAssignedIds(job)){const state=await timeState(env,userId);if(state.active?.jobId===id&&['work','break'].includes(state.active.kind)){const person=await env.DB.prepare('SELECT name FROM members WHERE user_id=?').bind(userId).first();crew.push({userId,name:person?.name||userId});}}return json({entries:await read(),serverNow:Date.now(),crew,report,diary:diary.results||[],photos:photos.results||[]});
+  const crew=[];for(const userId of jobAssignedIds(job)){const state=await timeState(env,userId);if(state.active?.jobId===id&&['work','break'].includes(state.active.kind)){const person=await env.DB.prepare('SELECT name FROM members WHERE user_id=?').bind(userId).first();crew.push({userId,name:person?.name||userId});}}return json({entries:await read(),serverNow:Date.now(),crew,report,materialSummary:await sharedMaterialSummary(env,job),diary:diary.results||[],photos:photos.results||[]});
  }
  if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Výkaz předává pracovník nebo správce.');
  const b=await body(request,30000);if(b?.action==='reopen'&&request.method==='POST')return reopenJobCloseout(env,m,job,b,h,read);if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'Neplatný výkaz.');const op=validId(b.operationId),key=prefix+(request.method==='PATCH'?validId(b.id):op),now=Date.now(),version=expectedVersion(b.version);
@@ -53,6 +63,7 @@ export async function handleJobCloseout(request,env,m,id,h){
   const version=b.questionnaireVersion,keys=version===3?['extra']:['material','extra','next'];
   if(![2,3].includes(version)||!b.answers||typeof b.answers!=='object'||keys.some(key=>!['yes','no'].includes(b.answers[key]))||version===3&&b.answers.next!==undefined&&!['yes','no'].includes(b.answers.next))fail(400,'Odpovězte na povinné otázky výběrem možnosti.');
   entry.questionnaireVersion=version;entry.answers=version===3?{extra:b.answers.extra,next:b.answers.next||'no'}:{material:b.answers.material,extra:b.answers.extra,next:b.answers.next};
+  if(version===3){const shared=await sharedMaterialSummary(env,job);if(shared){entry.material=shared.text;entry.materialScope='job-summary';entry.materialCount=shared.count;}}
   if(version===2&&b.answers.material==='no')entry.material='';if(entry.answers.extra==='no')entry.extra='';if(entry.answers.next==='no')entry.remaining='';
  }
  const submittedForms=(await env.DB.prepare("SELECT value FROM settings WHERE key>=? AND key<? AND json_extract(value,'$.day')=? AND json_extract(value,'$.state')='submitted'").bind('job-form:'+id+':','job-form:'+id+':~',entry.date).all()).results||[];entry.formIds=submittedForms.map(r=>JSON.parse(r.value).id);

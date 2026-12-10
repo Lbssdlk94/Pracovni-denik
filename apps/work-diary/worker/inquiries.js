@@ -246,10 +246,18 @@ async function listInquiries(env,m,h,url){
  if(from){where.push('created_at>=?');args.push(Date.parse(from+'T00:00:00Z')||0);}
  if(to){where.push('created_at<?');args.push((Date.parse(to+'T00:00:00Z')||0)+86400000);}
  const q=cleanText(url.searchParams.get('q')||'',120);
- if(q){const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';where.push("(public_number LIKE ? ESCAPE '\\' OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern,pattern,pattern,pattern,pattern,pattern);}
+ if(q){const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';where.push("(public_number LIKE ? ESCAPE '\\' OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR trim(first_name||' '||last_name) LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern,pattern,pattern,pattern,pattern,pattern,pattern);}
  filterReferrer(url,h,where,args);
- const rows=await env.DB.prepare('SELECT inquiries.*,('+referrerSql+') AS referrer FROM inquiry_directory inquiries WHERE '+where.join(' AND ')+` ORDER BY CASE WHEN status='new' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).bind(...args).all();
- return {inquiries:(rows.results||[]).map(row=>dto(row))};
+ // A stable cursor preserves chronological order within the existing new-first grouping.
+ const rank="CASE WHEN status='new' THEN 0 ELSE 1 END",limitValue=url.searchParams.get('limit'),limit=limitValue===null?200:Number(limitValue),rawCursor=url.searchParams.get('cursor');
+ if(!Number.isSafeInteger(limit)||limit<1||limit>200)fail(400,'Neplatná velikost stránky poptávek.');
+ if(rawCursor){let cursor;try{cursor=JSON.parse(rawCursor);}catch{fail(400,'Neplatná stránka poptávek.');}
+  if(![0,1].includes(cursor?.rank)||!Number.isSafeInteger(cursor?.createdAt)||cursor.createdAt<0)fail(400,'Neplatná stránka poptávek.');validId(cursor.id);
+  where.push('('+rank+'>? OR ('+rank+'=? AND (created_at<? OR (created_at=? AND id>?))))');args.push(cursor.rank,cursor.rank,cursor.createdAt,cursor.createdAt,cursor.id);
+ }
+ const result=await env.DB.prepare('SELECT inquiries.*,('+referrerSql+') AS referrer FROM inquiry_directory inquiries WHERE '+where.join(' AND ')+' ORDER BY '+rank+',created_at DESC,id LIMIT ?').bind(...args,limit+1).all();
+ const rows=result.results||[],page=rows.slice(0,limit),last=page.at(-1);
+ return {inquiries:page.map(row=>dto(row)),nextCursor:rows.length>limit?JSON.stringify({rank:last.status==='new'?0:1,createdAt:last.created_at,id:last.id}):null};
 }
 async function readPhoto(env,m,fail,inquiryId,photoId){
  const row=await visible(env,m,inquiryId);if(!row) fail(404,'Fotografie nebyla nalezena.');

@@ -42,6 +42,13 @@ for(const width of [320,390,430,1440]){
     await filter.click();assert(!await archive.locator('[data-doc-state]').isVisible());
     const action=await archive.locator('[data-doc-open]').first().boundingBox();assert(action.height>=44);
   }
+  const search=archive.locator('[data-doc-search]');
+  await search.fill('zavlahy');assert.equal(await archive.locator('[data-doc-open]').count(),1);
+  await search.fill('neexistujici');assert.equal(await archive.locator('[data-doc-open]').count(),0);
+  assert(await archive.locator('.document-empty').isVisible());assert(await search.evaluate(el=>el===document.activeElement));
+  await search.fill('');assert.equal(await archive.locator('[data-doc-open]').count(),1);
+  assert(await search.evaluate(el=>el===document.activeElement));
+  await search.blur();
   await managerPage.screenshot({path:out+'/archive-'+width+'.png'});
   const templateDisclosure=managerPage.locator('#forms-admin').locator('..').locator('summary').first();
   if(await templateDisclosure.isVisible()){
@@ -59,14 +66,25 @@ for(const width of [320,390,430,1440]){
   assert(modal.scroll<=modal.width+2,JSON.stringify(modal));
   await managerPage.screenshot({path:out+'/report-'+width+'.png'});
   if(width<760){
-    // The material and signature steps remain reachable without changing data.
-    for(let n=0;n<7&&!await managerPage.locator('[data-signature]:visible').count();n++) await managerPage.locator('[data-wizard-next]').click();
+    // Working report has no photos or defects; only six useful steps.
+    // Stable material group ID preserves keyboard/scanning layout.
+    for(const [index,group] of ['0','1','material','5','6'].entries()){
+      assert.equal(await managerPage.locator('[data-form-document]').getAttribute('data-report-step'),group);
+      assert.match(await managerPage.locator('[data-wizard-label]').innerText(),new RegExp('^'+(index+1)+'/6'));
+      assert(!await managerPage.locator('[data-form-submit]').isVisible());
+      if(group!=='6')await managerPage.locator('[data-wizard-next]').click();
+    }
     const canvas=managerPage.locator('[data-signature]:visible').first();
     await canvas.waitFor();
     const bounds=await canvas.boundingBox();
     assert(bounds.width<=width-20&&bounds.height>40,JSON.stringify(bounds));
     await canvas.scrollIntoViewIfNeeded();
     await managerPage.screenshot({path:out+'/signature-'+width+'.png'});
+    await managerPage.locator('[data-wizard-next]').click();
+    assert.match(await managerPage.locator('[data-wizard-label]').innerText(),/^6\/6/);
+    assert(await managerPage.locator('[data-form-submit]').isVisible());
+    assert(await managerPage.locator('[data-wizard-next]').isDisabled());
+    await managerPage.screenshot({path:out+'/handoff-'+width+'.png'});
   }
   await managerPage.context().close();
 }

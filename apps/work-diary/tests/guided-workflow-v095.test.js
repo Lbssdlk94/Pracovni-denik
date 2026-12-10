@@ -15,7 +15,7 @@ test('guided detail reuses existing modules and protected final completion',()=>
 test('closeout shortcuts preserve draft and return to the same final step',()=>{
  const js=source('web/job-closeout-ui.js');
  for(const route of ['materials','payments','purchases'])assert.ok(js.includes('data-closeout-route="'+route+'"'));
- assert.match(js,/const state=\{fields:captureFormFields\(form\),photos:legacyPhotos,material\},resume=\(\)=>open\(job,\{onReturn,resumeState:state\}\);await draft.flush\(\)/);
+ assert.match(js,/const state=\{fields:captureFormFields\(form\),photos:legacyPhotos,material,previousPercent\},resume=\(\)=>open\(job,\{onReturn,resumeState:state\}\);await draft.flush\(\)/);
  assert.match(js,/if\(onReturnToJob\)await onReturnToJob\(job.id\)/);
  assert.match(js,/p.userId===who\?'checked disabled':''/);
 });

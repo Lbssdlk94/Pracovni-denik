@@ -18,7 +18,7 @@
 #job-edit-form :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--pd-forest); outline-offset:2px }
 #jobs :is(.jobs-calendar,.worker-job-section,.job-directory-row,.jobs-daily-empty) { border-radius:16px }
 #jobs #jobs-approval-filter { background:#235c8c; border-color:#235c8c; color:#fff }
-#jobs .jobs-searchbar .jobs-search input { padding-inline-start:38px }
+#jobs #jobs-query { padding-inline-start:38px!important; padding-left:38px!important }
 #jobs .job-directory-row { overflow-wrap:anywhere }
 #jobs .job-directory-row .job-directory-actions { flex-shrink:0 }
 #jobs .job-directory-row .job-directory-actions .btn { max-width:100%; white-space:normal }
@@ -125,6 +125,10 @@
  #jobs.manager-planning .jobs-view-switch { max-width:100%; margin:0 }
  #jobs.manager-planning .jobs-view-switch button { min-height:36px; padding:8px 12px }
  #jobs.manager-planning .jobs-searchbar { width:100%; max-width:none }
+ #jobs .timeline-scale { background:var(--pd-sage-soft); border-radius:12px; padding:4px; gap:4px }
+ #jobs .timeline-scale > button.btn { border:1px solid transparent; border-radius:10px; background:transparent!important; box-shadow:none; color:var(--pd-muted); min-height:36px }
+ #jobs .timeline-scale > button.btn[aria-pressed=true] { background:var(--pd-surface)!important; border-color:var(--pd-border-strong); color:var(--pd-forest); box-shadow:0 1px 4px rgb(23 63 58 / 10%) }
+
  #jobs.manager-planning .jobs-calendar-layout { grid-template-columns:minmax(300px,1fr) minmax(0,2.5fr); gap:16px }
  #jobs.manager-planning .jobs-calendar { max-width:none }
  #jobs.manager-planning :is(.jobs-table-wrap,.job-table-scroll,.jobs-timeline-scroll,.jobs-week-scroll) { width:100%; max-width:none; min-width:0; border-radius:16px }

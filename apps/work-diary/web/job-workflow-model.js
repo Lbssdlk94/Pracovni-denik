@@ -19,7 +19,9 @@ export function partitionWorkerJobs(jobs,{day='',today,team=false}={}){
   const ownWaiting=['pending','approved'].includes(own?.state);
   const futureVisit=!day&&[job.dueDate,job.dueEndDate,...(job.visits||[]).map(v=>v.date),...(job.dailySchedule||[]).map(v=>v.date),...(job.terms||[]).map(v=>v.date)].some(date=>date>reviewDate);
   const finishedWaiting=ownWaiting&&job.completionPercent===100&&(!job.dueDate||job.dueDate<=reviewDate)&&own.date<=reviewDate;
-  const teamWaiting=team&&job.closeoutPending>0&&!futureVisit;
+  // A previous day's unreviewed report must not hide a later scheduled visit.
+  // Old cached rows lack dates: keep the visit actionable until refreshed.
+  const teamWaiting=team&&job.closeoutPending>0&&!futureVisit&&(!day||(job.closeoutPendingDays||[]).includes(reviewDate));
   if(!ownActive&&(teamWaiting||job.serviceApproval==='pending'||ownWaiting&&!futureVisit&&(own.date===reviewDate||!day&&finishedWaiting)))review.push(job);
   else active.push(job);
  }

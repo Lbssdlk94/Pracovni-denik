@@ -30,3 +30,20 @@ test('Billed-time correction invalidates an earlier signature without changing s
  const original=d.answers.signature;d=(await save(e,d,{documentAction:'return',reviewReason:'QA oprava účtování'},people.owner)).document;d=(await save(e,d,{time:[{userId:people.worker.id,billedMinutes:45,reason:'QA důvod'}],submit:true})).document;
  assert.equal(d.reviewState,'signature');assert.equal(d.answers.signature,null);assert.equal(d.billedTimeReviewPending,true);const history=(await ok(await call(e,'/api/jobs/qa-doc/forms/signed-billed/history'))).revisions;assert.equal(history[0].answers.signature,original);assert.equal(history[0].time[0].billedMinutes,0);assert.equal(history.at(-1).time[0].billedMinutes,45);assert.equal(documentPublic(d).billedTimeChanges,undefined);assert.equal(documentPublic(d).time[0].reason,undefined);
  }finally{e.sqlite.close();}});
+
+test('Archived revision PDF can resolve its selected still-available photos without changing the revision',async()=>{
+ const e=await setup();try{
+  const at=Date.now(),insert=e.sqlite.prepare("INSERT INTO service_photos(id,job_id,object_key,mime_type,size,name,sha256,status,created_at,created_by) VALUES(?,'qa-doc',?,'image/png',10,?,?,'ready',?,?)");
+  insert.run('qa-selected','qa-selected-key','selected.png','test-hash',at,people.worker.id);
+  insert.run('qa-other','qa-other-key','other.png','test-hash',at,people.worker.id);
+  let d=await create(e,'photo-history','service');
+  d=(await save(e,d,{answers:{...d.answers,work:'QA test',photos:['qa-selected']}})).document;
+  const history=await ok(await call(e,'/api/jobs/qa-doc/forms/photo-history/history'));
+  assert(history.revisions.some(r=>r.answers.photos?.includes('qa-selected')));
+  assert.deepEqual(history.photos,[{id:'qa-selected',name:'selected.png',source:'service'}]);
+  e.sqlite.prepare("DELETE FROM service_photos WHERE id='qa-selected'").run();
+  const later=await ok(await call(e,'/api/jobs/qa-doc/forms/photo-history/history'));
+  assert.deepEqual(later.revisions,history.revisions);
+  assert.deepEqual(later.photos,[]);
+ }finally{e.sqlite.close();}
+});

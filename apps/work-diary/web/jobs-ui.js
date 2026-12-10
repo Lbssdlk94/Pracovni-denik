@@ -1,57 +1,57 @@
-import {jobCalendarDates} from './job-list-cache.js?v=mobile-sections-v0912';
-import {getLocale,translate} from './i18n.js?v=responsive-v0916';
-import {showTimeConflict} from './time-conflict-ui.js?v=responsive-v0916';
-import {mountJobTranslation} from './job-translation-ui.js?v=responsive-v0916';
-import {openJobArrival} from './job-arrival-ui.js?v=responsive-v0916';
+import {jobCalendarDates} from './job-list-cache.js?v=audit-v0917';
+import {getLocale,translate} from './i18n.js?v=audit-v0917';
+import {showTimeConflict} from './time-conflict-ui.js?v=audit-v0917';
+import {mountJobTranslation} from './job-translation-ui.js?v=audit-v0917';
+import {openJobArrival} from './job-arrival-ui.js?v=audit-v0917';
 import {mountJobVisits} from './job-visits-ui.js?v=close-controls-v57';
-import {createFormsUI} from './forms-ui.js?v=responsive-v0916';
+import {createFormsUI} from './forms-ui.js?v=audit-v0917';
 import {requestedWindowsFields,bindRequestedWindows,readRequestedWindows} from './job-request-ui.js?v=planning-v24';
 import {attendanceBeforeTravel} from './attendance-travel.js?v=attendance-controls-v1';
-import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-planner.js?v=responsive-v0916';
+import {jobMapPlannerMarkup,jobMapPeriod,moveJobMapPeriod} from './job-map-planner.js?v=audit-v0917';
 import {bindDialogBack,pushViewBack} from './view-back-stack.js';
 import {completionMiniMarkup} from './job-completion-model.js?v=completion-v1';
 import {openQuickJobNote} from './job-quick-note-ui.js?v=romanian-v47';
-import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=responsive-v0916';
+import {createJobCloseoutUI,closeoutBadge} from './job-closeout-ui.js?v=audit-v0917';
 import {assignmentFiles} from './job-attachments-ui.js?v=romanian-v47';
-import {mountJobInvoices} from './job-invoices-ui.js?v=responsive-v0916';
+import {mountJobInvoices} from './job-invoices-ui.js?v=audit-v0917';
 import {mountJobPayments} from './job-payments-ui.js?v=cash-handover-v0914';
 import {mountChecklistProgress,checklistMayFinish} from './checklist-progress-ui.js?v=workflow-v099';
-import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=responsive-v0916';
-import {createJobTimeUI} from './job-time-ui.js?v=responsive-v0916';
-import {jobCacheScope} from './job-list-cache.js?v=mobile-sections-v0912';
+import {jobCompletionMarkup,bindJobCompletion,canEditCompletion} from './job-completion-ui.js?v=audit-v0917';
+import {createJobTimeUI} from './job-time-ui.js?v=audit-v0917';
+import {jobCacheScope} from './job-list-cache.js?v=audit-v0917';
 import {StatusBadge,AvatarStack,StickyActionBar,OfflineBadge,VisitCard,VisitTime,Accordion,shortVisitDate,distinctWorkLabel} from './field-components.js?v=close-controls-v57';
-import {createJobDiaryUI} from './job-diary-ui.js?v=responsive-v0916';
+import {createJobDiaryUI} from './job-diary-ui.js?v=audit-v0917';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {featureEnabled} from './features.js?v=fleet-photo-v1';
-import {compareWorkJobs,partitionWorkerJobs,INCOMPLETE_REASONS,protocolBadge} from './job-workflow-model.js?v=mobile-sections-v0912';
+import {compareWorkJobs,partitionWorkerJobs,INCOMPLETE_REASONS,protocolBadge} from './job-workflow-model.js?v=audit-v0917';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {jobGardenAddress,jobAddressId} from './job-address-model.js?v=workspace-roles-v1';
 import {backlogMarkup} from './job-backlog-ui.js?v=romanian-v47';
-import {mountJobSideEditor} from './job-side-editor.js?v=responsive-v0916';
+import {mountJobSideEditor} from './job-side-editor.js?v=audit-v0917';
 import {enhanceJobComposer} from './job-composer.js?v=romanian-v47';
 import {enhanceJobEntryWizard} from './job-entry-wizard.js?v=planning-v24';
 import {planningFields,readPlanningFields,saveJobWithWarnings,scheduleText} from './planning-fields.js?v=planning-v24';
 import {termEditorMarkup,bindTermEditor,readTermPayload,scheduleBadge,scheduleMarkup} from './job-terms-ui.js?v=romanian-v47';
 import {planClock} from './planning-model.js?v=workspace-roles-v1';
-import {handoffSummary,createJobHandoffsUI,acceptJobHandoff,pendingJobHandoff} from './job-handoffs-ui.js?v=responsive-v0916';
+import {handoffSummary,createJobHandoffsUI,acceptJobHandoff,pendingJobHandoff} from './job-handoffs-ui.js?v=audit-v0917';
 import {shortJobAddress,moveJobDay,technicianWeekMarkup} from './job-mobile-model.js?v=technician-v26';
 import {addressNavigationLink,jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
-import {jobMapAddress,visibleJobMapJobs} from './job-map-model.js?v=mobile-sections-v0912';
-import {createJobMapUI} from './job-map-ui.js?v=responsive-v0916';
+import {jobMapAddress,visibleJobMapJobs} from './job-map-model.js?v=audit-v0917';
+import {createJobMapUI} from './job-map-ui.js?v=audit-v0917';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
-import {jobWorkloadMarkup} from './job-workload.js?v=responsive-v0916';
-import {createPlannerActions} from './job-planner-actions.js?v=mobile-sections-v0912';
-import {jobWeekDays,jobWeekMarkup} from './job-week-ui.js?v=responsive-v0916';
-import {jobTableMarkup,JOB_TABLE_COLUMNS} from './job-table-ui.js?v=mobile-sections-v0912';
-import {jobTimelineMarkup,bindTimelineInfo} from './job-timeline-ui.js?v=mobile-sections-v0912';
-import {moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=hotfix-v094';
+import {jobWorkloadMarkup} from './job-workload.js?v=audit-v0917';
+import {createPlannerActions} from './job-planner-actions.js?v=audit-v0917';
+import {jobWeekDays,jobWeekMarkup} from './job-week-ui.js?v=audit-v0917';
+import {jobTableMarkup,JOB_TABLE_COLUMNS} from './job-table-ui.js?v=audit-v0917';
+import {jobTimelineMarkup,bindTimelineInfo} from './job-timeline-ui.js?v=audit-v0917';
+import {moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=audit-v0917';
 import {ownCloseoutPending,travelMessage,travelSmsLink,travelArrivalLabel,jobProgressAction} from './job-travel.js?v=editable-forms-v28';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
-import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=mobile-sections-v0912';
-import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=responsive-v0916';
-import {createJobPhotosUI} from './job-photos-ui.js?v=responsive-v0916';
+import {pragueToday,moveJobMonth,jobMonthDays,jobMonthLabel,jobDayLabel,jobTimeLabel,scheduledJobTitle,groupScheduledJobs} from './job-schedule.js?v=audit-v0917';
+import {customerTelephone,customerContactMarkup} from './customers-ui.js?v=audit-v0917';
+import {createJobPhotosUI} from './job-photos-ui.js?v=audit-v0917';
 import {BUILTIN_JOB_KINDS} from './job-selection.js';
 const JOB_TYPES=Object.fromEntries(BUILTIN_JOB_KINDS.map(kind=>[kind.id,kind.label]));
 const JOB_STATES={planned:'Naplánováno',on_way:'Na cestě',in_progress:'Probíhá',done:'Hotovo',incomplete:'Nedokončeno'};
@@ -67,12 +67,12 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  const timeUI=createJobTimeUI({db,esc,getSession,toast,onChanged:async (id,{keepTimeClosed=false}={})=>{const position=modal.scrollTop;await load(false,true);await details(id,true,'overview');if(!keepTimeClosed)timeUI.open();modal.scrollTop=position;}});
  let completionController=null,detailSequence=0;
  const detailViews=new Map();
- let deferredPaint=false,timelineInfo=null,timelineScale='fit';
+ let deferredPaint=false,timelineInfo=null,timelineScale='working';
  const planner=createPlannerActions({db,esc,showModal,modal,toast,getSession,onInteractionEnd:()=>{if(deferredPaint){deferredPaint=false;paint(true);}},onSaved:async()=>{selection.clear();await load(false,true);}});
  let tableOptionsOpen=false,selection=new Set(),tableSort='date',tableDirection=1,tableColumns=['date','time','title','customer','assignee','status'],panel=null,panelJob=null,panelVersion=null,panelController=null;
  let absences=[],absenceError='';let backlogCounts=null,backlog=[],backlogTotal=0,backlogQuery='',backlogCursor=null,backlogOpen=true,backlogError='',reserve={bufferMinutes:0,version:0},backlogToken=0;
  const formsUI=createFormsUI({db,esc,getSession,showModal,modal,toast});
- const closeoutUI=createJobCloseoutUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true),onReturnToJob:async id=>{const latest=await fresh(id);if(latest)renderDetails(latest,true,'overview');},onForms:async(job,resume,step={})=>formsUI.openJob(job,resume,'finish',{templateId:step.templateId,materialStep:step.route==='materials'}),onChecklistNavigate:(job,step,resume)=>navigateChecklistStep(job,step,resume),onPhotos:async(job,resume)=>{const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');renderDetails(latest,true,'photos');closeoutPhotoReturn={id:job.id,resume};}});
+ const closeoutUI=createJobCloseoutUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true),onReturnToJob:async id=>{const latest=await fresh(id);if(latest)renderDetails(latest,true,'overview');},onForms:async(job,resume,step={})=>formsUI.openJob(job,resume,step.route==='materials'?'during':'finish',{templateId:step.templateId,materialStep:step.route==='materials'}),onChecklistNavigate:(job,step,resume)=>navigateChecklistStep(job,step,resume),onPhotos:async(job,resume)=>{const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');renderDetails(latest,true,'photos');closeoutPhotoReturn={id:job.id,resume};}});
  const handoffsUI=createJobHandoffsUI({db,esc,getSession,showModal,modal,toast,onSaved:()=>load(false,true)});
  try{const cols=JSON.parse(localStorage.getItem('zavlahy-job-columns')||'null');if(Array.isArray(cols)&&cols.includes('title'))tableColumns=JOB_TABLE_COLUMNS.map(c=>c[0]).filter(k=>cols.includes(k));}catch{}
  let closeoutPhotoReturn=null;
@@ -93,7 +93,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  modal.addEventListener('close',()=>{photosUI.clear();if(!modal.open&&modal.querySelector('[data-jobs-dialog]'))modal.innerHTML='';});
  const date=v=>v?v.split('-').reverse().join('. '):'Bez termínu';
  function clear(){openWorkerSections.clear();formsUI.clear();closeoutPhotoReturn=null;absences=[];absenceError='';fieldTabs.clear();detailSequence++;referenceNotice='';searchOpen=false;detailViews.clear();cacheInfo=null;timelineInfo?.destroy();timelineInfo=null;mapUI.clear();deferredPaint=false;timelineInfo?.destroy();timelineInfo=null;planner.cancelDrag();mapUI.dispose();closePanel(true);selection.clear();backlog=[];backlogCounts=null;backlogTotal=0;backlogQuery='';backlogToken++;photosUI.clear();diaryUI.clear();epoch++;data=null;upcoming=[];calendar=null;people=[];loading=false;error='';cursor=null;flight=null;if(modal.querySelector('[data-jobs-dialog]')){modal.close();modal.innerHTML='';}}
- function reconcile(){if(actorKey!==actor()){clear();actorKey=actor();view=preferredView();try{timelineScale=localStorage.getItem('zavlahy-timeline-scale:'+getSession()?.user.id)||'fit';backlogOpen=localStorage.getItem('zavlahy-planning-backlog:'+getSession()?.user.id)!=='closed';}catch{}if(!['fit','detail','close'].includes(timelineScale))timelineScale='fit';dailyDay=pragueToday();filtersOpen=false;state='all';protocolFilter='';attentionFilter='';jobType='';assignee='';query='';month=pragueToday().slice(0,7);selectedDay='';timelineDay=pragueToday();}}
+ function reconcile(){if(actorKey!==actor()){clear();actorKey=actor();view=preferredView();try{timelineScale=localStorage.getItem('zavlahy-timeline-scale:'+getSession()?.user.id)||'working';backlogOpen=localStorage.getItem('zavlahy-planning-backlog:'+getSession()?.user.id)!=='closed';}catch{}if(!['working','fit','detail','close'].includes(timelineScale))timelineScale='working';dailyDay=pragueToday();filtersOpen=false;state='all';protocolFilter='';attentionFilter='';jobType='';assignee='';query='';month=pragueToday().slice(0,7);selectedDay='';timelineDay=pragueToday();}}
  const canTravel=job=>tool('jobTravel')&&!!getSession()?.permissions.write&&!['done','incomplete'].includes(job.status)&&job.serviceApproval==='confirmed';
  const nextAction=job=>jobProgressAction(job,{canWrite:!!getSession()?.permissions.write,travelEnabled:tool('jobTravel')});
  const progressButton=(job,primary=false)=>{if(ownCloseoutPending(job))return '<span class="job-review-state" role="status">✓ '+(job.myCloseout?.state==='approved'?'Výkaz zkontrolován':'Výkaz předán · čeká na kontrolu')+'</span>';const action=nextAction(job);return action?`<button type="button" class="btn small${primary?' primary':''}" ${action.kind==='departure'?'data-job-depart':'data-job-progress'}="${esc(job.id)}" data-job-progress-from="${esc(job.status)}">${interfaceIcon(action.icon)}${action.label}</button>`:'';};
@@ -172,7 +172,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
  async function navigateChecklistStep(job,step,resume=null){
   const route=step.route||step.id,back=resume||(()=>details(job.id,true,'overview'));
   if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Opustit rozepsané změny a doplnit povinný krok?'))return;
-  if(['forms','checklist','materials'].includes(route)||['report','signature','inspection','cleanup','defects'].includes(step.id))return formsUI.openJob(job,back,'finish',{templateId:step.templateId,materialStep:route==='materials'||step.id==='materials'});
+  if(['forms','checklist','materials'].includes(route)||['report','signature','inspection','cleanup','defects'].includes(step.id))return formsUI.openJob(job,back,route==='materials'||step.id==='materials'?'during':'finish',{templateId:step.templateId,materialStep:route==='materials'||step.id==='materials'});
   if(route==='purchases'||step.id==='receipt'){document.dispatchEvent(new CustomEvent('open-checklist-purchases',{detail:{jobId:job.id,onReturn:back}}));return;}
   if(route==='photos'&&getSession()?.features?.drivePhotos===false)throw Error('Fotodokumentace není povolená.');
   const latest=await fresh(job.id);if(!latest)throw Error('Zakázku se nepodařilo obnovit.');
@@ -263,16 +263,16 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   const snapshot=(full||sourceSnapshot?.id===id?full||sourceSnapshot:[...(data||[]),...upcoming].find(j=>j.id===id));
   if(!online()&&modal.open&&modal.querySelector('[data-detail-job]')?.dataset.detailJob===id)return modal.querySelector('[data-detail-job]');
   if(!snapshot){let pending=null;if(modalOnly){showModal('Detail zakázky','<div data-jobs-dialog data-detail-loading role="status" aria-busy="true">Načítám zakázku…</div>');pending=modal.querySelector('[data-detail-loading]');}try{const job=await fresh(id);if(job&&sequence===detailSequence&&(!pending||pending.isConnected&&modal.open))return renderDetails(job,modalOnly,initialView);}catch(error){if(pending?.isConnected&&modal.open)modal.close();throw error;}return;}
-  const root=renderDetails(snapshot,modalOnly,initialView,true),status=root.querySelector('[data-detail-refresh]');status.hidden=false;if(online())root.querySelectorAll('.sticky-action-bar button,.job-detail-quick-actions button,.job-guide-actions button,.approval-panel button').forEach(b=>b.disabled=true);status.textContent=online()?'Aktualizuji údaje…':'Uložená kopie zakázky · změny stavu vyžadují připojení.';
+  const root=renderDetails(snapshot,modalOnly,initialView,true),status=root.querySelector('[data-detail-refresh]');status.hidden=false;if(online())root.querySelectorAll('.sticky-action-bar button,.job-detail-quick-actions button,.job-guide-actions button,.approval-panel button,[data-job-accept]').forEach(b=>b.disabled=true);status.textContent=online()?'Aktualizuji údaje…':'Uložená kopie zakázky · změny stavu vyžadují připojení.';
   if(!online()){const defects=root.querySelector('#job-garden-defects');if(defects)defects.textContent='';return root;}
   let interacted=false;const controller=new AbortController();for(const event of ['pointerdown','click','keydown','input','change'])modal.addEventListener(event,()=>interacted=true,{signal:controller.signal});for(const event of ['close','dialog-view-changing'])modal.addEventListener(event,()=>controller.abort(),{once:true,signal:controller.signal});
   fresh(id).then(job=>{
    if(!job||sequence!==detailSequence||who!==jobCacheScope(getSession())||!root.isConnected||!modal.contains(root))return;
    if(!interacted&&!photosUI.hasChanges()&&!diaryUI.hasChanges()&&!timeUI.hasChanges()&&!completionController?.hasChanges()){const top=modal.scrollTop;renderDetails(job,true,initialView||detailViews.get(id));modal.scrollTop=top;return;}
-   status.textContent='';status.hidden=true;root.querySelectorAll('.sticky-action-bar button,.job-detail-quick-actions button,.job-guide-actions button,.approval-panel button').forEach(b=>b.disabled=false);if(job.gardenId)gardenHistory?.()?.alert(root.querySelector('#job-garden-defects'),{gardenId:job.gardenId,jobId:job.id});
+   status.textContent='';status.hidden=true;root.querySelectorAll('.sticky-action-bar button,.job-detail-quick-actions button,.job-guide-actions button,.approval-panel button').forEach(b=>b.disabled=false);const accept=root.querySelector('[data-job-accept]');if(accept&&job.version===snapshot.version)accept.disabled=false;if(job.gardenId)gardenHistory?.()?.alert(root.querySelector('#job-garden-defects'),{gardenId:job.gardenId,jobId:job.id});
    refreshDetailCall(root,job);const contact=root.querySelector('[data-job-contact-slot]');if(contact&&!contact.contains(document.activeElement)){const wasOpen=contact.querySelector('details')?.open;contact.innerHTML=detailContact(job);if(wasOpen&&contact.querySelector('details'))contact.querySelector('details').open=true;}
    if(job.version!==snapshot.version){status.hidden=false;status.innerHTML='Údaje zakázky se změnily. <button class="text-link" type="button" data-refresh-detail>Obnovit detail</button>';status.querySelector('button').onclick=()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Obnovit detail? Rozepsaný deník zůstane uložený v zařízení.'))return;details(id,true,detailViews.get(id)).catch(e=>toast(e.message,true));};}
-  }).catch(error=>{if(!root.isConnected||!modal.contains(root))return;if([401,403,404].includes(error.status)){modal.close();data=null;upcoming=[];paint(true);return;}if(who===jobCacheScope(getSession())){status.hidden=false;status.textContent='Aktuálnost údajů se nepodařilo ověřit. Před změnou zakázky je nutné připojení.';}});
+  }).catch(error=>{if(!root.isConnected||!modal.contains(root))return;if([401,403,404].includes(error.status)){modal.close();data=null;upcoming=[];paint(true);return;}if(who===jobCacheScope(getSession())){status.hidden=false;status.innerHTML='Aktuálnost údajů se nepodařilo ověřit. Před změnou zakázky je nutné připojení. <button class="text-link" type="button" data-refresh-detail>Obnovit detail</button>';status.querySelector('button').onclick=()=>{if((photosUI.hasChanges()||diaryUI.hasChanges()||timeUI.hasChanges()||completionController?.hasChanges())&&!confirm('Obnovit detail? Rozepsaný deník zůstane uložený v zařízení.'))return;details(id,true,detailViews.get(id)).catch(e=>toast(e.message,true));};}});
   return root;
  }
  function refreshDetailCall(root,job){
@@ -618,7 +618,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   for(const card of root.querySelectorAll('.job-card')){card.addEventListener('click',e=>{if(!e.target.closest('button,a,input,select,textarea,label'))run(()=>details(card.dataset.job))();});card.addEventListener('keydown',e=>{if(e.target===card&&['Enter',' '].includes(e.key)){e.preventDefault();run(()=>details(card.dataset.job))();}});}
   for(const b of root.querySelectorAll('[data-workload-day]'))b.onclick=()=>{timelineDay=b.dataset.workloadDay;assignee=b.dataset.workloadAssignee;view='timeline';resetFilters();};
   root.querySelector('#planning-backlog-panel')?.addEventListener('toggle',e=>{backlogOpen=e.target.open;root.querySelector('.planning-workspace')?.classList.toggle('backlog-collapsed',!backlogOpen);e.target.querySelector('summary').setAttribute('aria-label',(backlogOpen?'Sbalit':'Rozbalit')+' fronty zakázek ('+backlogTotal+')');try{localStorage.setItem('zavlahy-planning-backlog:'+getSession()?.user.id,backlogOpen?'open':'closed');}catch{}});
-  for(const button of root.querySelectorAll('[data-timeline-scale]'))button.onclick=()=>{const scroll=root.querySelector('.jobs-timeline-scroll'),track=root.querySelector('.jobs-timeline-track'),r=track?.getBoundingClientRect(),viewport=scroll?.getBoundingClientRect(),minute=r?Number(track.dataset.dropFrom)+((viewport.left+170+viewport.right)/2-r.left)/r.width*(Number(track.dataset.dropTo)-Number(track.dataset.dropFrom)):720;timelineScale=button.dataset.timelineScale;try{localStorage.setItem('zavlahy-timeline-scale:'+getSession()?.user.id,timelineScale);}catch{}paint(true);const next=document.querySelector('#jobs .jobs-timeline-scroll'),nextTrack=next?.querySelector('.jobs-timeline-track');if(next&&nextTrack&&timelineScale!=='fit')next.scrollLeft=(minute-Number(nextTrack.dataset.dropFrom))/(Number(nextTrack.dataset.dropTo)-Number(nextTrack.dataset.dropFrom))*nextTrack.getBoundingClientRect().width-(next.clientWidth-170)/2;};
+  for(const button of root.querySelectorAll('[data-timeline-scale]'))button.onclick=()=>{const scroll=root.querySelector('.jobs-timeline-scroll'),track=root.querySelector('.jobs-timeline-track'),r=track?.getBoundingClientRect(),viewport=scroll?.getBoundingClientRect(),minute=r?Number(track.dataset.dropFrom)+((viewport.left+170+viewport.right)/2-r.left)/r.width*(Number(track.dataset.dropTo)-Number(track.dataset.dropFrom)):720;timelineScale=button.dataset.timelineScale;try{localStorage.setItem('zavlahy-timeline-scale:'+getSession()?.user.id,timelineScale);}catch{}paint(true);const next=document.querySelector('#jobs .jobs-timeline-scroll'),nextTrack=next?.querySelector('.jobs-timeline-track');if(next&&nextTrack&&!['fit','working'].includes(timelineScale))next.scrollLeft=(minute-Number(nextTrack.dataset.dropFrom))/(Number(nextTrack.dataset.dropTo)-Number(nextTrack.dataset.dropFrom))*nextTrack.getBoundingClientRect().width-(next.clientWidth-170)/2;};
   for(const button of root.querySelectorAll('[data-backlog-clarify]'))button.onclick=run(async()=>{const job=await fresh(button.dataset.backlogClarify);if(job)showPanel(job);});
   let backlogTimer;root.querySelector('#backlog-search')?.addEventListener('input',e=>{backlogQuery=e.target.value;clearTimeout(backlogTimer);backlogTimer=setTimeout(()=>loadBacklog(),200);});root.querySelector('#backlog-more')?.addEventListener('click',()=>loadBacklog(true));
   for(const button of root.querySelectorAll('[data-backlog-plan]'))button.onclick=run(()=>{const job=backlog.find(j=>j.id===button.dataset.backlogPlan);if(job)return ['planned','incomplete'].includes(job.status)?planner.prepare(job,{dueDate:job.dueDate||timelineDay}):edit(job.id);});

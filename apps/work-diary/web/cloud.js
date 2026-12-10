@@ -5,10 +5,10 @@ import {createJobTimeClient} from './job-time-client.js?v=arrival-recovery-v44';
 import {createDirectoryCache,directoryPath,DIRECTORY_CACHE_KEY} from './directory-cache.js?v=offline-directory-v1';
 import {createScopedReadCache} from './scoped-read-cache.js?v=fast-read-v1';
 import {createJobDiaryClient} from './job-diary-client.js?v=diary-members-v1';
-import {createJobListCache,JOB_CACHE_KEY,jobCacheScope} from './job-list-cache.js?v=mobile-sections-v0912';
+import {createJobListCache,JOB_CACHE_KEY,jobCacheScope} from './job-list-cache.js?v=audit-v0917';
 import {rolePreviewSession,rolePreviewTargets} from './role-preview-model.js?v=role-preview-v1';
-import {createWorkspaceClient} from './workspace-client.js?v=login-recovery-v098';
-import {workspaceSameAccount} from './workspace-sync-model.js?v=job-diary-v1';
+import {createWorkspaceClient} from './workspace-client.js?v=audit-v0917';
+import {workspaceSameAccount} from './workspace-sync-model.js?v=audit-v0917';
 import {captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {pendingGardenHistory} from './garden-history-model.js?v=workspace-roles-v1';
 import {packLocalPhotos,unpackLocalPhotos} from './photo-storage.js?v=workspace-roles-v1';
@@ -315,22 +315,22 @@ export async function materialCatalog(refresh=navigator.onLine,discipline=identi
  const who=moduleScope(),key='materials-v090:'+who+':'+discipline,cached=mayReadModuleCache()?await getSetting(key):null;
  const valid=()=>who===moduleScope()&&mayReadModuleCache()&&featureEnabled('materials',identity?.features)&&moduleCacheFresh(cached,who);
  if(refresh&&navigator.onLine)return moduleFlights('catalog:'+discipline,async()=>{
-  try{let after=null,items=[],categories=[];do{
+  try{const codesFlight=request('/api/material-codes?company='+encodeURIComponent(discipline),{headers:{'x-work-discipline':discipline==='both'?'all':discipline}}).then(data=>({data}),error=>({error}));let after=null,items=[],categories=[];do{
    const page=await request('/api/materials/catalog?company='+encodeURIComponent(discipline)+(after?'&after='+encodeURIComponent(after):''),{headers:{'x-work-discipline':discipline==='both'?'all':discipline}});
    if(who!==moduleScope())throw Error('Přihlášení se změnilo.');
    categories=[...new Map([...categories,...page.categories].map(c=>[c.id,c])).values()];items.push(...page.items);after=page.nextCursor;
   }while(after);
-  const result={categories,items};
-  try{const codeData=await request('/api/material-codes?company='+encodeURIComponent(discipline),{headers:{'x-work-discipline':discipline==='both'?'all':discipline}});
+  const result={categories,items,offline:false};
+  try{const {data:codeData,error}=await codesFlight;if(error)throw error;
    if(who!==moduleScope())throw Error('Přihlášení se změnilo.');
    const index=new Map((codeData.items||[]).map(i=>[i.id,i.codes||[]]));result.items=items.map(i=>({...i,codes:index.get(i.id)||[]}));result.codeLocations=codeData.locations||[];result.vehicleId=codeData.vehicleId||null;result.codeIndexAt=codeData.serverAt||Date.now();
   }catch(e){if(who!==moduleScope()||e.status===401)throw e;/* Catalogue stays usable without extra code metadata. */}
   if(who!==moduleScope()||await getSetting('locked'))throw Error('Přihlášení se změnilo.');
   if(mayReadModuleCache())await setting(key,{expiresAt:Date.now()+86400000,data:result,context:who});
   return result;
-  }catch(e){if([401,403].includes(e.status)){if(mayReadModuleCache()&&who===moduleScope())await setting(key,null);throw e;}if(valid())return cached.data;throw e;}
+  }catch(e){if([401,403].includes(e.status)){if(mayReadModuleCache()&&who===moduleScope())await setting(key,null);throw e;}if(valid())return {...cached.data,offline:true};throw e;}
  });
- if(valid())return cached.data;throw Error('Nejdříve otevřete katalog materiálu s internetem, aby byl dostupný offline.');
+ if(valid())return {...cached.data,offline:true};throw Error('Nejdříve otevřete katalog materiálu s internetem, aby byl dostupný offline.');
 }
 export async function invalidateMaterialCatalog(){
  if(!identity||!['owner','administrator','admin'].includes(identity.user.role))throw Error('Katalog spravuje pouze správce.');
