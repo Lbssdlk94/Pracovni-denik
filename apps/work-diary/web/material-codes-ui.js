@@ -90,3 +90,4 @@ export function createMaterialCodesUI({db,getSession,esc,toast,showModal,modal,g
  }
  return {codes,proposals,scanCatalog,clear:closeScanner};
 }
+
