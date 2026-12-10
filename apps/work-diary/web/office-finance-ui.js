@@ -1,6 +1,6 @@
 import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=cash-handover-v0914';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {mountJobInvoices} from './job-invoices-ui.js?v=audit-v0917';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';

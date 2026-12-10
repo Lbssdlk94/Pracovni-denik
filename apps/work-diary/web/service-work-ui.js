@@ -1,5 +1,5 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=audit-v0917';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';

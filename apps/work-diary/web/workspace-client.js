@@ -33,7 +33,7 @@ export function createWorkspaceClient(handlers){
   async function reconcileBody(previous,next){
     if(!next.workspace)return null;
     if(!workspaceSameAccount(previous,next))throw Object.assign(Error('Místní práce patří jinému účtu. Otevřete původní přístup.'),{code:'pending_account',status:403});
-    const caches=await handlers.readCaches(),seen=await handlers.readSeen();
+    const [caches,seen]=await Promise.all([handlers.readCaches(),handlers.readSeen()]);
     const related={gardens:[...seen.gardens||[]],serviceWork:[...seen.serviceWork||[]]};
     for(const store of STORES)for(const record of caches[store]||[]){
       const gardenId=record.gardenId||record.payload?.gardenId||record.snapshot?.gardenId||record.snapshot?.job?.gardenId;

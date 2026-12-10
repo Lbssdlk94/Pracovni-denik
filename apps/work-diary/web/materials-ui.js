@@ -1,6 +1,6 @@
 import {createMaterialCodesUI,chooseMaterialLabels} from './material-codes-ui.js?v=material-detail-v0918';
 import {materialSearchFold,materialSearchIndex,lookupMaterialCode} from './material-scan-ui.js?v=audit-v0917';
-import {createMaterialCatalogTools} from './material-catalog-tools.js?v=material-import-year-v0918';
+import {createMaterialCatalogTools} from './material-catalog-tools.js?v=startup-import-v0919';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';
 import {materialMoney,materialReviewGroups} from './material-model.js?v=catalog-v082';
 export function createMaterialsUI({db,esc,getSession,showModal,modal,toast}){

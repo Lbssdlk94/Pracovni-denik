@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {showTimeConflict} from './time-conflict-ui.js?v=audit-v0917';
 export function soloMobileArrival({role,mobile,rows,actor}){return role==='worker'&&mobile&&rows.length===1&&rows[0].userId===actor;}
 export function arrivalWorkers(snapshot,actor,jobId){
