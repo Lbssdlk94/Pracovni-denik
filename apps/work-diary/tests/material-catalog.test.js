@@ -78,3 +78,10 @@ test('Material detail stores document links and authorized PDF attachments witho
  }
  saved=await ok(await call(e,route,people.owner,'PUT',{...base,version:2}));assert.equal(saved.item.documentFiles.length,1);assert.deepEqual(saved.item.documentation,docs);
  }finally{e.sqlite.close();}});
+
+test('Catalogue years preserve old items as 2026 and permit explicit 2027 without changing IDs',async()=>{const e=await setup();try{
+ const old=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_old',people.owner,'PUT',base));assert.equal(old.item.catalogYear,2026);
+ const fresh=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_new',people.owner,'PUT',{...base,sku:'TEST-2027',identifiers:[],catalogYear:2027}));assert.equal(fresh.item.catalogYear,2027);
+ const read=await ok(await call(e,'/api/materials/catalog',people.worker));assert.equal(read.items.find(i=>i.id==='mc_i_year_old').catalogYear,2026);assert.equal(read.items.find(i=>i.id==='mc_i_year_new').catalogYear,2027);
+ const update=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_new',people.owner,'PUT',{...base,sku:'TEST-2027',identifiers:[],version:1}));assert.equal(update.item.catalogYear,2027);
+ }finally{e.sqlite.close();}});
