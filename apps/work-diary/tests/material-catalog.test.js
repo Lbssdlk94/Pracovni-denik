@@ -85,3 +85,9 @@ test('Catalogue years preserve old items as 2026 and permit explicit 2027 withou
  const read=await ok(await call(e,'/api/materials/catalog',people.worker));assert.equal(read.items.find(i=>i.id==='mc_i_year_old').catalogYear,2026);assert.equal(read.items.find(i=>i.id==='mc_i_year_new').catalogYear,2027);
  const update=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_new',people.owner,'PUT',{...base,sku:'TEST-2027',identifiers:[],version:1}));assert.equal(update.item.catalogYear,2027);
  }finally{e.sqlite.close();}});
+
+test('Import treats new supplier-year external IDs as distinct from historical SKU and preserves purchase price',()=>{
+ const categories=[{id:'mc_i_2027',origin:'irrigation',name:'Materiál 2027 – Meandr',active:true}],old={...base,id:'mc_i_old',origin:'irrigation',catalogYear:2026,categoryId:'mc_i_2027'};
+ const table=materialCsv('Externí ID;Název;Kód / SKU;Kategorie;Jednotka;Nákupní cena;Prodejní cena;Firma;Rok katalogu;Aktivní\nMEANDR-2027:TEST-32;Nová položka;TEST-32;Materiál 2027 – Meandr;m;12.34;1;Závlaha;2027;ano');
+ const preview=materialImportPreview(table,materialMapping(table.headers),{items:[old],categories});assert.equal(preview[0].kind,'new');assert.equal(preview[0].item.catalogYear,2027);assert.equal(preview[0].item.purchasePriceMinor,1234);assert.equal(preview[0].item.priceMinor,100);assert.equal(preview[0].item.active,true);
+});

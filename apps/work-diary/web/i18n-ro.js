@@ -1,6 +1,7 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Externí ID":"ID extern",
 "Detail materiálu":"Detalii material",
 "Dokument __VAR_0__ se nepodařilo nahrát:":"Documentul __VAR_0__ nu a putut fi încărcat:",
 "Dokument __VAR_0__ se nepodařilo nahrát: __VAR_1__":"Documentul __VAR_0__ nu a putut fi încărcat: __VAR_1__",
