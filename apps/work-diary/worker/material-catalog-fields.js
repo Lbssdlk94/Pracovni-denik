@@ -29,11 +29,12 @@ export function materialCatalogFields(input,old,company,clean,fail,categoryRef){
   details.identifiers=codes.map(v=>v.record);
  }
  // A photo is an authenticated application resource; arbitrary URLs are not accepted.
- details.photoKey=prior.photoKey||null;details.photoType=prior.photoType||null;details.categoryRef=categoryRef===undefined?prior.categoryRef||null:categoryRef;
+ details.documentFiles=Array.isArray(prior.documentFiles)?prior.documentFiles:[];details.photoKey=prior.photoKey||null;details.photoType=prior.photoType||null;details.categoryRef=categoryRef===undefined?prior.categoryRef||null:categoryRef;
  const purchase=Object.hasOwn(input,'purchasePriceMinor')?input.purchasePriceMinor:old?.purchase_price_minor??null;
  if(purchase!==null&&(!Number.isSafeInteger(purchase)||purchase<0||purchase>100000000))fail(400,'Zadejte platnou nákupní cenu.');
  const catalogCompany=input.company||old?.catalog_company||company;
  if(!['irrigation','garden','both'].includes(catalogCompany))fail(400,'Vyberte firmu materiálu.');
  return {details,purchase,catalogCompany};
 }
-export function materialPublicDetails(row){const d=JSON.parse(row.catalog_details||'{}');return {externalId:d.externalId||'',manufacturer:d.manufacturer||'',variant:d.variant||'',note:d.note||'',identifiers:d.identifiers||[],hasPhoto:!!d.photoKey,documentation:d.documentation||[],company:row.catalog_company};}
+export function materialPublicDetails(row){const d=JSON.parse(row.catalog_details||'{}');return {externalId:d.externalId||'',manufacturer:d.manufacturer||'',variant:d.variant||'',note:d.note||'',identifiers:d.identifiers||[],hasPhoto:!!d.photoKey,documentation:d.documentation||[],documentFiles:(d.documentFiles||[]).map(({id,name,size})=>({id,name,size})),company:row.catalog_company};}
+
