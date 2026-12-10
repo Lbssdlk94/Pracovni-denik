@@ -1,13 +1,13 @@
 import {createPricingUI} from './pricing-ui.js?v=audit-v0917';
 import {createStockUI} from './stock-ui.js?v=audit-v0917';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=audit-v0917';
+import {createReleaseNotes} from './release-notes.js?v=material-detail-v0918';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=audit-v0917';
+import {getLocale} from './i18n.js?v=material-detail-v0918';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=audit-v0917';
+import {mountLanguageControls} from './i18n.js?v=material-detail-v0918';
 import {createCompaniesUI} from './companies-ui.js?v=audit-v0917';
 import {createFormsUI} from './forms-ui.js?v=audit-v0917';
 import {createDispatchUI} from './dispatch-ui.js?v=audit-v0917';
@@ -36,7 +36,7 @@ import {createDevicePermissionsUI} from './device-permissions-ui.js?v=audit-v091
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=mobile-layout-v0911';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=mobile-layout-v0911';
-import {createMaterialsUI} from './materials-ui.js?v=audit-v0917';
+import {createMaterialsUI} from './materials-ui.js?v=material-detail-v0918';
 import {createReminderSettingsUI} from './reminder-settings-ui.js?v=audit-v0917';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {createSubscriptionsUI} from './subscriptions-ui.js?v=audit-v0917';
@@ -695,7 +695,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=responsive-v0916').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=material-detail-v0918').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

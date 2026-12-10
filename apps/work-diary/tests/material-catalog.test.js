@@ -57,3 +57,31 @@ test('Recategorizing across company catalogues keeps the original item and repor
  const listing=await ok(await call(e,'/api/materials/catalog?company=garden'));assert.equal(listing.items.find(i=>i.id==='mc_i_move').categoryId,'mc_g_cross');assert.equal(e.sqlite.prepare("SELECT COUNT(*) n FROM garden_material_items WHERE id='move'").get().n,0);assert.equal(JSON.parse(e.sqlite.prepare("SELECT snapshot FROM material_item_revisions WHERE item_id='move' AND item_version=1").get().snapshot).priceMinor,2500);
  const fail=(status,message)=>{throw Object.assign(Error(message),{status});};const lines=await resolveMaterialLines({...e,WORKSPACE_ORGANIZATION_DISCIPLINE:'garden'},{user_id:people.worker.id,role:'worker'},[{itemId:'mc_i_move',itemVersion:2,quantity:1}],[],fail);assert.equal(lines[0].categoryId,'mc_g_cross');
  }finally{e.sqlite.close();}});
+
+test('Material detail stores document links and authorized PDF attachments without exposing storage keys or purchase price',async()=>{const e=await setup();try{
+ const docs=[{name:'Schéma',url:'https://example.test/schema.pdf'}];
+ const item='mc_i_document-detail',route='/api/materials/catalog/items/'+item;
+ let saved=await ok(await call(e,route,people.owner,'PUT',{...base,documentation:docs}));
+ assert.deepEqual(saved.item.documentation,docs);
+ assert.equal((await call(e,route,people.owner,'PUT',{...base,version:1,documentation:[{name:'Bad',url:'javascript:void(0)'}]})).status,400);
+ assert.equal((await call(e,route,people.owner,'PUT',{...base,version:1,documentation:[{name:'Bad',url:'https://user:pass@example.test/file.pdf'}]})).status,400);
+ const path=route+'/documents/manual-1';
+ const upload=(person,version=1,bytes='%PDF-1.4\n%%EOF\n')=>api(new Request('https://zavlahy.test'+path,{method:'PUT',headers:{'oai-authenticated-user-id':person.id,'oai-authenticated-user-email':person.email,'x-zavlahy-request':'1','x-material-version':String(version),'x-material-document-name':encodeURIComponent('Schéma.pdf'),'content-type':'application/pdf'},body:bytes}),e,ctx);
+ assert.equal((await upload(people.worker)).status,403);
+ assert.equal((await upload(people.owner,1,'not a pdf')).status,400);
+ const attached=await ok(await upload(people.owner));assert.equal(attached.version,2);
+ assert.equal((await upload(people.owner)).status,409);
+ for(const person of [people.worker,people.reader]){
+  const result=await ok(await call(e,'/api/materials/catalog',person));const found=result.items.find(i=>i.id===item);
+  assert.deepEqual(found.documentation,docs);assert.equal(found.documentFiles[0].name,'Schéma.pdf');assert.equal(Object.hasOwn(found.documentFiles[0],'key'),false);assert.equal(Object.hasOwn(found,'purchasePriceMinor'),false);
+  const download=await call(e,path,person);assert.equal(download.status,200);assert.equal(download.headers.get('content-type'),'application/pdf');
+ }
+ saved=await ok(await call(e,route,people.owner,'PUT',{...base,version:2}));assert.equal(saved.item.documentFiles.length,1);assert.deepEqual(saved.item.documentation,docs);
+ }finally{e.sqlite.close();}});
+
+test('Catalogue years preserve old items as 2026 and permit explicit 2027 without changing IDs',async()=>{const e=await setup();try{
+ const old=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_old',people.owner,'PUT',base));assert.equal(old.item.catalogYear,2026);
+ const fresh=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_new',people.owner,'PUT',{...base,sku:'TEST-2027',identifiers:[],catalogYear:2027}));assert.equal(fresh.item.catalogYear,2027);
+ const read=await ok(await call(e,'/api/materials/catalog',people.worker));assert.equal(read.items.find(i=>i.id==='mc_i_year_old').catalogYear,2026);assert.equal(read.items.find(i=>i.id==='mc_i_year_new').catalogYear,2027);
+ const update=await ok(await call(e,'/api/materials/catalog/items/mc_i_year_new',people.owner,'PUT',{...base,sku:'TEST-2027',identifiers:[],version:1}));assert.equal(update.item.catalogYear,2027);
+ }finally{e.sqlite.close();}});
