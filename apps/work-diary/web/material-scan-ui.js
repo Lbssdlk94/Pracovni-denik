@@ -65,6 +65,18 @@ export function preferredMaterialWarehouse(warehouses=[],scope={}){
  if(scope.userId){const responsible=rows.filter(w=>w.responsible_id===scope.userId);if(responsible.length===1)return responsible[0].id;}
  return rows.length===1?rows[0].id:'';
 }
+// A report opened by management belongs to the assigned crew, not the editor.
+export function preferredJobMaterialWarehouse(warehouses=[],job=null,sessionUser={},catalogVehicleId=''){
+ if(!job?.id&&!job?.jobId)return preferredMaterialWarehouse(warehouses,{discipline:job?.discipline,vehicleId:catalogVehicleId,userId:sessionUser.id});
+ const rows=warehouses.filter(w=>w.active&&(!job.discipline||['both',job.discipline].includes(w.discipline)));
+ const assigned=[...new Set([job.assignedTo,...(Array.isArray(job.assignedTos)?job.assignedTos:[])].filter(Boolean))];
+ const explicitVehicle=job.vehicleId;
+ if(explicitVehicle){const matching=rows.filter(w=>w.vehicle_id===explicitVehicle);return matching.length===1?matching[0].id:'';}
+ const userId=assigned.length===1?assigned[0]:assigned.includes(sessionUser.id)&&['worker','reader'].includes(sessionUser.role)?sessionUser.id:'';
+ if(!userId)return '';
+ const matching=rows.filter(w=>w.responsible_id===userId&&w.vehicle_id);
+ return matching.length===1?matching[0].id:'';
+}
 export function availableMaterialBalance(stock,itemId,warehouseId){
  if(!stock||!warehouseId)return {known:false,quantity:null,unlimited:false};
  const row=(stock.items||[]).find(i=>i.itemId===itemId&&i.warehouseId===warehouseId);
