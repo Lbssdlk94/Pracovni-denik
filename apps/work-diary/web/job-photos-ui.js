@@ -1,5 +1,5 @@
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=startup-import-v0919';
+import {getLocale} from './i18n.js?v=documents-simple-v1';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {bindDialogBack} from './view-back-stack.js';
 import {openContinuousCamera} from './continuous-camera.js?v=close-controls-v57';
