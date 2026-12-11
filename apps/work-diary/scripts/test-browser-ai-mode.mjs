@@ -99,7 +99,15 @@ try{
  assert.equal(await page.locator('#materials').count(),1);
  assert.equal(await page.locator('#customers').count(),1);
  const duplicates=await page.locator('#ai-workspace [id]').evaluateAll(ns=>ns.map(n=>n.id).filter((id,i,a)=>a.indexOf(id)!==i));
- assert.deepEqual(duplicates,[]);for(const id of sections){const host=page.locator('[data-ai-section="'+id+'"] [data-ai-module-host]');assert.ok(await host.locator('h1,h2').count(),id+' did not render its original UI');}await page.locator('[data-ai-collapse-all]').click();assert.equal(await page.locator('[data-ai-section][open]').count(),0);await openPage(page,'customers');assert.equal(await page.locator('#customers').count(),1);
+ assert.deepEqual(duplicates,[]);
+ // On the long workspace the AI exit must not sit underneath the original
+ // sticky topbar or share a click target with sign-out.
+ const exit=panel(page).locator('[data-browser-ai-exit]');
+ for(const y of [0,280,1000,2200]){
+  await page.evaluate(y=>scrollTo(0,y),y);await page.waitForTimeout(50);
+  assert.equal(await exit.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)}),true,'AI exit obscured at '+y);
+ }
+ for(const id of sections){const host=page.locator('[data-ai-section="'+id+'"] [data-ai-module-host]');assert.ok(await host.locator('h1,h2').count(),id+' did not render its original UI');}await page.locator('[data-ai-collapse-all]').click();assert.equal(await page.locator('[data-ai-section][open]').count(),0);await openPage(page,'customers');assert.equal(await page.locator('#customers').count(),1);
  mkdirSync('.qa/browser-ai-mode',{recursive:true});await page.screenshot({path:'.qa/browser-ai-mode/customers.png'});
  await page.reload();await page.locator('.shell').waitFor();await panel(page).waitFor();
  await panel(page).locator('[data-browser-ai-exit]').click();assert.equal(await panel(page).count(),0);

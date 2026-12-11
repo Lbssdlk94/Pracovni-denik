@@ -46,5 +46,8 @@
 [data-browser-ai-mode] .browser-ai-section #jobs[data-active-view=list] .jobs-day{margin:4px 0}
 [data-browser-ai-mode] .browser-ai-section #jobs[data-active-view=list] .job-card{min-height:0}
 [data-browser-ai-mode] .browser-ai-section #materials :is(.material-thumbnail,.catalog-thumb) img{display:none}
-[data-browser-ai-mode]:has(#ai-workspace) .browser-ai-panel{position:sticky;top:0;z-index:10;margin-bottom:6px}
+/* There must be exactly one sticky top navigation in the AI workspace.
+   The ordinary jobs topbar otherwise overlays the AI exit with its sign-out link. */
+#app .shell[data-browser-ai-mode]:has(#ai-workspace) .main>.topbar{position:relative!important;top:auto!important;z-index:1!important}
+[data-browser-ai-mode]:has(#ai-workspace) .browser-ai-panel{position:sticky;top:0;z-index:500;margin-bottom:6px}
 @media(max-width:760px){[data-browser-ai-mode]:has(#ai-workspace) .browser-ai-panel{position:static}[data-browser-ai-mode] .browser-ai-section .browser-ai-actions .btn{min-height:44px}}

@@ -1,4 +1,4 @@
-import {createBrowserAiMode} from './browser-ai-mode.js?v=browser-ai-v2';
+import {createBrowserAiMode} from './browser-ai-mode.js?v=browser-ai-v2-r2';
 import {mountDesktopNavigation} from './desktop-navigation.js?v=global-sidebar-v1';
 import {createAttachmentViewer} from './attachment-viewer.js?v=attachment-viewer-v1';
 import {createPricingUI} from './pricing-ui.js?v=audit-v0917';
@@ -48,7 +48,7 @@ import {createCustomersUI} from './customers-ui.js?v=audit-v0917';
 import {createNotificationsUI} from './notifications-ui.js?v=audit-v0917';
 import {createInquiriesUI} from './inquiries-ui.js?v=audit-v0917';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=browser-ai-v2';
+import {createJobsUI} from './jobs-ui.js?v=browser-ai-v2-r2';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
 import {createAttendanceUI} from './attendance-ui.js?v=audit-v0917';
 import {createAccessUI} from './access-ui.js?v=audit-v0917';
@@ -703,7 +703,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=browser-ai-v2').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=browser-ai-v2-r2').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});
