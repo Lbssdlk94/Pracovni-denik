@@ -9,6 +9,45 @@ const ofDay=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}
 const ofMinor=value=>{const s=String(value||'').replace(/\s/g,'').replace(',','.');if(!/^\d+(\.\d{1,2})?$/.test(s))throw Error('Částku zadejte nejvýše se dvěma desetinnými místy.');const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'));};
 const ofStatus={open:'Čeká na úhradu',settled:'Uhrazeno',active:'Aktivní',paused:'Pozastaveno',closed:'Vyúčtováno',void:'Stornováno'};
 const ofCategory={material:'Materiál',vehicles:'Vozidla',tools:'Nářadí',services:'Služby',wages:'Odměny',other:'Ostatní'};
+export function fuelExpenseMarkup(vehicle,initial,esc=String){
+ const selected=initial?.target==='vehicle'?{vehicleId:initial.vehicleId,vehicleName:initial.vehicleName}:vehicle;
+ return '<div class="office-expense-full"><label class="field">Druh výdaje<select name="fuelType"><option value="">Běžný výdaj</option><option value="diesel">Tankování – nafta</option><option value="gasoline">Tankování – benzín</option></select></label><div data-expense-fuel-fields class="office-expense-grid" hidden><label class="field">Tankováno do<select name="fuelTarget"><option value="">Vyberte účel</option><option value="vehicle" '+(selected?'':'disabled')+'>Firemní auto</option><option value="machine">Stroj</option></select></label><label class="field">Litry<input name="fuelLiters" inputmode="decimal" maxlength="14" placeholder="0,000"></label><div data-fuel-vehicle-fields class="office-expense-full office-expense-grid" hidden><p class="office-expense-full"><strong>Aktuální vozidlo: </strong><span data-no-i18n>'+esc(selected?.vehicleName||'Bez auta')+'</span></p><input type="hidden" name="fuelVehicleId" value="'+esc(selected?.vehicleId||'')+'"><label class="field">Tachometr (km, nepovinné)<input name="fuelOdometer" type="number" min="0" max="10000000" step="1"></label><label class="field office-fuel-checkbox"><input name="fuelFull" type="checkbox">Tankování do plna</label></div>'+(!selected?'<p class="mini-empty office-expense-full">Pro tankování auta si nejprve vyberte své aktuální vozidlo v sekci Vozidla.</p>':'')+'<p class="mini-empty office-expense-full">Nafta do auta se propíše do jeho historie. Palivo pro stroj zůstane pouze ve výdajích.</p></div></div>';
+}
+export function bindFuelExpense(form,vehicle,initial){
+ const type=form.elements.fuelType,target=form.elements.fuelTarget,liters=form.elements.fuelLiters,odometer=form.elements.fuelOdometer,full=form.elements.fuelFull,vehicleId=form.elements.fuelVehicleId;
+ if(!type)return;
+ if(initial){type.value=initial.type;target.value=initial.target;liters.value=String(initial.litersMilli/1000).replace('.',',');odometer.value=initial.odometer??'';full.checked=!!initial.full;type.disabled=true;target.disabled=true;}
+ let previousType=type.value;
+ function update(){
+  const enabled=!!type.value,gasoline=type.value==='gasoline';
+  if(gasoline)target.value='machine';
+  else if(type.value==='diesel'&&previousType!==type.value)target.value=vehicleId.value?'vehicle':'';
+  target.disabled=!!initial||gasoline;target.required=enabled&&!target.disabled;
+  liters.required=enabled;liters.disabled=!enabled;
+  const toVehicle=enabled&&target.value==='vehicle';odometer.disabled=!toVehicle;full.disabled=!toVehicle;
+  form.querySelector('[data-expense-fuel-fields]').hidden=!enabled;form.querySelector('[data-fuel-vehicle-fields]').hidden=!toVehicle;
+  previousType=type.value;
+ }
+ type.addEventListener('change',update);target.addEventListener('change',update);update();
+}
+export function expenseFuelValue(form){
+ const e=form.elements,type=e.fuelType?.value;if(!type)return undefined;
+ const target=type==='gasoline'?'machine':e.fuelTarget.value;
+ if(!target)throw Error('Vyberte, zda se tankovalo do auta nebo stroje.');
+ const raw=String(e.fuelLiters.value).trim().replace(',','.');
+ if(!/^\d+(\.\d{1,3})?$/.test(raw))throw Error('Litry zadejte nejvýše se třemi desetinnými místy.');
+ const [whole,decimal='']=raw.split('.'),litersMilli=Number(whole)*1000+Number(decimal.padEnd(3,'0'));
+ if(!Number.isSafeInteger(litersMilli)||litersMilli<=0||litersMilli>10000000)throw Error('Zadejte kladné množství paliva.');
+ if(target==='machine')return {type,target,litersMilli};
+ if(!e.fuelVehicleId.value)throw Error('Nejprve vyberte své aktuální vozidlo.');
+ const odometer=e.fuelOdometer.value===''?null:Number(e.fuelOdometer.value),full=e.fuelFull.checked;
+ if(full&&odometer===null)throw Error('Pro tankování do plna zadejte skutečný stav kilometrů.');
+ return {type,target,litersMilli,vehicleId:e.fuelVehicleId.value,odometer,full};
+}
+export function fuelExpenseDescription(fuel,esc=String){
+ if(!fuel)return '';
+ return '<p><strong>Tankování</strong> · '+(fuel.type==='diesel'?'Nafta':'Benzín')+' · '+esc((fuel.litersMilli/1000).toLocaleString(getLocale()))+' l · '+(fuel.target==='vehicle'?esc(fuel.vehicleName||'Firemní auto'):'Stroj')+'</p>';
+}
 export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth,onMonth,onRefresh,onPaint,onNewPayment,onOfficeDetail,onJob,rowMarkup,esc,showModal,modal,toast}){
  let view='overview',direction='all',history=false,cashTarget=null;
  const scope=()=>JSON.stringify([getSession()?.user,getSession()?.workspace,getSession()?.rolePreview]);
@@ -94,9 +133,10 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
  function reportExpense(advanceId){
   if(getSession()?.user?.role==='reader'||getSession()?.rolePreview?.active)return;
   const advance=getData()?.items?.find(r=>r.id===advanceId&&r.kind==='advance'&&r.status==='active');if(!advance)return;
-  const direct=manager(),who=scope(),id=crypto.randomUUID(),operationId=crypto.randomUUID(),fileId=crypto.randomUUID();let saved=false,payload=null,receipt=null,receiptEditor=null,receiptGeneration=0,editingReceipt=false;
-  showModal(direct?'Přidat nákup ze zálohy':'Zapsat výdaj ze zálohy',`<form data-office-dialog class="office-form"><p><strong data-no-i18n>${esc(advance.beneficiaryName||'')}</strong><span data-no-i18n> · ${esc(advance.data.title)}</span></p><p>${direct?'Zaplacený nákup se rovnou započítá do zálohy pracovníka i do firemních výdajů.':'Výdaj předáte správci ke schválení.'}</p><label class="field">Co jsem platil<input name="title" maxlength="200" required></label><label class="field">Zaplacená částka (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Datum platby<input name="date" type="date" value="${ofDay()}" required></label><label class="field">Dodavatel<input name="supplier" maxlength="160"></label><label class="field">Kategorie<select name="category">${Object.entries(ofCategory).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')}</select></label><label class="field">Poznámka<textarea name="note" maxlength="2000"></textarea></label>${receiptMetadataMarkup({},esc)}<label class="field">Účtenka (nepovinná, JPG, PNG nebo PDF do 4 MB)<input name="receipt" type="file" accept="image/*,application/pdf"></label><label class="field">Vyfotit účtenku<input name="receiptCamera" type="file" accept="image/*" capture="environment"></label><div data-advance-receipt-editor></div><p data-advance-receipt-status role="status"></p><p role="alert" class="office-error"></p><button class="btn primary" type="submit">${direct?'Uložit nákup':'Odeslat správci'}</button></form>`);
+  const direct=manager(),who=scope(),id=crypto.randomUUID(),operationId=crypto.randomUUID(),fileId=crypto.randomUUID(),fuelVehicle=getOptions()?.fuelVehicles?.find(v=>v.userId===(advance.beneficiaryId||getSession()?.user?.id));let saved=false,payload=null,receipt=null,receiptEditor=null,receiptGeneration=0,editingReceipt=false;
+  showModal(direct?'Přidat nákup ze zálohy':'Zapsat výdaj ze zálohy',`<form data-office-dialog class="office-form office-expense-form"><div class="office-expense-scroll office-expense-grid"><p class="office-expense-full"><strong data-no-i18n>${esc(advance.beneficiaryName||'')}</strong><span data-no-i18n> · ${esc(advance.data.title)}</span></p><p class="office-expense-full">${direct?'Zaplacený nákup se rovnou započítá do zálohy pracovníka i do firemních výdajů.':'Výdaj předáte správci ke schválení.'}</p><label class="field office-expense-full">Co jsem platil<input name="title" maxlength="200" required></label><label class="field">Zaplacená částka (Kč)<input name="amount" inputmode="decimal" required></label><label class="field">Datum platby<input name="date" type="date" value="${ofDay()}" required></label><label class="field">Dodavatel<input name="supplier" maxlength="160"></label><label class="field">Kategorie<select name="category">${Object.entries(ofCategory).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')}</select></label>${fuelExpenseMarkup(fuelVehicle,null,esc)}<label class="field office-expense-full">Poznámka<textarea name="note" maxlength="2000" rows="2"></textarea></label>${receiptMetadataMarkup({},esc)}<label class="field office-expense-full">Účtenka (nepovinná, JPG, PNG nebo PDF do 4 MB)<input name="receipt" type="file" accept="image/*,application/pdf"></label><label class="field office-expense-full">Vyfotit účtenku<input name="receiptCamera" type="file" accept="image/*" capture="environment"></label><div class="office-expense-full" data-advance-receipt-editor></div><p class="office-expense-full" data-advance-receipt-status role="status"></p></div><p role="alert" class="office-error"></p><div class="office-expense-actions"><button class="btn" type="button" data-expense-cancel>Zrušit</button><button class="btn primary" type="submit">${direct?'Uložit nákup':'Odeslat správci'}</button></div></form>`);
   const form=modal.querySelector('form'),receiptHost=form.querySelector('[data-advance-receipt-editor]'),receiptStatus=form.querySelector('[data-advance-receipt-status]'),submitButton=form.querySelector('[type=submit]');
+  bindFuelExpense(form,fuelVehicle,null);form.querySelector('[data-expense-cancel]').onclick=()=>modal.close();
   async function chooseReceipt(file){
    const ticket=++receiptGeneration;receiptEditor?.();receiptEditor=null;receipt=null;editingReceipt=false;submitButton.disabled=false;receiptStatus.textContent='';if(!file||saved)return;
    if(file.type==='application/pdf'){if(file.size>4*1024*1024){receiptStatus.textContent='Doklad může mít nejvýše 4 MB.';return;}receipt=file;receiptStatus.textContent=file.name;return;}
@@ -108,7 +148,7 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
   form.elements.receiptCamera.onchange=()=>{form.elements.receipt.value='';chooseReceipt(form.elements.receiptCamera.files[0]);};
   form.onsubmit=async e=>{e.preventDefault();if(who!==scope()||editingReceipt)return;const button=form.querySelector('[type=submit]');button.disabled=true;
    try{
-    if(!payload){const v=Object.fromEntries(new FormData(form));if(receipt?.size>4*1024*1024)throw Error('Doklad může mít nejvýše 4 MB.');payload={title:v.title,supplier:v.supplier,note:v.note,category:v.category,date:v.date,actualMinor:ofMinor(v.amount),paymentMethod:v.paymentMethod,paperReceiptStatus:v.paperReceiptStatus,advanceId,id,operationId};}
+    if(!payload){const v=Object.fromEntries(new FormData(form));if(receipt?.size>4*1024*1024)throw Error('Doklad může mít nejvýše 4 MB.');payload={title:v.title,supplier:v.supplier,note:v.note,category:v.category,date:v.date,actualMinor:ofMinor(v.amount),paymentMethod:v.paymentMethod,paperReceiptStatus:v.paperReceiptStatus,advanceId,id,operationId,fuel:expenseFuelValue(form)};}
     if(!saved){await db.request(direct?'/api/team-office/advance-purchase':'/api/team-office/report-expense',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});saved=true;}
     if(who!==scope())return;
     if(receipt)await db.request('/api/team-office/'+id+'/receipts/'+fileId,{method:'PUT',headers:{'content-type':receipt.type,'x-file-name':encodeURIComponent(receipt.name)},body:receipt});

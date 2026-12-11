@@ -330,3 +330,24 @@ dialog:has([data-document-archive]){width:min(1400px,calc(100vw - 32px));max-wid
  .job-payments-panel .office-responsive-records td.office-empty{display:block;text-align:center}
  .job-payments-panel fieldset{border:1px solid var(--pd-border,#dbe5de);border-radius:12px;padding:.8rem}
 }
+
+/* Compact paid expense editor. Scrolling is limited to fields; actions stay
+ * visible at the bottom of short laptop and phone viewports. */
+dialog#modal[open]:has(>form.office-expense-form){display:flex;flex-direction:column;max-height:calc(min(90dvh,var(--visual-height,100dvh) - 24px));overflow:hidden;box-sizing:border-box}
+dialog#modal:has(>form.office-expense-form)>.modal-head{flex:none}
+#modal .office-expense-form{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+#modal .office-expense-scroll{overflow:auto;min-height:0;padding-right:4px;overscroll-behavior:contain}
+#modal .office-expense-grid{display:grid;grid-template-columns:1fr;gap:10px 14px}
+#modal .office-expense-grid[hidden]{display:none!important}
+#modal .office-expense-grid>*,#modal .office-expense-form .field{min-width:0;max-width:100%;margin:0}
+#modal .office-expense-full{grid-column:1/-1;min-width:0}
+#modal .office-expense-form .field{gap:5px;font-size:.9rem}
+#modal .office-expense-form .field textarea{min-height:66px}
+#modal .office-fuel-checkbox{display:flex;align-items:center;flex-direction:row;gap:8px}
+#modal .office-fuel-checkbox input{min-height:22px;min-width:22px;max-width:22px;width:22px}
+#modal .office-expense-form [hidden]{display:none!important}
+#modal .office-expense-actions{display:flex;justify-content:flex-end;gap:8px;flex:none;background:var(--pd-surface,#fff);border-top:1px solid var(--pd-gray,#dbe4df);padding-top:8px}
+#modal .office-expense-actions>.btn{min-width:0;min-height:44px}
+#modal .office-expense-form .office-error{flex:none;max-height:4em;overflow:auto}
+@media(min-width:761px){dialog#modal[open]:has(>form.office-expense-form){width:min(800px,calc(100vw - 48px));max-width:calc(100vw - 48px)}#modal .office-expense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#modal .office-expense-actions>.btn{flex:1 1 0}}
