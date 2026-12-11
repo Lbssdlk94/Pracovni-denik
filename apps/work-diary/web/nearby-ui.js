@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=documents-simple-v1';
+import {getLocale} from './i18n.js?v=push-detail-v1';
 import {normalizeAddress,gardenAddressLocation,gardensByDistance,formatDistance} from './nearby.js?v=workspace-roles-v1';
 export function createNearbyUI({db,getGardens,getChoices,setChoices,enabled,onChange,showModal,closeModal,esc,editGarden,writable,isOnline}){
  let mode='name',origin=null,busy=false,message='',generation=0,controller,preferenceWrites=Promise.resolve();

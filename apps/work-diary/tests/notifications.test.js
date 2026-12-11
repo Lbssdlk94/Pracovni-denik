@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {api} from '../worker/api.js';import {dispatchNotifications} from '../worker/notifications.js';import {pushPacket,pushBytes,pushBase64,pushEndpoint} from '../worker/web-push.js';import {environment,people,request} from './fixtures.mjs';
+import {api} from '../worker/api.js';import {dispatchNotifications,buildNotificationPreview} from '../worker/notifications.js';import {pushPacket,pushBytes,pushBase64,pushEndpoint} from '../worker/web-push.js';import {environment,people,request} from './fixtures.mjs';
 const ctx={waitUntil:p=>p.catch(()=>{})},call=(env,path,person=people.owner,method='GET',data)=>api(request(path,person,method,data),env,ctx);
 const job=(extra={})=>({version:0,title:'Novák – tajná adresa',description:'Montáž',address:'Ulice 12',gardenId:null,assignedTo:people.worker.id,dueDate:'2026-10-20',status:'planned',...extra});
 async function setup(){const env=environment();await call(env,'/api/me');for(const role of ['worker','reader','admin']){await call(env,'/api/invitations',people.owner,'POST',{email:people[role].email,role});await call(env,'/api/me',people[role]);}return env;}
@@ -27,7 +27,7 @@ test('Attendance requests and both review decisions notify the correct people wi
  const data=await inbox(env);assert.equal(data.notifications.length,2);assert.ok(data.notifications.some(n=>n.title.includes('zamítnuta')));assert.ok(!JSON.stringify(data).match(/position|latitude|longitude|GPS/));assert.equal((await inbox(env,people.reader)).notifications.length,0);
 });
 test('Feature controls and per-user preferences work; disabling a module hides its notifications',async()=>{
- const env=await setup();await call(env,'/api/jobs/a',people.owner,'PUT',job());await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:false,attendance:true});const prefs=await(await call(env,'/api/notifications/preferences',people.worker)).json();assert.deepEqual(prefs.preferences,{jobs:false,attendance:true});assert.equal((await inbox(env)).unread,1);
+ const env=await setup();await call(env,'/api/jobs/a',people.owner,'PUT',job());await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:false,attendance:true});const prefs=await(await call(env,'/api/notifications/preferences',people.worker)).json();assert.deepEqual(prefs.preferences,{jobs:false,attendance:true,detailedPreview:false});assert.equal((await inbox(env)).unread,1);
  let f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{features:{...f.features,jobs:false},version:f.featuresVersion});assert.equal((await inbox(env)).unread,0);
  f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{features:{...f.features,notifications:false,jobs:true},version:f.featuresVersion});assert.equal((await call(env,'/api/notifications',people.worker)).status,403);await call(env,'/api/jobs/b',people.owner,'PUT',job());assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM notifications').get().n,1);
  assert.equal((await call(env,'/api/notifications/subscription',people.worker,'POST',{})).status,403);
@@ -59,12 +59,15 @@ test('Subscriptions, concurrent delivery claims, retries, expired endpoints and 
   await call(env,'/api/notifications/subscription?endpoint='+encodeURIComponent(d.value.endpoint),people.worker,'DELETE');assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').get().n,0);
  }finally{globalThis.fetch=original;}
 });
-test('Service worker displays only a generic message and notification clicks stay inside this app',async()=>{
+test('Service worker ignores legacy/raw titles but renders structured previews and clicks stay inside this app',async()=>{
  const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm'),handlers={},shown=[],opened=[],messages=[];
  const self={location:{origin:'https://zavlahy.test'},addEventListener:(type,handler)=>handlers[type]=handler,registration:{showNotification:async(title,options)=>shown.push({title,...options})},clients:{matchAll:async()=>[{url:'https://zavlahy.test/',postMessage:m=>messages.push(m),focus:async()=>{}}],openWindow:async url=>opened.push(url)}};
  runInNewContext(readFileSync('web/sw.js','utf8'),{self,URL});let pending;handlers.push({data:{json:()=>({title:'Tajné jméno',body:'Privátní adresa',url:'https://evil.test'})},waitUntil:p=>pending=p});await pending;
  assert.equal(shown[0].body,'Máte nové upozornění. Otevřete aplikaci.');assert.equal(shown[0].data.url,'/?notifications=1');assert.equal(messages[0].type,'notifications-refresh');
  handlers.push({data:{json:()=>({tag:'zavlahy-pause',body:'Privátní adresa'})},waitUntil:p=>pending=p});await pending;assert.match(shown[1].body,/Pauza trvá přes 30 minut/);assert.equal(shown[1].tag,'zavlahy-pause');assert.doesNotMatch(shown[1].body,/Privátní adresa/);
+ handlers.push({data:{json:()=>({preview:{v:1,title:'Nová zakázka',body:'Servis · Jan Novák'},url:'https://evil.test'})},waitUntil:p=>pending=p});await pending;
+ assert.equal(shown[2].title,'Nová zakázka');assert.equal(shown[2].body,'Servis · Jan Novák');assert.equal(shown[2].data.url,'/?notifications=1');
+ handlers.push({data:{json:()=>({preview:{v:1,title:'A'.repeat(101),body:'Neplatné'}})},waitUntil:p=>pending=p});await pending;assert.equal(shown[3].body,'Máte nové upozornění. Otevřete aplikaci.');
  handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.equal(messages.at(-1).type,'notifications-open');assert.equal(opened.length,0);
  self.clients.matchAll=async()=>[];handlers.notificationclick({notification:{close(){},data:{url:'https://evil.test'}},waitUntil:p=>pending=p});await pending;assert.deepEqual(opened,['/?notifications=1']);
 });
@@ -113,4 +116,38 @@ test('Current assigned job notification exposes explicit one-tap acceptance only
   const current=(await(await call(env,'/api/jobs/ack')).json()).job;assert.equal((await call(env,'/api/jobs/ack',people.owner,'PUT',job({version:current.version,description:'Nové zadání',assignedTos:[people.worker.id,people.reader.id]}))).status,200);
   const fresh=(await inbox(env)).notifications.filter(n=>n.resourceId==='ack');assert.equal(fresh.filter(n=>n.handoffAction).length,1);assert.notEqual(fresh.find(n=>n.handoffAction).handoffAction.revision,note.handoffAction.revision);
  }finally{env.sqlite.close();}
+});
+
+test('Detailed preview shows event and bounded subject only, in both supported languages',()=>{
+ const row={preview_enabled:1,kind:'job_status',title:'Změna stavu zakázky',body:'PRIVATE 123 Kč · telefon · Hotovo',subject_name:'Jan Novák',job_type:'service',event_actor_name:'Test Technik'};
+ assert.deepEqual(buildNotificationPreview(row),{v:1,title:'Zakázka dokončena',body:'Servis · Jan Novák · Test Technik'});
+ assert.equal(buildNotificationPreview(row,'ro-MD').title,'Lucrare finalizată');
+ assert.equal(buildNotificationPreview({...row,preview_enabled:0}),null);
+ const safe=buildNotificationPreview({...row,title:'private 800 Kč',subject_name:'Jan 123456789',event_actor_name:'mail@example.org',job_type:'private address'});
+ assert.equal(safe.title,'Změna stavu zakázky');assert.doesNotMatch(JSON.stringify(safe),/private|123456789|example|Kč/);
+ const dispatch=buildNotificationPreview({preview_enabled:1,kind:'dispatch_message',title:'Dispečink',subject_name:'Test Technik',body:'soukromý text'});
+ assert.equal(dispatch.title,'Nová zpráva v Dispečinku');assert.equal(dispatch.body,'Test Technik');
+});
+test('Web Push carries structured opt-in preview for correct recipient and old clients cannot reset privacy preference',async()=>{
+ const env=await setup(),c=await credentials(),d=await device();Object.assign(env,c.env);
+ const original=globalThis.fetch,sent=[];try{
+  globalThis.fetch=async(url,options)=>{sent.push(options.body);return new Response('',{status:201});};
+  assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:true})).status,200);
+  assert.equal((await call(env,'/api/notifications/preferences',people.reader)).status,200);
+  assert.equal((await(await call(env,'/api/notifications/preferences',people.reader)).json()).preferences.detailedPreview,false);
+  assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true})).status,200);
+  assert.equal((await(await call(env,'/api/notifications/preferences',people.worker)).json()).preferences.detailedPreview,true);
+  assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:'yes'})).status,400);
+  assert.equal((await call(env,'/api/notifications/subscription',people.worker,'POST',d.value)).status,200);
+  const jobInsert=env.sqlite.prepare("INSERT INTO jobs(id,title,description,address,customer_name,assigned_to,assigned_name,due_date,status,job_type,created_at,updated_at,created_by,updated_by) VALUES(?,'Tajný popis 123 Kč','Tajná poznámka','Tajná adresa','Jan Novák','worker-id','','','planned','service',?,?,'owner-id','owner-id')");
+  jobInsert.run('detail-1',Date.now()+1,Date.now()+1);await dispatchNotifications(env);assert.equal(sent.length,1);
+  async function decode(bytes){
+   const salt=bytes.slice(0,16),server=bytes.slice(21,86),peer=await crypto.subtle.importKey('raw',server,{name:'ECDH',namedCurve:'P-256'},false,[]),secret=await crypto.subtle.deriveBits({name:'ECDH',public:peer},d.keys.privateKey,256),enc=new TextEncoder();
+   const hkdf=async(input,salt,info,n)=>crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},await crypto.subtle.importKey('raw',input,'HKDF',false,['deriveBits']),n*8);
+   const info=new Uint8Array([...enc.encode('WebPush: info\0'),...pushBytes(d.value.keys.p256dh),...server]),ikm=await hkdf(secret,pushBytes(d.value.keys.auth),info,32),cek=await hkdf(ikm,salt,enc.encode('Content-Encoding: aes128gcm\0'),16),nonce=await hkdf(ikm,salt,enc.encode('Content-Encoding: nonce\0'),12),plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['decrypt']),bytes.slice(86)));
+   return JSON.parse(new TextDecoder().decode(plain.slice(0,-1)));
+  }
+  const one=await decode(sent[0]);assert.equal(one.preview.body,'Servis · Jan Novák');assert.doesNotMatch(JSON.stringify(one),/Tajný|Tajná|detail-1|123 Kč/);
+  await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:false});jobInsert.run('detail-2',Date.now()+1,Date.now()+1);await dispatchNotifications(env);assert.equal(sent.length,2);assert.equal((await decode(sent[1])).preview,undefined);
+ }finally{globalThis.fetch=original;env.sqlite.close();}
 });

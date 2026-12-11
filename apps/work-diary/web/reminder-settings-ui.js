@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=documents-simple-v1';
+import {getLocale} from './i18n.js?v=push-detail-v1';
 import {materialReminderDate,validateMaterialReminderSettings} from './reminder-model.js?v=workspace-roles-v1';
 import {subToday,subAddDays} from './subscription-model.js?v=workspace-roles-v1';
 export function createReminderSettingsUI({db,esc,getSession,isOnline,toast}){

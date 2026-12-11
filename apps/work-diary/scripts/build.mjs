@@ -1,5 +1,7 @@
 import {checkUITranslations} from './check-ui-translations.mjs';
-checkUITranslations();
+import {collectUI} from './ui-catalog.mjs';
+import {ROMANIAN_CATALOG} from '../web/i18n-ro.js';
+const uiInventory=collectUI();checkUITranslations(uiInventory);
 import {createHash} from 'node:crypto';
 import {transform,build} from 'esbuild';
 import {readFile,writeFile,mkdir,readdir,rm,cp} from 'node:fs/promises';
@@ -16,7 +18,8 @@ assets['/app.js']={type:types['.js'],data:Buffer.from(appData).toString('base64'
 const staticAssets=(await readFile(path.join(root,'worker/static-assets.js'),'utf8')).replace('export function staticAssetResponse','function staticAssetResponse');
 const webPush=(await readFile(path.join(root,'worker/web-push.js'),'utf8')).replaceAll('export const ','const ').replaceAll('export async function ','async function ').replaceAll('export function ','function ').replaceAll('export class ','class ');
 const nativePush=(await readFile(path.join(root,'worker/apns.js'),'utf8')).replaceAll('export function ','function ').replaceAll('export async function ','async function ');
-const notifications=(await readFile(path.join(root,'worker/notifications.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ');
+const pushPreviewTranslations=Object.fromEntries(Object.entries(ROMANIAN_CATALOG).filter(([key])=>uiInventory[key]?.includes('worker/notifications.js')));
+const notifications='const pushPreviewTranslations='+JSON.stringify(pushPreviewTranslations)+';\n'+(await readFile(path.join(root,'worker/notifications.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ').replaceAll('export function ','function ');
 const passwordBundle=await build({entryPoints:[path.join(root,'worker/password-crypto.js')],bundle:true,write:false,format:'esm',target:'es2022'});
 const passwordCrypto=passwordBundle.outputFiles[0].text.replace(/export \{[\s\S]*?\};?\s*$/,'');
 const localAuth=(await readFile(path.join(root,'worker/local-auth.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ');

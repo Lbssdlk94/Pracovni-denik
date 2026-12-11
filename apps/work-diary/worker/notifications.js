@@ -9,6 +9,8 @@ import {normalizeFeatures,featureEnabled} from '../web/features.js';
 import {tenantPolicy,tenantFeaturePolicy} from './tenant-platform.js';
 import {pushBytes,pushEndpoint,sendWebPush,pushDiagnostic} from './web-push.js';
 import {dispatchScope,dispatchScheduledMessages} from './dispatch.js';
+import {readLanguage} from './language.js';
+import {ROMANIAN_CATALOG as pushPreviewTranslations} from '../web/i18n-ro.js';
 // Recheck access on every inbox read, mark-read and delivery, including assignment/role changes.
 const notificationDispatchAccess=`EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id WHERE msg.id=n.resource_id AND msg.author_id<>actor.user_id AND ${dispatchScope('actor')} AND ((c.id='team-'||c.discipline AND c.kind='group') OR EXISTS(SELECT 1 FROM dispatch_members dm WHERE dm.conversation_id=c.id AND dm.user_id=actor.user_id)))`;
 const manualInquiryAccess="(n.kind='inquiry_new' AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM work_inquiries r WHERE r.id=n.resource_id AND "+workspaceDisciplineSql('r.discipline','actor','notifications')+"))";
@@ -52,6 +54,58 @@ export async function runScheduledBreakReminders(env){
  await runStockAlerts(env);
  for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await dispatchNotifications(context);}
 }
+// Lock-screen previews are deliberately opt-in per authenticated account. Never
+// forward free-form notification bodies, job titles, notes, financial values,
+// addresses, coordinates, telephone numbers, email addresses or resource IDs.
+const pushPreviewPreferenceKey=userId=>'push-preview:'+userId;
+const pushPreviewLabels={
+ job_assigned:'Přiřazená zakázka',
+ job_reminder:'Kontrola materiálu před realizací',
+ job_handoff:'Převzetí zakázky',
+ job_closeout_review:'Kontrola výkazu',
+ job_checklist:'Chybí povinné kroky zakázky',
+ job_status:'Změna stavu zakázky',
+ job_material:'Chybí materiál k servisu',
+ job_time_request:'Žádost o změnu pracovního času',
+ job_time_review:'Rozhodnutí o pracovním čase',
+ job_break_reminder:'Pauza trvá déle než 30 minut',
+ attendance_start_reminder:'Připomínka příchodu',
+ attendance_end_reminder:'Připomínka odchodu',
+ attendance_missing_departure:'Chybí odchod z docházky',
+ attendance_request:'Žádost o změnu docházky',
+ attendance_review:'Rozhodnutí o docházce',
+ vehicle_deadline:'Termín vozidla',
+ inquiry_new:'Nová poptávka',
+ inquiry_status:'Změna poptávky',
+ inquiry_reminder:'Nepřevzatá poptávka',
+ stock_alert:'Upozornění skladu',
+ dispatch_message:'Nová zpráva v Dispečinku'
+};
+const pushPreviewExactTitles=new Set(['Nová zakázka','Změna zakázky','Změna zakázky – potvrďte převzetí','Změna termínu zakázky','Změna druhu zakázky','Pracovník je na cestě','Výkaz práce ke kontrole','Výkaz práce schválen','Výkaz byl vrácen k doplnění','Úprava účtovaného času','Urgentní Dispečink','Dlouho nepřevzatá poptávka','Žádost o docházku schválena','Žádost o docházku zamítnuta']);
+const pushPreviewJobKinds={service:'Servis',installation:'Realizace',survey:'Zaměření',blowout:'Zazimování',maintenance:'Údržba zahrady',spring_start:'Jarní spuštění'};
+function pushPreviewName(value){
+ const name=String(value||'').normalize('NFC').trim().replace(/\s+/g,' ');
+ // Only names from named subject fields. Unusual values (including arbitrary
+ // numbers/contact details) are omitted; the type of event remains available.
+ return name.length<=72&&/^[\p{L}\p{M} .’'&-]+$/u.test(name)?name:'';
+}
+export function buildNotificationPreview(row,language='cs'){
+ if(!row?.preview_enabled)return null;
+ const translate=value=>language==='ro-MD'?(pushPreviewTranslations[value]||value):value,base=pushPreviewLabels[row.kind];if(!base)return null;
+ let title=base;
+ if(pushPreviewExactTitles.has(row.title))title=row.title;
+ // Only exact system-generated status suffixes, never the free-form prefix.
+ if(row.kind==='job_status'&&row.title==='Změna stavu zakázky'){
+  const end=String(row.body||'').split(' · ').at(-1);
+  const status={Hotovo:'Zakázka dokončena',Probíhá:'Práce zahájena',Naplánováno:'Zakázka naplánována',Nedokončeno:'Zakázka nedokončena'};
+  if(Object.hasOwn(status,end))title=status[end];
+ }
+ const subject=pushPreviewName(row.subject_name),type=Object.hasOwn(pushPreviewJobKinds,row.job_type)?translate(pushPreviewJobKinds[row.job_type]):'';
+ const actor=pushPreviewName(row.event_actor_name);
+ const body=[type,subject,actor&&actor!==subject?actor:''].filter(Boolean).join(' · ').slice(0,150)||translate('Otevřete Pracovní deník.');
+ return {v:1,title:translate(title),body};
+}
+
 export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){const policy=await tenantPolicy(env);if(!policy.active||!policy.modules.notifications)return {sent:0,skipped:'license'};}
  const flags=(await tenantFeaturePolicy(env,normalizeFeatures(JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(workspacePreferenceKey(env,'features')).first())?.value||'{}')))).features,notificationFeatureGate=notificationGate(flags)+(env.PLATFORM_CONTROL_URL&&!flags.dispatch?" AND n.kind<>'dispatch_message'":"");
  const keys=pushKeys(env),native=apnsConfiguration(env);if(!keys&&!native.configured)return;const transports=[...(keys?["'web'"]:[]),...(native.configured?["'apns'"]:[])].join(',');const transportGate="s.transport IN ("+transports+") AND (s.transport<>'apns' OR s.native_topic=?)";
@@ -64,8 +118,26 @@ export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){co
   const claim=await notificationRun(db,"UPDATE push_deliveries SET lease_token=?,lease_until=?,attempts=attempts+1 WHERE id=? AND state='pending' AND lease_until<? AND next_attempt_at<=? AND attempts<5",token,Date.now()+30000,deliveryId,Date.now(),Date.now());if(!claim.meta.changes)return;
   let status=0,reason='',expired=false;
   try{
-   // No private names, job IDs, attendance details or GPS on the lock screen.
-   const response=row.transport==='apns'?await sendAPNs(row,env,{breakReminder:row.kind==='job_break_reminder'}):await sendWebPush(row,keys,{title:row.kind==='dispatch_message'?'Dispečink':'Závlahový deník',body:row.kind==='job_break_reminder'?'Pauza trvá přes 30 minut. Nezapomněli jste znovu spustit práci?':'Máte nové upozornění. Otevřete aplikaci.',tag:row.kind==='job_break_reminder'?'zavlahy-pause':'zavlahy-inbox',url:'/?notifications=1'});status=response.status;reason=response.reason||'';expired=!!response.expired;
+   // Recheck the leased delivery and the CURRENT account preference just
+   // before sending. Subjects are selected from specific existing fields.
+   const current=await db.prepare(`SELECT n.kind,n.title,n.body,n.user_id,
+    EXISTS(SELECT 1 FROM settings pv WHERE pv.key='push-preview:'||n.user_id AND pv.value='1') AS preview_enabled,
+    CASE WHEN n.kind LIKE 'job_%' THEN (SELECT j.job_type FROM jobs j WHERE j.id=n.resource_id) END AS job_type,
+    CASE
+     WHEN n.kind LIKE 'job_%' THEN (SELECT COALESCE(NULLIF(j.customer_name,''),(SELECT c.name FROM customers c WHERE c.id=j.customer_id AND c.deleted=0)) FROM jobs j WHERE j.id=n.resource_id)
+     WHEN n.kind='dispatch_message' THEN (SELECT author.name FROM dispatch_messages msg JOIN members author ON author.user_id=msg.author_id WHERE msg.id=n.resource_id)
+     WHEN n.kind IN ('attendance_request','attendance_review') THEN (SELECT subject.name FROM attendance_corrections c JOIN members subject ON subject.user_id=c.user_id WHERE c.id=n.resource_id)
+     WHEN n.kind IN ('attendance_missing_departure','attendance_end_reminder') THEN (SELECT subject.name FROM attendance_shifts sh JOIN members subject ON subject.user_id=sh.user_id WHERE sh.id=n.resource_id)
+     WHEN n.kind='attendance_start_reminder' THEN (SELECT subject.name FROM members subject WHERE subject.user_id=n.user_id)
+     WHEN n.kind LIKE 'inquiry_%' THEN (SELECT trim(iq.first_name||' '||iq.last_name) FROM inquiry_directory iq WHERE iq.id=n.resource_id)
+     WHEN n.kind='vehicle_deadline' THEN (SELECT v.name FROM vehicles v WHERE v.id=n.resource_id)
+     WHEN n.kind='stock_alert' THEN (SELECT w.name FROM stock_alerts st JOIN stock_warehouses w ON w.id=st.warehouse_id WHERE st.id=n.resource_id)
+    END AS subject_name,
+    CASE WHEN n.kind='job_status' THEN (SELECT actor.name FROM jobs j JOIN members actor ON actor.user_id=j.updated_by WHERE j.id=n.resource_id AND n.event_key='job:'||j.id||':'||j.version||':status') END AS event_actor_name
+    FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id JOIN push_subscriptions s ON s.id=d.subscription_id AND s.user_id=n.user_id LEFT JOIN notification_preferences p ON p.user_id=n.user_id WHERE d.id=? AND d.lease_token=? AND ${transportGate} AND n.read_at IS NULL AND n.created_at>=s.created_at AND n.created_at>? AND (n.kind<>'dispatch_message' OR NOT EXISTS(SELECT 1 FROM dispatch_reads dr WHERE dr.message_id=n.resource_id AND dr.user_id=n.user_id)) AND ${notificationAccess} AND ${notificationFeatureGate} AND ${notificationPreferenceGate}`).bind(deliveryId,token,env.APNS_BUNDLE_ID||'',now-86400000).first();
+   if(!current){await notificationRun(db,"UPDATE push_deliveries SET lease_until=0,lease_token=NULL WHERE id=? AND lease_token=?",deliveryId,token);return;}
+   const preview=current.preview_enabled?buildNotificationPreview(current,await readLanguage(env,current.user_id)):null;
+   const response=row.transport==='apns'?await sendAPNs(row,env,{breakReminder:row.kind==='job_break_reminder',preview}):await sendWebPush(row,keys,{title:row.kind==='dispatch_message'?'Dispečink':'Závlahový deník',body:row.kind==='job_break_reminder'?'Pauza trvá přes 30 minut. Nezapomněli jste znovu spustit práci?':'Máte nové upozornění. Otevřete aplikaci.',tag:row.kind==='job_break_reminder'?'zavlahy-pause':'zavlahy-inbox',url:'/?notifications=1',...(preview?{preview}:{})});status=response.status;reason=response.reason||'';expired=!!response.expired;
   }catch(error){if(row.transport==='apns'){reason='TransportError';}else{const info=pushDiagnostic(error);status=info.status||0;}}
   if(expired||status===404||status===410){await notificationRun(db,'DELETE FROM push_subscriptions WHERE id=?',id);return;}
   await notificationRun(db,"UPDATE push_deliveries SET state=?,next_attempt_at=?,last_error=?,lease_until=0,lease_token=NULL WHERE id=? AND lease_token=?",status>=200&&status<300?'sent':'pending',Date.now()+Math.min(3600000,30000*2**row.attempts),status>=200&&status<300?'':String(status)+':'+reason,deliveryId,token);
@@ -99,7 +171,7 @@ export async function handleNotifications(request,env,m,h){
  const notificationFeatureGate=notificationGate(h.features||normalizeFeatures({vehicles:false}))+(h.features?.dispatch===false?" AND n.kind<>'dispatch_message'":"");
  const {body,fail,json,one,all,execute}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(path.startsWith('/api/notifications/native'))return handleNativeNotifications(request,env,m,h);
- const preferences=async()=>{const p=await one(env.DB,'SELECT jobs,attendance FROM notification_preferences WHERE user_id=?',m.user_id);return {jobs:p?.jobs!==0,attendance:p?.attendance!==0};};
+ const preferences=async()=>{const p=await one(env.DB,'SELECT jobs,attendance FROM notification_preferences WHERE user_id=?',m.user_id);const detail=await one(env.DB,'SELECT value FROM settings WHERE key=?',pushPreviewPreferenceKey(m.user_id));return {jobs:p?.jobs!==0,attendance:p?.attendance!==0,detailedPreview:detail?.value==='1'};};
  if(path==='/api/notifications'&&method==='GET'){
   const cursor=url.searchParams.get('before');if(cursor&&(!/^\d{1,16}:[a-f0-9]{32}$/.test(cursor)||!Number.isSafeInteger(Number(cursor.split(':')[0]))))fail(400,'Neplatná stránka upozornění.');
   const filter=cursor?' AND (n.created_at<? OR (n.created_at=? AND n.id<?))':'',args=cursor?[Number(cursor.split(':')[0]),Number(cursor.split(':')[0]),cursor.split(':')[1]]:[];
@@ -120,14 +192,14 @@ export async function handleNotifications(request,env,m,h){
  }
  if(path==='/api/notifications/preferences'&&method==='GET')return json({preferences:await preferences(),publicKey:pushKeys(env)?.publicKey||null});
  if(path==='/api/notifications/preferences'&&method==='PUT'){
-  const b=await body(request,1000);if(typeof b.jobs!=='boolean'||typeof b.attendance!=='boolean'||Object.keys(b).some(k=>!['jobs','attendance'].includes(k)))fail(400,'Zkontrolujte nastavení upozornění.');
-  await execute(env.DB,'INSERT INTO notification_preferences(user_id,jobs,attendance) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET jobs=excluded.jobs,attendance=excluded.attendance',m.user_id,+b.jobs,+b.attendance);return json({preferences:await preferences()});
+  const b=await body(request,1000);if(typeof b.jobs!=='boolean'||typeof b.attendance!=='boolean'||(b.detailedPreview!==undefined&&typeof b.detailedPreview!=='boolean')||Object.keys(b).some(k=>!['jobs','attendance','detailedPreview'].includes(k)))fail(400,'Zkontrolujte nastavení upozornění.');
+  await env.DB.batch([env.DB.prepare('INSERT INTO notification_preferences(user_id,jobs,attendance) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET jobs=excluded.jobs,attendance=excluded.attendance').bind(m.user_id,+b.jobs,+b.attendance),...(b.detailedPreview===undefined?[]:[env.DB.prepare('INSERT INTO settings(key,value,version) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=settings.version+1').bind(pushPreviewPreferenceKey(m.user_id),b.detailedPreview?'1':'0')])]);return json({preferences:await preferences()});
  }
  if(path==='/api/notifications/test'&&method==='POST'){
   const keys=pushKeys(env);if(!keys)fail(503,'Push oznámení nejsou nastavena.');const b=await body(request,3000);if(typeof b.endpoint!=='string')fail(400,'Nejdříve zapněte oznámení.');
   const sub=await one(env.DB,"SELECT * FROM push_subscriptions WHERE transport='web' AND endpoint=? AND user_id=?",b.endpoint,m.user_id);if(!sub)fail(404,'Zapněte oznámení v tomto zařízení.');
   const now=Date.now(),rate=await execute(env.DB,"INSERT INTO settings(key,value,version) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(settings.value AS INTEGER)<?",'push-test:'+m.user_id,String(now),now-30000);if(!rate.meta.changes)fail(429,'Další zkoušku odešlete za půl minuty.');
-  try{await sendWebPush(sub,keys,{title:'Závlahový deník',body:'Zkušební oznámení funguje.',tag:'zavlahy-test',url:'/?notifications=1'});}catch(error){const info=pushDiagnostic(error);if(info.status===404||info.status===410){await execute(env.DB,'DELETE FROM push_subscriptions WHERE id=?',sub.id);fail(503,'Přihlášení k oznámením vypršelo. Vypněte a znovu zapněte oznámení.',{code:'PUSH_EXPIRED'});}const hint=info.code==='PUSH_CRYPTO'?'Server nedokázal připravit oznámení.':info.code==='PUSH_NETWORK'?'Server se nemohl spojit se službou oznámení.':'Služba oznámení zprávu odmítla.';fail(503,hint+' Kód: '+info.code+(info.status?' / '+info.status:'')+(info.reason?' / '+info.reason:'')+'.',{code:info.code});}return json({ok:true});
+  try{const detail=(await preferences()).detailedPreview,language=detail?await readLanguage(env,m.user_id):'cs',translate=value=>language==='ro-MD'?(pushPreviewTranslations[value]||value):value;await sendWebPush(sub,keys,{title:'Závlahový deník',body:'Zkušební oznámení funguje.',tag:'zavlahy-test',url:'/?notifications=1',...(detail?{preview:{v:1,title:translate('Zkušební oznámení'),body:translate('Ukázka: Servis · Testovací zákazník')}}:{})});}catch(error){const info=pushDiagnostic(error);if(info.status===404||info.status===410){await execute(env.DB,'DELETE FROM push_subscriptions WHERE id=?',sub.id);fail(503,'Přihlášení k oznámením vypršelo. Vypněte a znovu zapněte oznámení.',{code:'PUSH_EXPIRED'});}const hint=info.code==='PUSH_CRYPTO'?'Server nedokázal připravit oznámení.':info.code==='PUSH_NETWORK'?'Server se nemohl spojit se službou oznámení.':'Služba oznámení zprávu odmítla.';fail(503,hint+' Kód: '+info.code+(info.status?' / '+info.status:'')+(info.reason?' / '+info.reason:'')+'.',{code:info.code});}return json({ok:true});
  }
  if(path==='/api/notifications/subscription'&&method==='POST'){
   if(!pushKeys(env))fail(503,'Push oznámení zatím nejsou na serveru nastavena.');const b=await body(request,5000);let endpoint,dh,auth;
