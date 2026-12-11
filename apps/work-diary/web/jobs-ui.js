@@ -30,7 +30,7 @@ import {jobGardenAddress,jobAddressId} from './job-address-model.js?v=workspace-
 import {backlogMarkup} from './job-backlog-ui.js?v=romanian-v47';
 import {mountJobSideEditor} from './job-side-editor.js?v=audit-v0917';
 import {enhanceJobComposer} from './job-composer.js?v=romanian-v47';
-import {enhanceJobEntryWizard} from './job-entry-wizard.js?v=planning-v24';
+import {enhanceJobEntryWizard} from './job-entry-wizard.js?v=browser-ai-v1';
 import {planningFields,readPlanningFields,saveJobWithWarnings,scheduleText} from './planning-fields.js?v=planning-v24';
 import {termEditorMarkup,bindTermEditor,readTermPayload,scheduleBadge,scheduleMarkup} from './job-terms-ui.js?v=romanian-v47';
 import {planClock} from './planning-model.js?v=workspace-roles-v1';
@@ -565,7 +565,7 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   form.querySelector('#job-garden').onchange=async e=>{const round=++gardenLoad,g=gardens.find(g=>g.id===e.target.value),unchanged=new Map(fieldEdits),previousCustomer=customerSelect?.value;if(!g){setAddresses();return;}if(!g.customerId||!customerSelect){setAddresses();autoFill({address:g.address,...(jobGardenAddress(g,null,job)?.city?{city:jobGardenAddress(g,null,job).city}:{})});return;}if(previousCustomer&&previousCustomer!==g.customerId&&!confirm('Zahrada patří jinému zákazníkovi. Doplnit zákazníka podle zahrady?'))return;try{let contact=contacts.find(c=>c.id===g.customerId);if(!contact){contact=(await db.request('/api/customers/'+encodeURIComponent(g.customerId))).customer;if(round!==gardenLoad||ticket!==epoch||who!==actor()||!form.isConnected||form.elements.gardenId.value!==g.id||customerSelect.value!==previousCustomer)return;contacts.push(contact);customerSelect.insertAdjacentHTML('beforeend',`<option value="${esc(contact.id)}" data-no-i18n>${esc(contact.name)}</option>`);}customerSelect.value=contact.id;setAddresses();const address=jobGardenAddress(g,contact,job);autoFill({customerName:contact.name,address:g.address||form.elements.address.value,...(address?.city?{city:address.city}:!manualFields.has('city')?{city:''}:{})},{unchanged});composer?.refreshGardenRequirement();entryWizard?.refresh();}catch(error){if(round===gardenLoad&&form.isConnected)form.querySelector('.form-message').textContent=error.message;}};
   form.querySelector('#job-due').closest('label').insertAdjacentHTML('afterend',requestedWindowsFields(job,esc));bindRequestedWindows(form,esc);
   composer=enhanceJobComposer({form,db,esc,gardens,contacts,customerSelect,autoFill,desktop:!mobile()});bindTermEditor(form,team.people,esc);
-  const entryWizard=!id?enhanceJobEntryWizard({form,contacts,customerSelect,esc}):null;
+  const entryWizard=!id?enhanceJobEntryWizard({form,contacts,customerSelect,esc,classicDefault:!!document.querySelector('.shell[data-browser-ai-mode]')}):null;
   const assignmentHost=form.querySelector('#job-assignment-files')||form.querySelector('#job-description').closest('label').parentElement;
   const attachments=assignmentFiles({form,host:assignmentHost,db,jobId,esc,editable:true});if(id)attachments.refresh();
   let savedJob=false,savedVersion=job?.version||0,savedPayload=null;

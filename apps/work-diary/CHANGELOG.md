@@ -1,5 +1,9 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Volitelný režim AI v prohlížeči
+- Nastavení → Vzhled a jazyk → AI režim. Textový panel s jasnými názvy a rychlými přechody, primárně zakázky, materiál, sklad, docházka a zákazníci; přímé odkazy na existující ovladače a poslední zpráva o výsledku. Nová zakázka se otevře jako přehledný plný formulář místo průvodce, s původní validací. Vypnuto ve výchozím stavu.
+- Pouze místní preference daného účtu/prohlížeče; žádné nové API, přístupová práva, automatické ukládání ani změny běžného rozhraní.
+
 ## 2026-12-11 – Jednotná lišta zakázek
 - Všechny desktopové pohledy mají kompaktní rozbalovací výběr zobrazení podle Mapy, jednotné vyhledávání, filtry a výběr týmu. Původní funkce, ovládání konkrétního období a mobilní záložky zachovány.
 

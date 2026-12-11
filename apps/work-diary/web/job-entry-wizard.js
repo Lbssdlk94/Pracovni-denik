@@ -1,9 +1,9 @@
 // A presentation layer over the existing form and save path. Moving nodes keeps
 // values, listeners, draft restoration and validation shared with the old form.
-export function enhanceJobEntryWizard({form,contacts,customerSelect,esc}){
+export function enhanceJobEntryWizard({form,contacts,customerSelect,esc,classicDefault=false}){
  const names=['Zákazník','Adresa výjezdu','Kontaktní osoba','Zadání a podklady','Naplánování','Kontrola'];
  const main=form.querySelector('.composer-main'),extra=form.querySelector('.composer-extra'),actions=form.querySelector('.modal-actions'),submit=actions.querySelector('[type=submit]');
- let step=0,classic=false,contactCustomer=null;
+ let step=0,classic=!!classicDefault,contactCustomer=null;
  form.querySelector('.job-customer-picker .form-message')?.classList.remove('form-message');
  const header=document.createElement('section');header.className='job-wizard-header';header.innerHTML='<p class="job-wizard-progress" role="status" aria-live="polite"></p><nav class="job-wizard-steps" aria-label="Kroky nové zakázky"></nav><button type="button" class="text-link" data-wizard-mode>Použít původní formulář</button>';
  main.before(header);
@@ -41,5 +41,6 @@ export function enhanceJobEntryWizard({form,contacts,customerSelect,esc}){
  if(focus&&!classic)panels[step].querySelector('h3').focus();}
  back.onclick=()=>show(Math.max(0,step-1));next.onclick=()=>{if(validate(step))show(Math.min(5,step+1));};header.querySelector('[data-wizard-mode]').onclick=event=>{classic=!classic;event.currentTarget.textContent=classic?'Použít zadávání po krocích':'Použít původní formulář';show(step);};
  form.addEventListener('submit',event=>{if(step!==5&&!classic){event.preventDefault();event.stopImmediatePropagation();next.click();return;}if(description().length>4000){event.preventDefault();event.stopImmediatePropagation();show(3);form.querySelector('.form-message').textContent='Zadání včetně požadavku a kontaktu může mít nejvýše 4 000 znaků.';return;}for(let i=0;i<panels.length;i++){const invalid=[...panels[i].querySelectorAll('input,select,textarea')].find(input=>!input.disabled&&!(input.closest('[data-term-row]')&&form.querySelector('[name=termMode]:checked')?.value!=='multi')&&!input.checkValidity());if(invalid){event.preventDefault();event.stopImmediatePropagation();show(i);invalid.reportValidity();return;}}},{capture:true});
+ if(classicDefault){header.querySelector('[data-wizard-mode]').textContent='Použít zadávání po krocích';const picker=form.querySelector('.composer-contact-picker');if(picker)picker.open=true;extra.open=true;}
  show(0,false);return {description,refresh:refreshContacts};
 }
