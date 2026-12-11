@@ -27,7 +27,7 @@ test('Attendance requests and both review decisions notify the correct people wi
  const data=await inbox(env);assert.equal(data.notifications.length,2);assert.ok(data.notifications.some(n=>n.title.includes('zamítnuta')));assert.ok(!JSON.stringify(data).match(/position|latitude|longitude|GPS/));assert.equal((await inbox(env,people.reader)).notifications.length,0);
 });
 test('Feature controls and per-user preferences work; disabling a module hides its notifications',async()=>{
- const env=await setup();await call(env,'/api/jobs/a',people.owner,'PUT',job());await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:false,attendance:true});const prefs=await(await call(env,'/api/notifications/preferences',people.worker)).json();assert.deepEqual(prefs.preferences,{jobs:false,attendance:true,detailedPreview:false});assert.equal((await inbox(env)).unread,1);
+ const env=await setup();await call(env,'/api/jobs/a',people.owner,'PUT',job());await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:false,attendance:true});const prefs=await(await call(env,'/api/notifications/preferences',people.worker)).json();assert.deepEqual(prefs.preferences,{jobs:false,attendance:true,detailedPreview:true});assert.equal((await inbox(env)).unread,1);
  let f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{features:{...f.features,jobs:false},version:f.featuresVersion});assert.equal((await inbox(env)).unread,0);
  f=await(await call(env,'/api/features')).json();await call(env,'/api/features',people.owner,'PUT',{features:{...f.features,notifications:false,jobs:true},version:f.featuresVersion});assert.equal((await call(env,'/api/notifications',people.worker)).status,403);await call(env,'/api/jobs/b',people.owner,'PUT',job());assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM notifications').get().n,1);
  assert.equal((await call(env,'/api/notifications/subscription',people.worker,'POST',{})).status,403);
@@ -128,13 +128,13 @@ test('Detailed preview shows event and bounded subject only, in both supported l
  const dispatch=buildNotificationPreview({preview_enabled:1,kind:'dispatch_message',title:'Dispečink',subject_name:'Test Technik',body:'soukromý text'});
  assert.equal(dispatch.title,'Nová zpráva v Dispečinku');assert.equal(dispatch.body,'Test Technik');
 });
-test('Web Push carries structured opt-in preview for correct recipient and old clients cannot reset privacy preference',async()=>{
+test('Web Push defaults to details for all accounts, and old clients preserve an explicit opt-out',async()=>{
  const env=await setup(),c=await credentials(),d=await device();Object.assign(env,c.env);
  const original=globalThis.fetch,sent=[];try{
   globalThis.fetch=async(url,options)=>{sent.push(options.body);return new Response('',{status:201});};
-  assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:true})).status,200);
+  assert.equal((await(await call(env,'/api/notifications/preferences',people.worker)).json()).preferences.detailedPreview,true);
   assert.equal((await call(env,'/api/notifications/preferences',people.reader)).status,200);
-  assert.equal((await(await call(env,'/api/notifications/preferences',people.reader)).json()).preferences.detailedPreview,false);
+  assert.equal((await(await call(env,'/api/notifications/preferences',people.reader)).json()).preferences.detailedPreview,true);
   assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true})).status,200);
   assert.equal((await(await call(env,'/api/notifications/preferences',people.worker)).json()).preferences.detailedPreview,true);
   assert.equal((await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:'yes'})).status,400);
@@ -148,6 +148,6 @@ test('Web Push carries structured opt-in preview for correct recipient and old c
    return JSON.parse(new TextDecoder().decode(plain.slice(0,-1)));
   }
   const one=await decode(sent[0]);assert.equal(one.preview.body,'Servis · Jan Novák');assert.doesNotMatch(JSON.stringify(one),/Tajný|Tajná|detail-1|123 Kč/);
-  await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:false});jobInsert.run('detail-2',Date.now()+1,Date.now()+1);await dispatchNotifications(env);assert.equal(sent.length,2);assert.equal((await decode(sent[1])).preview,undefined);
+  await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:false});await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true});assert.equal((await(await call(env,'/api/notifications/preferences',people.worker)).json()).preferences.detailedPreview,false);jobInsert.run('detail-2',Date.now()+1,Date.now()+1);await dispatchNotifications(env);assert.equal(sent.length,2);assert.equal((await decode(sent[1])).preview,undefined);
  }finally{globalThis.fetch=original;env.sqlite.close();}
 });
