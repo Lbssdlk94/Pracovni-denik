@@ -22,7 +22,7 @@ import {handleSubscriptions} from './subscriptions.js';
 import {inquiryCommand} from './inquiries.js';
 import {assistantStock,assistantObligations} from './assistant-operations.js';
 import {officeScope} from './team-office.js';
-import {assistantLanguageRead,assistantLanguageDraft,assistantLanguageModel} from './assistant-language.js';
+import {assistantLanguageRead,assistantLanguageDraft,assistantCreationFields,assistantLanguageModel} from './assistant-language.js';
 import {handleForms} from './forms.js';
 import {handleOfficeFinance} from './office-finance.js';
 import {handleMaterialCatalog} from './material-catalog.js';
@@ -361,6 +361,7 @@ export async function handleAssistant(request, env, ctx, m, h){
     answer=await resumeDraft(env,ctx,m,h,command,context,today,preview);
   }
   if(!answer&&['unknown','assistant.clarify'].includes(command.intent)&&!preview&&!context?.draftId&&!context?.pendingId){const inferred=await assistantLanguageModel(env,rawText,today,context);if(inferred)command=inferred;}
+  if(!answer&&command.intent==='context.reviseCreation')answer=await assistantRevisePendingFields(env,m,h,command,context,today,preview);
   if(!answer&&command.intent==='context.addPerson')answer=await assistantAddPendingPerson(env,m,h,command,context,today,preview);
   if(!answer)answer=command.intent==='context.correctDate'?await correctDate(env,m,h,command,context,today,preview):await run(env, ctx, m, h, command.intent==='unknown'?(modelReadCommand(body.understanding)||command):command, today, {propose:true, preview, context});
   if(command.intent==='clarify'&&command.params.draft&&manager(m)&&!preview&&on(h.features,'jobs')&&!answer.draftId){
@@ -371,7 +372,19 @@ export async function handleAssistant(request, env, ctx, m, h){
 
   if(!answer.context){if(answer.job?.id)answer.context={...context,jobId:answer.job.id,customerId:null};else if(answer.customer?.id)answer.context={...context,customerId:answer.customer.id,customerName:answer.customer.name,jobId:null};else if(command.intent==='context.reset'||command.intent==='clarify'||['jobs.search','customers.search'].includes(command.intent))answer.context={jobId:null,customerId:null};}
   if(answer.draftId)answer.context={...(answer.context||context),draftId:answer.draftId};
-  else if(context?.draftId){answer.context={...(answer.context||{} )};delete answer.context.draftId;}
+  else if(context?.draftId){
+    const old=await ownEvent(env,context.draftId,m);
+    answer.context={...(answer.context||{})};
+    if(old?.kind==='draft'&&old.action==='jobNatural'&&old.expires_at>=Date.now()&&!answer.confirm)answer.context.draftId=old.id;
+    else delete answer.context.draftId;
+  }
+  if(context?.pendingId&&!preview){
+    const previous=await ownEvent(env,context.pendingId,m);
+    const valid=previous?.kind==='proposal'&&previous.expires_at>=Date.now();
+    if(!valid||(!answer.confirm&&!answer.draftId&&previous?.action==='jobs.create'&&command.intent!=='context.reset')){
+      answer.context={...(answer.context||context),pendingId:valid?previous.id:null,...(!valid?{invalidatedPendingId:context.pendingId}:{})};
+    }
+  }
   return h.json(reply(mode, answer.reply, answer));
 
 }
@@ -480,6 +493,30 @@ async function resumeDraft(env,ctx,m,h,command,context,today,preview){
   if(/^(?:zrus|ne|nech to|zapomen)$/.test(folded)){
     await claim();return {reply:'Rozpracované zadání jsem zrušil. Nic jsem neuložil.'};
   }
+  if(row.action==='jobNatural'){
+    const params=JSON.parse(row.payload);
+    let end=raw.match(/^(?:do |konec (?:v )?|skonci (?:v )?)?(\d{1,2})(?::(\d{2}))?\s*(?:hodin|hod|h)?$/iu);
+    const fields=assistantCreationFields(raw,today);
+    const declarative=assistantLanguageDraft(raw,today,context);
+    if(!fields&&!end&&declarative?.intent!=='jobs.create'&&['customers.search','customers.contact','customers.history','jobs.today','jobs.tomorrow','jobs.search','materials.search','materials.price','materials.stock','obligations.list'].includes(command.intent))return null;
+    let patch=fields?{...fields}:{};
+    if(end){
+      const hour=Number(end[1]),minute=Number(end[2]||0);
+      if(hour>=0&&hour<=23&&minute>=0&&minute<=59)patch.endTime=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
+    }
+    if(declarative?.intent==='jobs.create'&&declarative.params.naturalDraft){
+      Object.assign(patch,declarative.params);
+      if(patch.currentCustomer&&context?.customerId){patch.customerId=context.customerId;patch.currentCustomer=false;delete params.customerQuery;delete params.gardenId;delete params.customerAddressId;}
+    }
+    if(patch.startTime&&!patch.endTime)patch.endTime='';
+    if(!Object.keys(patch).length)return {reply:'V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.',draftId:row.id};
+    if(patch.customerQuery){delete params.customerId;delete params.gardenId;delete params.customerAddressId;params.currentCustomer=false;}
+    if(patch.person&&!patch.appendPerson){params.assignedTos=[];params.assignedNames=[];}
+    if(patch.endTime&&patch.endTime<=(patch.startTime||params.startTime))return {reply:'V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.',draftId:row.id};
+    const answer=await createJob(env,m,h,{...params,...patch,naturalDraft:true},today,addDays(today,1),{propose:true,preview,context});
+    if(answer.confirm||answer.draftId){if(!(await claim()).meta.changes){if(answer.confirm)await cancel(env,m,h,answer.confirm.id,'basic');return {reply:'Rozpracované zadání už není platné. Zadejte nový příkaz.'};}return answer;}
+    return {...answer,draftId:row.id};
+  }
   if(command.intent!=='unknown'){await claim();return null;}
   const params=JSON.parse(row.payload);
   let next;
@@ -524,7 +561,8 @@ async function correctDate(env,m,h,command,context,today,preview){
 }
 
 function assistantPersonMatches(query,people){
-  const normal=nameStem(query);
+  const exact=people.filter(p=>foldCzech(p.name)===foldCzech(query));if(exact.length)return exact;
+  const normal=foldCzech(query).split(' ').map(nameStem).join(' ');
   const direct=matchAssistantNames(normal,people).matches;
   if(direct.length)return direct;
   const contracted=value=>foldCzech(value).replace(/e([kl])$/,'$1');
@@ -533,10 +571,21 @@ function assistantPersonMatches(query,people){
 }
 async function assistantReviseCreation(env,m,h,row,params,today,preview){
   const answer=await createJob(env,m,h,params,today,addDays(today,1),{propose:true,preview,context:{}});
-  if(!answer.confirm)return answer;
+  if(!answer.confirm&&!answer.draftId)return answer;
   const cancelled=await env.DB.prepare("UPDATE assistant_events SET kind='cancelled',summary=? WHERE id=? AND actor_id=? AND company_id=? AND kind='proposal' AND expires_at>=?").bind('Nahrazeno novým návrhem.',row.id,m.user_id,row.company_id,Date.now()).run();
-  if(!cancelled.meta.changes){await cancel(env,m,h,answer.confirm.id,'basic');return {reply:'Původní návrh už není platný. Zadejte celý příkaz.'};}
+  if(!cancelled.meta.changes){if(answer.confirm)await cancel(env,m,h,answer.confirm.id,'basic');return {reply:'Původní návrh už není platný. Zadejte celý příkaz.'};}
   return answer;
+}
+async function assistantRevisePendingFields(env,m,h,command,context,today,preview){
+  if(preview||!manager(m)||!context?.pendingId)return {reply:'Nejdříve připravte návrh zakázky.'};
+  await ensureAudit(env);
+  const row=await ownEvent(env,context.pendingId,m);
+  if(!row||row.kind!=='proposal'||row.expires_at<Date.now()||row.action!=='jobs.create')return {reply:'Nejdříve připravte návrh nové zakázky.'};
+  const params=JSON.parse(row.payload).params,patch=command.params;
+  if(patch.customerQuery){delete params.customerId;delete params.gardenId;delete params.customerAddressId;params.currentCustomer=false;}
+  if(patch.person&&!patch.appendPerson){params.assignedTos=[];params.assignedNames=[];}
+  if(patch.startTime&&!patch.endTime)params.endTime='';
+  return assistantReviseCreation(env,m,h,row,{...params,...patch,naturalDraft:true},today,preview);
 }
 async function assistantAddPendingPerson(env,m,h,command,context,today,preview){
   if(preview||!manager(m)||!context?.pendingId)return {reply:'Nejdříve připravte návrh zakázky.'};
@@ -1935,7 +1984,11 @@ async function createJob(env, m, h, params, today, tomorrow, options){
     if(!assignedTos.includes(matches[0].id)){assignedTos.push(matches[0].id);assignedNames.push(matches[0].name);}
   }
   const startTime=params.startTime||'',endTime=params.endTime||'';
-  if(startTime&&!endTime&&options.propose)return {reply:'V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.'};
+  if(startTime&&!endTime&&options.propose){
+    const reply='V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.';
+    if(options.batch)return {reply};
+    return {reply,draftId:await storeDraft(env,m,'jobNatural',{title,dueDate,startTime,endTime,assignedTos,assignedNames,naturalDraft:true,...(customer?{customerId:customer.id}:{}),...(garden?{gardenId:garden.id}:{}),...(address?{customerAddressId:address.id}:{})})};
+  }
   const planned=startTime&&endTime?{plannedStart:startTime,estimatedMinutes:(Number(endTime.slice(0,2))*60+Number(endTime.slice(3)))-(Number(startTime.slice(0,2))*60+Number(startTime.slice(3)))}:{};
   const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}${startTime?' v '+startTime+(endTime?'–'+endTime:''):''}${garden?' · zahrada '+garden.name:''}${address?' · adresa '+address.address:''}? ${assignedNames.length?'Pracovníci: '+assignedNames.join(', ')+'.':'Bude plánovaná a bez přiřazení, dokud ji neupravíte.'}`;
   if(options.propose){

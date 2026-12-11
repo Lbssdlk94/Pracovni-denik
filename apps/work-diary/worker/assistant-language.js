@@ -46,6 +46,30 @@ function assistantLanguageRead(raw,today,context){
 }
 export {assistantLanguageRead};
 
+function assistantClock(hour,minute='0'){return Number(hour)>=0&&Number(hour)<24&&Number(minute)>=0&&Number(minute)<60?String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0'):'';}
+export function assistantCreationFields(raw,today){
+  const original=String(raw||'').trim().replace(/[.!?]+$/,'');
+  const folded=assistantLanguageFold(original);
+  if(!original||original.length>500||/\b(nechci|nepridavej|nezadavej|nebo|pokud|kdyby|smaz|zrus|odesli|potom|a pak|neprirazuj)\b/.test(folded)||/\?$/.test(String(raw||'').trim()))return null;
+  let rest=original,fields={};
+  const span=rest.match(/(?:\s+od|\s+v)?\s+(\d{1,2})(?::(\d{2}))?\s*(?:[–—-]|do)\s*(\d{1,2})(?::(\d{2}))?\s*(?:hodin|hod|h)?$/iu);
+  const start=!span&&rest.match(/(?:^|\s)(?:v|od|odjezd v|za[čc][aá]tek v)\s+(\d{1,2})(?::(\d{2}))?\s*(?:r[aá]no|hodin|hod|h)?$/iu);
+  if(span||start){
+    const t=span||start,begin=assistantClock(t[1],t[2]);
+    const end=span?assistantClock(span[3],span[4]):'';
+    if(!begin||span&&(!end||end<=begin))return null;
+    fields.startTime=begin;if(span)fields.endTime=end;
+    rest=rest.slice(0,t.index).trim().replace(/[, ]+$/,'');
+  }
+  if(!rest&&fields.startTime)return fields;
+  const customer=rest.match(/(?:^|\s+(?:a|pro)\s+)z[aá]kazn[ií]k(?:a|ovi)?\s+([\p{L} .'-]{2,100})$/iu);
+  if(customer){fields.customerQuery=customer[1].trim();rest=rest.slice(0,customer.index).trim().replace(/[, ]+$/,'');}
+  // Assignment pronouns and inflected multi-word names, no time consumed as name.
+  const person=rest.match(/^(?:a\s+)?(?:dej|p[řr]i[řr]a[ďd]|p[řr]id[eě]l)\s+(?:(?:to|ji|j[ií]|tam|k n[ií]|k tomu)\s+)?(?:je[šs]t[ěe]\s+)?([\p{L} .'-]{2,80})$/iu);
+  if(person&&!/\b(?:zakazk|zakaznik|termin|servis|material)\w*\b/.test(assistantLanguageFold(person[1]))){fields.person=person[1].trim();fields.appendPerson=/\b(?:jeste|pridej)\b/.test(folded);rest='';}
+  if(rest||fields.customerQuery&&!fields.person&&!fields.startTime)return null;
+  return Object.keys(fields).length?fields:null;
+}
 // Explicit draft requests can contain a date, time, customer and team in a
 // single sentence. Capture each field; reject extra clauses rather than
 // silently dropping a field. Names are looked up again by the server.
@@ -53,6 +77,25 @@ export function assistantLanguageDraft(raw,today,context){
   const s=assistantLanguageFold(raw),ret=(intent,params)=>assistantLanguageCommand(intent,params,raw);
   if(!s||s.length>500||/\b(?:nechci|nevytvarej|nezakladej|nebo|pokud|kdyby|jestli|smaz|zrus|odesli|potom|a pak|nahrad)\b/.test(s))return null;
   let m;
+  const originalInput=String(raw||'').trim();
+  // A declared visit with a date and a job type is a proposed new job,
+  // never a silent date change; a question remains a read.
+  if(!/\?$/.test(originalInput)){
+    const plan=originalInput.replace(/[.!]+$/,'').match(/^(.+?)\s+(?:(?:budeme|budu|budou)\s+d[eě]lat\s+(servis)\s+u\s+([^,]+?)|u\s+([^,]+?)\s+(?:bude|budeme d[eě]lat)\s+(servis))(?:\s*,\s*(.+))?$/iu);
+    if(plan){
+      const dueDate=flexibleDate(plan[1],today);
+      let query=(plan[3]||plan[4]||'').trim();
+      const current=/^(?:nej|nejho|nejh[oó]|ni|nich|tohoto zakaznika)$/.test(assistantLanguageFold(query));
+      const fields=plan[6]?assistantCreationFields(plan[6],today):{};
+      if(dueDate&&fields&&(!current||context?.customerId)&&query&&/^[\p{L} .'-]{2,100}$/u.test(query))
+        return ret('jobs.create',{title:'Servis',dueDate,...(current?{currentCustomer:true}:{customerQuery:query}),...fields,naturalDraft:true});
+    }
+  }
+  if(context?.pendingId||context?.draftId){
+    const fields=assistantCreationFields(raw,today);
+    if(fields&&(fields.customerQuery||fields.person||fields.startTime))return ret('context.reviseCreation',fields);
+  }
+  if(/^(?:bude to|to bude|je to) nova zakazka$/.test(s))return ret('assistant.clarify',{reason:'jobTitle'});
   if(context?.pendingId&&(m=s.match(/^(?:ne )?(?:radsi|radeji|nakonec|misto toho) (?:na |ve |v )?(.+)$/))){
     const date=flexibleDate(m[1],today);if(date)return ret('context.correctDate',{dueDate:date});
   }
@@ -67,7 +110,7 @@ export function assistantLanguageDraft(raw,today,context){
   const colloquial=original.match(/^(.+?)\s+budeme\s+u\s+(.+?)\s+d[ěe]lat\s+(.+?),?\s+zalo[žz]\s+(?:n[aá]m |mi )?to$/iu);
   if(colloquial){
     const dueDate=flexibleDate(colloquial[1],today);
-    if(dueDate)return ret('jobs.create',{title:colloquial[3].trim(),customerQuery:colloquial[2].trim(),dueDate});
+    if(dueDate)return ret('jobs.create',{title:colloquial[3].trim(),customerQuery:colloquial[2].trim(),dueDate,naturalDraft:true});
   }
   if(add&&/\bu\s+/i.test(add[1])){
     let rest=add[1],person='';
@@ -89,7 +132,7 @@ export function assistantLanguageDraft(raw,today,context){
     // Leave the richer existing multi-day path alone. This is a single
     // explicitly timed visit, or a natural one-date request.
     if(!startTime&&!person&&!/^napl/.test(s))return null;
-    return ret('jobs.create',{title:linked[1],customerQuery:linked[2].trim(),dueDate,startTime,endTime,person});
+    return ret('jobs.create',{title:linked[1],customerQuery:linked[2].trim(),dueDate,startTime,endTime,person,naturalDraft:true});
   }
   return null;
 }

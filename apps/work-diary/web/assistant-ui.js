@@ -962,7 +962,11 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     if(!alive()) return false;
     let reply = data.parts?.length?'Výsledky jednotlivých požadavků:':data.reply||'Hotovo.';
     if(confirmId && !data.mutated && !data.concept && current()?.draftConcept && !/zůstává|nezapsal|neuložil|nepodařilo/i.test(reply)) reply += ' Návrh zůstává. Nic dalšího jsem nezapsal.';
-    push(session,'assistant', reply, {confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||null}});
+    // A read or clarification does not discard a still-valid server proposal.
+    // The server explicitly identifies invalidated proposals after a revision.
+    const invalidated=data.context?.invalidatedPendingId;
+    if(invalidated)for(const item of thread.items||[])if(item.confirm?.id===invalidated)delete item.confirm;
+    push(session,'assistant', reply, {confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||(!confirmId&&!cancelId?data.context?.pendingId:null)||null}});
     for(const part of data.parts||[])push(session,'assistant',part.reply||'',{confirm:part.confirm||null,cards:part.cards||[],context:thread.context});
     if(cancelId){discardConcept(current(),cancelId); persist(session);}
     else if(data.concept) adoptConcept(current(), data.concept);
