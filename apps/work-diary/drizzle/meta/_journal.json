@@ -645,6 +645,20 @@
       "when": 1797002217035,
       "tag": "0091_customer_mail_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "6",
+      "when": 1797028581325,
+      "tag": "0092_customer_mail_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "6",
+      "when": 1797028812352,
+      "tag": "0093_customer_mail_sync",
+      "breakpoints": true
     }
   ]
 }

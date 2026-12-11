@@ -1,10 +1,11 @@
+import {mbGrant,mbRecordScope,mbBusinessScope,mbAccessSnapshot} from './customer-mail-storage.js';
 // No mailbox credentials, network calls or send action in this stage. History is
 // a scoped projection of canonical records, not a copied CRM ledger.
 import {workspaceCustomerScope,workspaceJobScope,workspaceDisciplineSql} from './workspace-policy.js';
 import {attendanceInstant} from '../web/attendance-model.js';
 const ccManagers=['owner','administrator','admin'];
 const ccKinds=['call','meeting','note','task','offer','email_draft'];
-const ccTypes=['inquiry','job','planned_visit','work','document','invoice','payment','service','system_email',...ccKinds];
+const ccTypes=['inquiry','job','planned_visit','work','document','invoice','payment','service','system_email','mail_in','mail_out',...ccKinds];
 const ccCompanies=['irrigation','garden','both'];
 const ccStates={call:['completed'],meeting:['planned','completed'],note:['completed'],task:['planned','completed'],offer:['draft','recorded_sent','accepted','rejected'],email_draft:['draft']};
 const ccGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role=? AND actor.role IN ('owner','administrator','admin'))";
@@ -40,6 +41,7 @@ async function ccHistory(request,env,m,h,customer){
  const ctes=`visible_jobs AS (SELECT j.*,COALESCE(j.discipline,'irrigation') AS company FROM jobs j WHERE j.customer_id=? AND j.deleted=0 AND ${workspaceJobScope()} ${jobsEnabled?'':'AND 0'}), visible_inquiries AS (SELECT i.* FROM inquiry_directory i WHERE i.customer_id=? AND ${ccCompanyScope('i.category')} ${inqEnabled?'':'AND 0'})`;
  const add=(fields,from,...binds)=>streams.push({sql:ccSelect(...fields)+' FROM '+from,binds});
  add(["'activity:'||a.id","a.kind","a.occurred_at","0","a.discipline","a.subject","a.content","(SELECT name FROM members WHERE user_id=a.owner_id)","(SELECT j.id FROM visible_jobs j WHERE j.id=a.job_id)","(SELECT i.id FROM visible_inquiries i WHERE i.id=a.inquiry_id)","CASE WHEN EXISTS(SELECT 1 FROM gardens g WHERE g.id=a.garden_id AND g.customer_id=a.customer_id AND g.deleted=0) THEN a.garden_id ELSE NULL END","a.state","a.id","json_object('participants',a.participants,'recipients',json(a.recipients),'cc',json(a.cc),'assignee',(SELECT name FROM members WHERE user_id=a.assignee_id),'nextDueAt',a.next_due_at,'version',a.version)"],"customer_activities a WHERE a.customer_id=? AND "+ccCompanyScope('a.discipline')+" AND (a.kind<>'email_draft' OR a.owner_id=?)",customer.id,m.user_id);
+ add(["'mail:'||r.id","CASE WHEN r.direction='incoming' THEN 'mail_in' ELSE 'mail_out' END","r.occurred_at","0",mbBusinessScope,"r.subject","substr(r.text_body,1,300)","b.label","(SELECT j.id FROM visible_jobs j WHERE j.id=r.job_id)","NULL","NULL","NULL","r.id","json_object('mailboxId',b.id)"],"customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE r.customer_id=? AND "+mbGrant('b','can_read')+" AND "+mbRecordScope(),customer.id,m.user_id,m.user_id);
  if(jobsEnabled){
   add(["'job:'||j.id","'job'","j.created_at","0","j.company","j.title","''","(SELECT name FROM members WHERE user_id=j.created_by)","j.id","NULL","j.garden_id","NULL","j.id"],"visible_jobs j");
   const vDay="json_extract(v.value,'$.date')";
@@ -97,7 +99,11 @@ export async function handleCustomerCommunication(request,env,m,h,customerId,rec
  if(!customer)fail(404,'Zákazník nebyl nalezen.');
  let result;
  if(request.method==='GET'){
-  if(!recordId)result=await ccHistory(request,env,m,h,customer);
+  if(!recordId){
+   const initialMailAccess=await mbAccessSnapshot(env.DB,m.user_id);
+   result=await ccHistory(request,env,m,h,customer);
+   if(initialMailAccess!==await mbAccessSnapshot(env.DB,m.user_id))fail(403,'Oprávnění se změnila. Obnovte přístup.');
+  }
   else {const row=await ccRead(env,m,h,customerId,validId(recordId));if(!row)fail(404,'Záznam komunikace není dostupný.');result={activity:ccDto(row)};}
  }else if(request.method==='PUT'&&recordId){
   const id=validId(recordId),b=await body(request,60000),now=Date.now();

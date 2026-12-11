@@ -1,3 +1,4 @@
+import {customerMailSyncEnabled,syncCustomerMailbox} from './customer-mail-sync.js';
 // Staged data contract only. Nothing schedules, fetches, authenticates to a
 // mailbox or transmits email. A future authenticated connector must call the
 // normalized ingestion function internally, never through a public route.
@@ -12,18 +13,28 @@ function mbAddress(v){const s=mbText(v,254,true).trim().toLowerCase();if(!/^[^\s
 function mbAddresses(v){if(!Array.isArray(v)||v.length>40)throw new TypeError('Invalid staged mail data');return [...new Set(v.map(mbAddress))].sort();}
 function mbUid(v){if(!Number.isSafeInteger(v)||v<1||v>4294967295)throw new TypeError('Invalid staged mail data');return v;}
 function mbKeys(v,allowed){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!allowed.includes(k)))throw new TypeError('Invalid staged mail data');}
-const mbGrant=(alias,flag)=>"EXISTS(SELECT 1 FROM customer_mailbox_grants gg JOIN members actor ON actor.user_id=gg.user_id WHERE gg.mailbox_id="+alias+".id AND gg.user_id=? AND gg."+flag+"=1 AND actor.role IN ('owner','administrator','admin') AND "+workspaceDisciplineSql(alias+'.discipline','actor','customers')+")";
+export const mbGrant=(alias,flag)=>"EXISTS(SELECT 1 FROM customer_mailbox_grants gg JOIN members actor ON actor.user_id=gg.user_id WHERE gg.mailbox_id="+alias+".id AND gg.user_id=? AND gg."+flag+"=1 AND actor.role IN ('owner','administrator','admin') AND "+workspaceDisciplineSql(alias+'.discipline','actor','customers')+")";
 const mbBoxDto=r=>({id:r.id,address:r.address,label:r.label,discipline:r.discipline,version:r.version,status:'staged',lastSyncAt:null,sendEnabled:false});
-const mbMessageDto=(r,detail=false)=>({id:r.id,mailboxId:r.mailbox_id,subject:r.subject,occurredAt:r.occurred_at,direction:r.direction,customerId:r.customer_id,discipline:r.discipline,linkReason:r.reason,linkVersion:r.link_version,...(detail?{from:r.from_address,to:JSON.parse(r.recipients),cc:JSON.parse(r.cc),messageId:r.message_id,references:JSON.parse(r.references_json),text:r.text_body}: {})});
-const mbRecordScope="(r.customer_id IS NULL OR EXISTS(SELECT 1 FROM customers c WHERE c.id=r.customer_id AND c.deleted=0 AND EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline=r.discipline))) AND (r.discipline IS NULL OR r.discipline=b.discipline)";
-const mbRead=async(db,actor,box,id)=>mbOne(db,"SELECT r.* FROM customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE b.id=? AND r.id=? AND "+mbGrant('b','can_read')+" AND "+mbRecordScope,box,id,actor);
+const mbMessageDto=(r,detail=false)=>({id:r.id,mailboxId:r.mailbox_id,subject:r.subject,occurredAt:r.occurred_at,direction:r.direction,customerId:r.customer_id,discipline:r.business_discipline??r.discipline,jobId:r.job_id??null,linkReason:r.reason,linkVersion:r.link_version,...(detail?{from:r.from_address,to:JSON.parse(r.recipients),cc:JSON.parse(r.cc),messageId:r.message_id,references:JSON.parse(r.references_json),text:r.text_body}: {})});
+// Source grants and business access are independent. Obojí requires both
+// disciplines on the customer and both licenses; it never grants mailbox access.
+export const mbBusinessScope="COALESCE(r.business_discipline,r.discipline)";
+const mbCompanyMembership=(kind,feature)=>"EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=r.customer_id AND cd.discipline='"+kind+"' AND "+workspaceDisciplineSql('cd.discipline','actor',feature)+")";
+export const mbRecordScope=()=>"(r.customer_id IS NULL OR EXISTS(SELECT 1 FROM customers c JOIN members actor ON actor.user_id=? WHERE c.id=r.customer_id AND c.deleted=0 AND (("+mbBusinessScope+"='irrigation' AND "+mbCompanyMembership('irrigation','customers')+") OR ("+mbBusinessScope+"='garden' AND "+mbCompanyMembership('garden','customers')+") OR ("+mbBusinessScope+"='both' AND "+mbCompanyMembership('irrigation','customers')+" AND "+mbCompanyMembership('garden','customers')+")) AND (r.job_id IS NULL OR EXISTS(SELECT 1 FROM jobs j WHERE j.id=r.job_id AND j.customer_id=c.id AND j.deleted=0 AND ("+mbBusinessScope+"=j.discipline OR "+mbBusinessScope+"='both') AND "+workspaceDisciplineSql('j.discipline','actor','jobs')+"))))";
+export const mbAccessSnapshot=async(db,id)=>JSON.stringify(await mbAll(db,'SELECT mailbox_id,version,can_read,can_draft,can_manage FROM customer_mailbox_grants WHERE user_id=? ORDER BY mailbox_id',id));
+const mbRead=async(db,actor,box,id)=>mbOne(db,"SELECT r.* FROM customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE b.id=? AND r.id=? AND "+mbGrant('b','can_read')+" AND "+mbRecordScope(),box,id,actor,actor);
 async function mbMatch(db,mailbox,item){
  // Thread references are hints, never a reason to choose among ambiguous
  // customers. An unknown or conflicting known thread stays unassigned.
  const refs=item.references;
  if(refs.length){
-  const rows=await mbAll(db,'SELECT DISTINCT r.customer_id,c.id AS valid_customer FROM customer_mail_messages r LEFT JOIN customers c ON c.id=r.customer_id AND c.deleted=0 AND EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline=?) WHERE r.mailbox_id=? AND r.message_id IN ('+refs.map(()=>'?').join(',')+')',mailbox.discipline,mailbox.id,...refs);
-  if(rows.length){if(rows.length===1&&rows[0].customer_id&&rows[0].valid_customer)return {customerId:rows[0].customer_id,reason:'thread'};return {customerId:null,reason:'ambiguous'};}
+  const rows=await mbAll(db,'SELECT DISTINCT r.customer_id,COALESCE(r.business_discipline,r.discipline) AS business_discipline,r.job_id FROM customer_mail_messages r WHERE r.mailbox_id=? AND r.message_id IN ('+refs.map(()=>'?').join(',')+')',mailbox.id,...refs);
+  if(rows.length){
+   // An exact local thread inherits its business classification and work
+   // link, not the mailbox's default company. The read gate rechecks them.
+   if(rows.length===1&&rows[0].customer_id)return {customerId:rows[0].customer_id,business:rows[0].business_discipline,jobId:rows[0].job_id,reason:'thread'};
+   return {customerId:null,reason:'ambiguous'};
+  }
  }
  const addresses=(item.direction==='incoming'?[item.from]:[...item.to,...item.cc]).filter(a=>a!==mailbox.address);
  if(!addresses.length)return {customerId:null,reason:'unmatched'};
@@ -50,7 +61,7 @@ export async function ingestStagedCustomerMail(env,mailboxId,raw){
  if(observation){if(observation.fingerprint!==fingerprint)throw new Error('Staged mail observation conflict');return {id:observation.message_record_id,replayed:true};}
  const existing=await mbOne(db,'SELECT id FROM customer_mail_messages WHERE mailbox_id=? AND fingerprint=?',mailboxId,fingerprint);
  const link=existing?{customerId:null,reason:'unmatched'}:await mbMatch(db,mailbox,item);
- const stmts=[db.prepare('INSERT OR IGNORE INTO customer_mail_messages(id,mailbox_id,fingerprint,message_id,references_json,direction,from_address,recipients,cc,subject,text_body,occurred_at,created_at,customer_id,discipline,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,mailboxId,fingerprint,messageId,JSON.stringify(item.references),item.direction,item.from,JSON.stringify(item.to),JSON.stringify(item.cc),item.subject,item.text,item.occurredAt,Date.now(),link.customerId,link.customerId?mailbox.discipline:null,link.reason)];
+ const stmts=[db.prepare('INSERT OR IGNORE INTO customer_mail_messages(id,mailbox_id,fingerprint,message_id,references_json,direction,from_address,recipients,cc,subject,text_body,occurred_at,created_at,customer_id,discipline,business_discipline,job_id,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,mailboxId,fingerprint,messageId,JSON.stringify(item.references),item.direction,item.from,JSON.stringify(item.to),JSON.stringify(item.cc),item.subject,item.text,item.occurredAt,Date.now(),link.customerId,link.customerId?mailbox.discipline:null,link.business??null,link.jobId??null,link.reason)];
  // The UID tuple insert is deliberately strict: a competing different
  // observation must roll back the canonical record and all metadata.
  stmts.push(db.prepare('INSERT INTO customer_mail_observations(mailbox_id,folder,uid_validity,uid,message_record_id,fingerprint) VALUES(?,?,?,?,?,?)').bind(mailboxId,folder,uidValidity,uid,id,fingerprint));
@@ -68,7 +79,17 @@ async function mbHandle(request,env,m,h){
  const boxId=parts[0]&&parts[0]!=='manage'&&parts[0]!=='draft-senders'?validId(parts[0]):null;
  if(method==='GET'&&!parts.length){const boxes=await list('can_read');return json({mailboxes:boxes.map(b=>({...mbBoxDto(b),canDraft:!!b.can_draft,canManage:!!b.can_manage}))});}
  if(method==='GET'&&parts.length===1&&parts[0]==='draft-senders')return json({mailboxes:(await list('can_draft')).map(mbBoxDto)});
- if(method==='GET'&&parts.length===1&&parts[0]==='manage'){owner();const boxes=await mbAll(db,'SELECT * FROM customer_mailboxes ORDER BY label,id');const grants=await mbAll(db,'SELECT mailbox_id AS mailboxId,user_id AS userId,can_read AS canRead,can_draft AS canDraft,can_manage AS canManage,version FROM customer_mailbox_grants ORDER BY mailbox_id,user_id');return json({mailboxes:boxes.map(mbBoxDto),grants});}
+ if(method==='GET'&&parts.length===1&&parts[0]==='manage'){owner();const boxes=await mbAll(db,'SELECT * FROM customer_mailboxes ORDER BY label,id');const grants=await mbAll(db,'SELECT mailbox_id AS mailboxId,user_id AS userId,can_read AS canRead,can_draft AS canDraft,can_manage AS canManage,version FROM customer_mailbox_grants ORDER BY mailbox_id,user_id');const members=await mbAll(db,"SELECT user_id AS id,name FROM members WHERE role IN ('owner','administrator','admin') ORDER BY name,id");return json({mailboxes:boxes.map(mbBoxDto),grants,members,bridgeMailboxId:typeof env.CUSTOMER_MAIL_BRIDGE_BOX==='string'?env.CUSTOMER_MAIL_BRIDGE_BOX:null});}
+ if(method==='POST'&&parts.length===2&&parts[1]==='sync'&&boxId){
+  owner();const box=await mbOne(db,'SELECT * FROM customer_mailboxes WHERE id=?',boxId);
+  return await syncCustomerMailbox(request,env,m,h,box);
+ }
+ if(method==='GET'&&parts.length===2&&parts[1]==='sync'&&boxId){
+  owner();const box=await mbOne(db,'SELECT * FROM customer_mailboxes WHERE id=? AND '+mbGrant('customer_mailboxes','can_read')+' AND '+mbGrant('customer_mailboxes','can_manage'),boxId,m.user_id,m.user_id);
+  if(!box)deny();
+  const checkpoints=await mbAll(db,'SELECT direction,updated_at AS lastSyncAt FROM customer_mail_sync_state WHERE mailbox_id=?',boxId);
+  return json({enabled:customerMailSyncEnabled(env,box),checkpoints,sendEnabled:false});
+ }
  if(method==='PUT'&&parts.length===1&&boxId){
   owner();const b=await safe(['version','address','label','discipline']);let address,label;try{address=mbAddress(b.address);label=mbText(b.label,100,true).trim();}catch{fail(400,'Neplatná data schránky.');}
   if(!mbCompanies.includes(b.discipline))fail(400,'Neplatná data schránky.');
@@ -93,26 +114,31 @@ async function mbHandle(request,env,m,h){
  if(method==='GET'&&parts.length===2){
   const after=path.searchParams.get('after'),unassigned=path.searchParams.get('unassigned')==='1';let cursor=null;
   if(after){try{cursor=JSON.parse(after);if(!Number.isSafeInteger(cursor.at)||typeof cursor.id!=='string'||cursor.id.length>100)throw Error();}catch{fail(400,'Neplatná stránka komunikace.');}}
-  const rows=await mbAll(db,"SELECT r.* FROM customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE b.id=? AND "+mbGrant('b','can_read')+" AND "+mbRecordScope+(unassigned?' AND r.customer_id IS NULL':'')+(cursor?' AND (r.occurred_at<? OR (r.occurred_at=? AND r.id<?))':'')+' ORDER BY r.occurred_at DESC,r.id DESC LIMIT 41',boxId,m.user_id,...(cursor?[cursor.at,cursor.at,cursor.id]:[]));
+  const rows=await mbAll(db,"SELECT r.* FROM customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE b.id=? AND "+mbGrant('b','can_read')+" AND "+mbRecordScope()+(unassigned?' AND r.customer_id IS NULL':'')+(cursor?' AND (r.occurred_at<? OR (r.occurred_at=? AND r.id<?))':'')+' ORDER BY r.occurred_at DESC,r.id DESC LIMIT 41',boxId,m.user_id,m.user_id,...(cursor?[cursor.at,cursor.at,cursor.id]:[]));
   const visible=rows.slice(0,40),last=visible.at(-1);return json({messages:visible.map(r=>mbMessageDto(r)),nextCursor:rows.length>40?JSON.stringify({at:last.occurred_at,id:last.id}):null});
  }
  if(parts.length<3)fail(405,'Nepodporovaná operace.');
  const id=validId(parts[2]||''),old=await mbRead(db,m.user_id,boxId,id);if(!old)deny();
  if(method==='GET'&&parts.length===3){
   // Attachment metadata only; links/blobs cannot be obtained from this stage.
-  const attachments=await mbAll(db,'SELECT a.id,a.name,a.mime,a.size,a.sha256 FROM customer_mail_attachments a JOIN customer_mail_messages r ON r.id=a.message_record_id JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE r.id=? AND b.id=? AND '+mbGrant('b','can_read')+' AND '+mbRecordScope+' ORDER BY a.id',id,boxId,m.user_id);
+  const attachments=await mbAll(db,'SELECT a.id,a.name,a.mime,a.size,a.sha256 FROM customer_mail_attachments a JOIN customer_mail_messages r ON r.id=a.message_record_id JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE r.id=? AND b.id=? AND '+mbGrant('b','can_read')+' AND '+mbRecordScope()+' ORDER BY a.id',id,boxId,m.user_id,m.user_id);
   if(!await mbRead(db,m.user_id,boxId,id))deny();
   return json({message:mbMessageDto(old,true),attachments:attachments.map(a=>({...a,contentAvailable:false}))});
  }
  if(method==='PUT'&&parts.length===4&&parts[3]==='link'){
   if(!await mbOne(db,'SELECT b.* FROM customer_mailboxes b WHERE b.id=? AND '+mbGrant('b','can_manage'),boxId,m.user_id))deny();
-  const b=await safe(['operationId','version','customerId']),version=expectedVersion(b.version),operation=validId(b.operationId),customerId=b.customerId==null?null:validId(b.customerId);
-  const box=await mbOne(db,'SELECT * FROM customer_mailboxes WHERE id=?',boxId),discipline=customerId?box.discipline:null;
-  if(customerId&&!await mbOne(db,"SELECT c.id FROM customers c JOIN customer_disciplines cd ON cd.customer_id=c.id WHERE c.id=? AND c.deleted=0 AND c.directory_archived=0 AND cd.discipline=?",customerId,discipline))fail(400,'Zákazník nepatří do firmy schránky.');
-  const hash=await mbHash(JSON.stringify({id,customerId,discipline,version})),existing=await mbOne(db,'SELECT * FROM customer_mail_links_audit WHERE operation_id=?',operation);
+  const b=await safe(['operationId','version','customerId','discipline','jobId']),version=expectedVersion(b.version),operation=validId(b.operationId),customerId=b.customerId==null?null:validId(b.customerId),jobId=b.jobId==null?null:validId(b.jobId);
+  const box=await mbOne(db,'SELECT * FROM customer_mailboxes WHERE id=?',boxId),discipline=customerId?box.discipline:null,business=customerId?(b.discipline??(jobId?null:discipline)):null;
+  if((!customerId&&(b.discipline!=null||jobId))||(customerId&&!['irrigation','garden','both'].includes(business)))fail(400,'Neplatná data schránky.');
+  const target=[customerId,business,discipline,jobId];
+  const targetSql='WITH target(customer_id,business_discipline,discipline,job_id) AS (VALUES(?,?,?,?)) ';
+  const available=`EXISTS(SELECT 1 FROM target r WHERE ${mbRecordScope()}`+" AND (r.customer_id IS NULL OR EXISTS(SELECT 1 FROM customers tc WHERE tc.id=r.customer_id AND tc.directory_archived=0)))";
+  if(!await mbOne(db,targetSql+'SELECT 1 WHERE '+available,...target,m.user_id))fail(400,'Propojený záznam není dostupný u tohoto zákazníka.');
+  // Legacy retries retain their original payload hash, without widening rights.
+  const hash=await mbHash(JSON.stringify(b.discipline==null&&!jobId?{id,customerId,discipline,version}:{id,customerId,business,jobId,version})),existing=await mbOne(db,'SELECT * FROM customer_mail_links_audit WHERE operation_id=?',operation);
   if(existing){if(existing.message_record_id!==id||existing.actor_id!==m.user_id||existing.payload_hash!==hash)fail(409,'Operace již existuje s jinými údaji.');return json({message:mbMessageDto(old),replayed:true});}
-  const save=db.prepare("UPDATE customer_mail_messages SET customer_id=?,discipline=?,reason='manual',link_version=link_version+1,last_operation=? WHERE id=? AND mailbox_id=? AND link_version=? AND EXISTS(SELECT 1 FROM customer_mailboxes b WHERE b.id=? AND "+mbGrant('b','can_read')+" AND "+mbGrant('b','can_manage')+") AND (? IS NULL OR EXISTS(SELECT 1 FROM customers c JOIN customer_disciplines cd ON cd.customer_id=c.id WHERE c.id=? AND c.deleted=0 AND c.directory_archived=0 AND cd.discipline=?))").bind(customerId,discipline,operation,id,boxId,version,boxId,m.user_id,m.user_id,customerId,customerId,discipline);
-  const audit=db.prepare('INSERT INTO customer_mail_links_audit(operation_id,message_record_id,actor_id,at,version,from_link,to_link,payload_hash) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM customer_mail_messages WHERE id=? AND link_version=? AND last_operation=?)').bind(operation,id,m.user_id,Date.now(),version+1,JSON.stringify({customerId:old.customer_id,discipline:old.discipline}),JSON.stringify({customerId,discipline}),hash,id,version+1,operation);
+  const save=db.prepare(targetSql+"UPDATE customer_mail_messages AS r SET customer_id=?,discipline=?,business_discipline=?,job_id=?,reason='manual',link_version=link_version+1,last_operation=? WHERE id=? AND mailbox_id=? AND link_version=? AND "+mbRecordScope()+" AND NOT EXISTS(SELECT 1 FROM workspaces WHERE state='read_only') AND EXISTS(SELECT 1 FROM customer_mailboxes b WHERE b.id=? AND "+mbGrant('b','can_read')+" AND "+mbGrant('b','can_manage')+") AND "+available).bind(...target,customerId,discipline,business,jobId,operation,id,boxId,version,m.user_id,boxId,m.user_id,m.user_id,m.user_id);
+  const audit=db.prepare('INSERT INTO customer_mail_links_audit(operation_id,message_record_id,actor_id,at,version,from_link,to_link,payload_hash) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM customer_mail_messages WHERE id=? AND link_version=? AND last_operation=?)').bind(operation,id,m.user_id,Date.now(),version+1,JSON.stringify({customerId:old.customer_id,discipline:old.business_discipline??old.discipline,jobId:old.job_id}),JSON.stringify({customerId,discipline:business,jobId}),hash,id,version+1,operation);
   const [result]=await db.batch([save,audit]);if(!result.meta.changes)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');const row=await mbRead(db,m.user_id,boxId,id);if(!row)deny();return json({message:mbMessageDto(row)});
  }
  fail(405,'Nepodporovaná operace.');
@@ -121,7 +147,7 @@ async function mbHandle(request,env,m,h){
 export async function handleCustomerMailStorage(request,env,m,h){
  const isRead=request.method==='GET';
  if(!isRead)return mbHandle(request,env,m,h);
- const snapshot=async()=>JSON.stringify({role:(await mbOne(env.DB,'SELECT role FROM members WHERE user_id=?',m.user_id))?.role||null,grants:await mbAll(env.DB,'SELECT mailbox_id,version,can_read,can_draft,can_manage FROM customer_mailbox_grants WHERE user_id=? ORDER BY mailbox_id',m.user_id)});
+ const snapshot=async()=>JSON.stringify({role:(await mbOne(env.DB,'SELECT role FROM members WHERE user_id=?',m.user_id))?.role||null,grants:await mbAccessSnapshot(env.DB,m.user_id)});
  const initial=await snapshot(),response=await mbHandle(request,env,m,h);
  if(initial!==await snapshot()){try{await response.body?.cancel();}catch{}h.fail(409,'Oprávnění se změnila. Obnovte přístup.');}
  return response;
