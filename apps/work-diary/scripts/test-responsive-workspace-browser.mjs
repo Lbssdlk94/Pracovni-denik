@@ -46,6 +46,20 @@ try{
   await page.locator(selector).first().click();
   await page.locator('.nav [data-page="'+id+'"][aria-current=page]').waitFor({state:'attached'});
   await page.waitForTimeout(220);
+  if(await page.evaluate(()=>innerWidth>=761)){
+   const bar=page.locator('.shell>.sidebar'),toggle=bar.locator('.desktop-nav-toggle');
+   await page.mouse.move(700,200);
+   await page.waitForTimeout(50);
+   assert.equal(await toggle.count(),1,'one shared desktop navigation on '+id);
+   const before=await page.locator('.shell>.main').boundingBox();
+   await bar.hover({position:{x:22,y:12}});
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true','hover expands on '+id);
+   assert.equal((await page.locator('.shell>.main').boundingBox()).x,before.x,'hover does not shift layout on '+id);
+   const borders=await bar.locator('.nav button[data-page]').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>({id:n.dataset.page,border:getComputedStyle(n).borderTopWidth,style:getComputedStyle(n).borderTopStyle})));
+   assert.ok(borders.length&&borders.every(b=>b.border==='1px'&&b.style==='solid'),JSON.stringify(borders));
+   await page.mouse.move(700,200);
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false','leaving collapses on '+id);
+  }
  }
  async function sweep(page,label,widths=[320,390,430,768,1024,1440,1920,2560]){
   for(const width of widths){

@@ -1,0 +1,42 @@
+/* Shared desktop rail. A transient expansion overlays content, while pinning
+   reserves its width. The main area is an isolated stacking context so even
+   sticky map controls cannot paint above the opaque navigation. */
+.desktop-nav-toggle{display:none}
+@media(min-width:761px){
+ :root{--pd-sidebar-width:64px;--pd-desktop-nav-expanded:220px}
+ html:has(#app .desktop-nav-pinned){--pd-sidebar-width:var(--pd-desktop-nav-expanded)}
+ #app .shell:not(.admin-shell)>.main{isolation:isolate}
+ #app .shell:not(.admin-shell)>.sidebar{
+  position:sticky;top:0;z-index:1100;isolation:isolate;background:var(--pd-surface,#fff);
+  width:64px;flex:0 0 64px;padding:10px 6px;min-width:0;transition:none;
+ }
+ #app .shell:not(.admin-shell)>.sidebar.desktop-nav-expanded{
+  width:var(--pd-desktop-nav-expanded);flex-basis:var(--pd-desktop-nav-expanded);padding:10px 12px;
+ }
+ #app .shell:not(.admin-shell)>.sidebar.desktop-nav-expanded:not(.desktop-nav-pinned){
+  margin-right:calc(64px - var(--pd-desktop-nav-expanded));box-shadow:6px 0 18px rgb(25 63 59 / 12%);
+ }
+ #app .shell:not(.admin-shell)>.sidebar:not(.desktop-nav-expanded) :is(.nav-kicker,.nav-long,.nav-account,.brand>div,.brand-text){display:none!important}
+ #app .shell:not(.admin-shell)>.sidebar:not(.desktop-nav-expanded) .brand{justify-content:center;padding:4px}
+ #app .shell:not(.admin-shell)>.sidebar:not(.desktop-nav-expanded) .brand img{width:32px;height:40px}
+ #app .shell:not(.admin-shell)>.sidebar>.nav{gap:5px;scrollbar-width:thin;min-width:0;align-items:stretch}
+ #app .shell:not(.admin-shell)>.sidebar .nav button[data-page]{
+  flex-shrink:0;min-width:0;min-height:44px;border:1px solid var(--pd-control-border,#dce2df);
+  border-radius:12px;background:var(--pd-surface,#fff);box-shadow:var(--pd-control-shadow,none);
+ }
+ #app .shell:not(.admin-shell)>.sidebar .nav button[data-page]:hover:not(.active){background:var(--pd-background,#f5f7f5)}
+ #app .shell:not(.admin-shell)>.sidebar .nav button[data-page].active{background:var(--pd-sage-soft,#E7F0E9);border-color:var(--pd-sage-line,#c9dccd);color:var(--pd-forest,#193F3B);box-shadow:none}
+ #app .shell:not(.admin-shell)>.sidebar:not(.desktop-nav-expanded) .nav button[data-page]{justify-content:center;padding:8px}
+ #app .shell:not(.admin-shell)>.sidebar .desktop-nav-toggle{display:block;flex:none;width:44px;height:40px;margin:0 auto 8px;border:1px solid var(--pd-control-border,#d6e0d9);background:var(--pd-surface,#fff);border-radius:10px}
+ #app .shell:not(.admin-shell)>.sidebar .desktop-nav-toggle[aria-pressed=true]{background:#E7F0E9;color:#193F3B;border-color:#193F3B}
+}
+@media(min-width:1600px){:root{--pd-desktop-nav-expanded:244px}}
+@media(min-width:761px) and (hover:hover) and (pointer:fine){
+ #app .shell:not(.admin-shell)>.sidebar .nav button[data-page]{min-height:36px;padding-block:5px}
+ #app .shell:not(.admin-shell)>.sidebar:not(.desktop-nav-expanded) .nav button[data-page]{padding:5px}
+ #app .shell:not(.admin-shell)>.sidebar>.nav{gap:3px;margin-top:12px;margin-bottom:8px}
+ #app .shell:not(.admin-shell)>.sidebar .desktop-nav-toggle{height:34px;width:38px}
+}
+@media(min-width:761px) and (pointer:coarse){
+ #app .shell:not(.admin-shell)>.sidebar .desktop-nav-toggle{height:44px}
+}
