@@ -2,7 +2,7 @@ import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
 import {attendanceInstant,attendanceLocal} from './attendance-model.js?v=workspace-roles-v1';
 import {workspaceBadge} from './workspace-ui.js?v=company-reports-v41';
 
-const kinds={call:'Telefonát',meeting:'Schůzka',note:'Interní poznámka',task:'Další krok',offer:'Nabídka',email_draft:'Koncept e-mailu',inquiry:'Poptávka',job:'Založení zakázky',planned_visit:'Plánovaná návštěva',work:'Provedená práce',document:'Dokument',invoice:'Faktura a pohledávka',payment:'Úhrada',service:'Servisní historie',system_email:'Systémový e-mail'};
+const kinds={call:'Telefonát',meeting:'Schůzka',note:'Interní poznámka',task:'Další krok',offer:'Nabídka',email_draft:'Koncept e-mailu',inquiry:'Poptávka',job:'Založení zakázky',planned_visit:'Plánovaná návštěva',work:'Provedená práce',document:'Dokument',invoice:'Faktura a pohledávka',payment:'Úhrada',service:'Servisní historie',system_email:'Systémový e-mail',mail_in:'Příchozí e-mail',mail_out:'Odchozí e-mail'};
 const states={planned:'Plánováno',completed:'Provedeno',draft:'Koncept',recorded_sent:'Evidováno jako odeslané',accepted:'Přijato',rejected:'Odmítnuto',provider_accepted:'Poskytovatel přijal zprávu',paid:'Zaplaceno',open:'Otevřeno',void:'Stornováno',in_progress:'Probíhá',approved:'Schváleno',submitted:'Předáno',sent:'Odesláno',archived:'Archivováno',new:'Nová',quote_prep:'Příprava nabídky',quote_sent:'Nabídka odeslána',awaiting:'Čeká na odpověď'};
 const companies={irrigation:'Závlaha',garden:'Garden',both:'Obojí'};
 const actions={call:'Zapsat telefonát',meeting:'Zapsat schůzku',note:'Interní poznámka',task:'Naplánovat další krok',offer:'Evidovat nabídku',email_draft:'Napsat e-mail'};
@@ -17,7 +17,7 @@ export function communicationEventsMarkup(events,esc){
  return events.length?events.map(e=>{
   const extra=e.extra||{},button=(kind,id,label)=>`<button type="button" class="btn small" data-cc-link="${kind}" data-id="${esc(id)}">${label}</button>`;
   const displayState=states[e.state]||'';
-  const links=(e.jobId?button(e.type==='payment'?'payments':e.type==='invoice'?'invoices':'job',e.jobId,'Otevřít zakázku'):'')+(e.inquiryId?button('inquiry',e.inquiryId,'Otevřít poptávku'):'')+(e.type==='document'&&e.jobId&&e.eventId.startsWith('form:')?button('document',e.jobId,'Otevřít dokumenty'):'')+(e.type==='system_email'&&e.jobId?button('protocol-email',e.sourceId,'Otevřít PDF'):'')+(e.type==='invoice'&&extra.invoiceFile?button('invoice-file',e.sourceId,'Otevřít PDF'):'')+(e.gardenId&&!e.jobId&&!e.inquiryId?button('garden',e.gardenId,'Otevřít zahradu'):'')+(manual.includes(e.type)?button('edit',e.sourceId,'Upravit záznam'):'');
+  const links=(e.jobId?button(e.type==='payment'?'payments':e.type==='invoice'?'invoices':'job',e.jobId,'Otevřít zakázku'):'')+(e.inquiryId?button('inquiry',e.inquiryId,'Otevřít poptávku'):'')+(e.type==='document'&&e.jobId&&e.eventId.startsWith('form:')?button('document',e.jobId,'Otevřít dokumenty'):'')+(e.type==='system_email'&&e.jobId?button('protocol-email',e.sourceId,'Otevřít PDF'):'')+(e.type==='invoice'&&extra.invoiceFile?button('invoice-file',e.sourceId,'Otevřít PDF'):'')+(e.gardenId&&!e.jobId&&!e.inquiryId?button('garden',e.gardenId,'Otevřít zahradu'):'')+(extra.mailboxId?button('customer-mail',e.sourceId,'Otevřít e-mail'):'')+(manual.includes(e.type)?button('edit',e.sourceId,'Upravit záznam'):'');
   return `<article class="cc-row" data-cc-event="${esc(e.eventId)}"><div class="cc-meta"><strong>${esc(kinds[e.type]||'Událost')}</strong>${workspaceBadge(e.discipline==='both'?['irrigation','garden']:['irrigation','garden'].includes(e.discipline)?e.discipline:null,esc)}<time data-no-i18n datetime="${new Date(e.at).toISOString()}">${esc(ccDate(e.at,e.dateOnly))}</time></div><h4 data-no-i18n>${esc(e.title)}</h4>${displayState?'<span class="role-pill">'+esc(displayState)+'</span>':''}${e.actor?'<small data-no-i18n>'+esc(e.actor)+'</small>':''}${e.content?'<p data-no-i18n class="cc-content">'+esc(e.content)+'</p>':''}${extra.participants?'<p>Účastníci: <span data-no-i18n>'+esc(extra.participants)+'</span></p>':''}${extra.recipients?.length?'<p>Příjemci: <span data-no-i18n>'+esc(extra.recipients.join(', '))+'</span></p>':''}${extra.cc?.length?'<p>Kopie: <span data-no-i18n>'+esc(extra.cc.join(', '))+'</span></p>':''}${extra.assignee?'<p>Odpovídá: <span data-no-i18n>'+esc(extra.assignee)+'</span></p>':''}${extra.nextDueAt!=null?'<p>Termín dalšího kroku: <span data-no-i18n>'+esc(ccDate(extra.nextDueAt))+'</span></p>':''}${Number.isSafeInteger(extra.amountMinor)?'<p>Částka: <strong data-no-i18n>'+esc(ccMoney(extra.amountMinor))+'</strong></p>':''}${Number.isSafeInteger(extra.paidMinor)?'<p>Uhrazeno: <span data-no-i18n>'+esc(ccMoney(extra.paidMinor))+'</span></p>':''}${extra.endAt?'<p>Konec práce: <span data-no-i18n>'+esc(ccDate(extra.endAt))+'</span></p>':''}${links?'<div class="actions cc-source-actions">'+links+'</div>':''}</article>`;
  }).join(''):'<p class="mini-empty">Žádná komunikace ani události v tomto výběru.</p>';
 }
@@ -31,12 +31,12 @@ export function bindCustomerCommunication({host,customerId,db,esc,modal,actor,ge
  function clearSensitive(){if(host.isConnected)host.replaceChildren();controller.abort();}
  for(const ev of ['close','dialog-view-changing'])modal.addEventListener(ev,()=>controller.abort(),{once:true,signal});
  // Never keep this data in the offline directory cache or after a role/session change.
- window.addEventListener('offline',()=>{if(host.isConnected){host.querySelector('[data-cc-items]')?.replaceChildren();const status=host.querySelector('[data-cc-status]');if(status)status.textContent='Komunikace vyžaduje internet.';loaded=false;}},{signal});
+ window.addEventListener('offline',()=>{if(host.isConnected){host.querySelector('[data-cc-items]')?.replaceChildren();host.querySelector('[data-cc-mail]')?.replaceChildren();const status=host.querySelector('[data-cc-status]');if(status)status.textContent='Komunikace vyžaduje internet.';loaded=false;}},{signal});
  window.addEventListener('online',()=>{if(live()&&section?.open)load(false);},{signal});
  const field=(label,inner)=>'<label class="field">'+label+inner+'</label>';
  const filterMarkup=()=>`<details class="cc-filter"><summary>Filtry historie</summary><form data-cc-filters class="cc-grid">${field('Druh události','<select name="type">'+ccOptions([['all','Všechny události'],...Object.entries(kinds)],esc)+'</select>')}${field('Firma','<select name="company">'+ccOptions([['all','Všechny firmy'],...Object.entries(companies)],esc)+'</select>')}${field('Zakázka','<select name="job"><option value="">Všechny zakázky</option>'+ccSourceOptions(choices.jobs,esc)+'</select>')}${field('Poptávka','<select name="inquiry"><option value="">Všechny poptávky</option>'+ccSourceOptions(choices.inquiries,esc)+'</select>')}${field('Místo','<select name="garden"><option value="">Všechna místa</option>'+ccSourceOptions(choices.gardens,esc)+'</select>')}${field('Od','<input type="date" name="from">')}${field('Do','<input type="date" name="through">')}<button class="btn primary" type="submit">Použít filtry</button></form></details>`;
  function initMarkup(){
-  host.innerHTML='<div class="cc-actions">'+Object.entries(actions).map(([kind,label])=>`<button type="button" class="btn ${kind==='email_draft'?'primary':''}" data-cc-new="${kind}">${esc(label)}</button>`).join('')+'</div><div data-cc-compose hidden></div>'+filterMarkup()+'<p class="mini-empty" role="status" data-cc-status></p><div class="cc-items" data-cc-items></div><button type="button" class="btn small" data-cc-more hidden>Načíst další události</button>';
+  host.innerHTML='<div class="cc-actions">'+Object.entries(actions).map(([kind,label])=>`<button type="button" class="btn ${kind==='email_draft'?'primary':''}" data-cc-new="${kind}">${esc(label)}</button>`).join('')+'</div><div data-cc-compose hidden></div><div data-cc-mail hidden></div>'+filterMarkup()+'<p class="mini-empty" role="status" data-cc-status></p><div class="cc-items" data-cc-items></div><button type="button" class="btn small" data-cc-more hidden>Načíst další události</button>';
   host.querySelector('[data-cc-filters]').onsubmit=e=>{e.preventDefault();load(false);};
  }
  function paint(){
@@ -114,6 +114,36 @@ export function bindCustomerCommunication({host,customerId,db,esc,modal,actor,ge
   if(link!=='edit'&&!keepComposer())return;
   if(link==='edit'){
    try{const result=await db.request(base+'/'+encodeURIComponent(id),{forceNetwork:true,signal});if(live())openComposer(result.activity.kind,result.activity);}catch(err){if(live())toast(err.message,true);}
+   return;
+  }
+  if(link==='customer-mail'){
+   const event=events.find(item=>item.sourceId===id&&item.extra?.mailboxId);
+   if(!event)return;
+   const panel=host.querySelector('[data-cc-mail]');
+   try{
+    const detail=await db.request('/api/customer-mailboxes/'+encodeURIComponent(event.extra.mailboxId)+'/messages/'+encodeURIComponent(id),{forceNetwork:true,signal});
+    if(!live()||!navigator.onLine||detail.message.customerId!==customerId)return;
+    const {message,attachments}=detail;
+    panel.innerHTML='<section class="cc-row"><button type="button" class="btn" data-cc-mail-close>Zavřít</button><h4 data-no-i18n>'+esc(message.subject)+'</h4><p>Odesílatel: <span data-no-i18n>'+esc(message.from)+'</span></p><p>Příjemci: <span data-no-i18n>'+esc(message.to.join(', '))+'</span></p><p data-no-i18n class="cc-content">'+esc(message.text)+'</p>'+attachments.map(a=>'<p data-no-i18n>'+esc(a.name)+'</p>').join('')+'</section>';
+    if(detail.canSendPilot){
+     const path='/api/customer-mailboxes/'+encodeURIComponent(event.extra.mailboxId)+'/messages/'+encodeURIComponent(id)+'/pilot-reply';
+     const section=panel.querySelector('section');
+     section.insertAdjacentHTML('beforeend','<form data-cc-test-reply><label class="field">Testovací odpověď<textarea name="text" required maxlength="4000" rows="3"></textarea></label><p role="status"></p><button class="btn primary" type="submit">Odeslat testovací odpověď</button></form>');
+     const form=section.querySelector('form'),operationId=crypto.randomUUID();
+     form.onsubmit=async ev=>{
+      ev.preventDefault();if(!live()||!navigator.onLine||form.dataset.sent||!form.elements.text.value.trim())return;
+      if(!confirm('Odeslat odpověď na schválenou testovací adresu?'))return;
+      form.dataset.sent='1';const text=form.elements.text.value;for(const el of form.elements)el.disabled=true;
+      const status=form.querySelector('[role=status]');
+      try{
+       const sent=await db.request(path,{forceNetwork:true,signal,method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({operationId,text,confirm:true})});
+       if(live()&&form.isConnected)status.textContent=sent.state==='archive_pending'?'Poštovní server zprávu přijal. Uložení do odeslané pošty se zatím nepodařilo.':'Poštovní server přijal testovací zprávu.';
+      }catch(error){if(live()&&form.isConnected)status.textContent=error.message;}
+     };
+    }
+    panel.hidden=false;panel.querySelector('[data-cc-mail-close]').onclick=()=>{panel.replaceChildren();panel.hidden=true;target.focus();};
+    panel.querySelector('[data-cc-mail-close]').focus();
+   }catch(error){panel.replaceChildren();panel.hidden=true;if(live())toast(error.message,true);}
    return;
   }
   if(link==='inquiry')document.dispatchEvent(new CustomEvent('open-linked-inquiry',{detail:{id}}));

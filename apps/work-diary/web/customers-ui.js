@@ -1,4 +1,4 @@
-import {customerCommunicationMarkup,bindCustomerCommunication} from './customer-communication-ui.js?v=customer-mail-storage-v1';
+import {customerCommunicationMarkup,bindCustomerCommunication} from './customer-communication-ui.js?v=customer-mail-v2';
 import {exportPhoneContacts} from './contact-export.js?v=team-upgrades-v46';
 import {addressPositionMarkup,readAddressPosition,readAddressPositionMetadata,bindCustomerPositions} from './customer-position-ui.js?v=exact-position-v1';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';

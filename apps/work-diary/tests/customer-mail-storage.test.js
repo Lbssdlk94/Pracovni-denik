@@ -72,3 +72,91 @@ test('Canonical deduplication and archival attachment metadata, ambiguity and au
  assert.equal((await call(e,path+'/qa/messages/'+one.id+'/attachments/a',people.admin)).status,405);
  }finally{e.sqlite.close();}
 });
+
+test('Garden mailbox can link to an irrigation job without exposing message to job-only viewer',async()=>{const e=await setup();try{
+ await ok(e,path+'/other/grants/'+people.owner.id,people.owner,'PUT',grant(0,true,true,true));
+ e.sqlite.prepare("INSERT INTO customer_disciplines(customer_id,discipline) VALUES('c1','garden')").run();
+ e.sqlite.prepare("INSERT INTO jobs(id,title,description,address,assigned_to,assigned_name,assigned_users,customer_id,due_date,status,service_approval,discipline,created_at,updated_at,created_by,updated_by,planned_start) VALUES('qa-irrigation','QA irrigation job','','',?,?,?,'c1','2026-12-11','planned','confirmed','irrigation',1,1,?,?,'08:00')").run(people.owner.id,'QA',JSON.stringify([people.owner.id]),people.owner.id,people.owner.id);
+ const msg=await ingestStagedCustomerMail(e,'other',message({to:['garden-box@example.invalid']}));
+ const link=path+'/other/messages/'+msg.id+'/link';
+ const body={operationId:'cross-link',version:1,customerId:'c1',discipline:'irrigation',jobId:'qa-irrigation'};
+ const linked=await ok(e,link,people.owner,'PUT',body);
+ assert.equal(linked.message.discipline,'irrigation');
+ assert.equal(linked.message.jobId,'qa-irrigation');
+ const readHistory='/api/customers/c1/communication?type=mail_in';
+ assert.equal((await ok(e,readHistory)).events[0].jobId,'qa-irrigation');
+ assert.deepEqual((await ok(e,readHistory,people.admin)).events,[]);
+ assert.equal((await call(e,path+'/other/messages/'+msg.id,people.admin)).status,404);
+ await ok(e,path+'/other/grants/'+people.admin.id,people.owner,'PUT',grant(0,true,false,false));
+ assert.equal((await ok(e,readHistory,people.admin)).events.length,1);
+ const setBoth={...body,operationId:'cross-both',version:2,discipline:'both'};
+ assert.equal((await ok(e,link,people.owner,'PUT',setBoth)).message.discipline,'both');
+ assert.equal((await ok(e,readHistory+'&company=both',people.admin)).events.length,1);
+ assert.equal((await call(e,link,people.owner,'PUT',{...setBoth,operationId:'stale'})).status,409);
+ await ok(e,path+'/other/grants/'+people.admin.id,people.owner,'PUT',grant(1,false,false,false));
+ assert.deepEqual((await ok(e,readHistory,people.admin)).events,[]);
+ assert.equal((await call(e,path+'/other/messages/'+msg.id,people.admin)).status,404);
+ const stored=e.sqlite.prepare('SELECT mailbox_id,discipline,business_discipline FROM customer_mail_messages WHERE id=?').get(msg.id);
+ assert.deepEqual({...stored},{mailbox_id:'other',discipline:'garden',business_discipline:'both'});
+ }finally{e.sqlite.close();}
+});
+
+test('Manual sync requires an owner, an explicit bridge and grants; initializes without history and fences changed UID epoch',async()=>{const e=await setup();try{
+ await ok(e,path+'/qa/grants/'+people.owner.id,people.owner,'PUT',grant(0,true,false,true));
+ await ok(e,path+'/qa/grants/'+people.admin.id,people.owner,'PUT',grant(0,true,false,true));
+ const sync=path+'/qa/sync',submit=(b,who=people.owner)=>call(e,sync,who,'POST',b);
+ assert.equal((await ok(e,sync)).enabled,false);
+ assert.equal((await submit({mode:'baseline',direction:'incoming'})).status,404);
+ let epoch=10,record=1,requests=[];
+ e.CUSTOMER_MAIL_BRIDGE_BOX='qa';
+ e.CUSTOMER_MAIL_BRIDGE={fetch:async(url,options)=>{
+  const b=JSON.parse(options.body);requests.push(b);
+  assert.equal(b.mailbox,box.address);
+  assert.equal(url,'https://customer-mail.internal/v1/sync');
+  return Response.json({folder:'INBOX',uidValidity:epoch,lastUid:record,items:b.baselineOnly?[]:[message({uidValidity:epoch,uid:record})]});
+ }};
+ assert.equal((await submit({mode:'baseline',direction:'incoming'},people.admin)).status,403);
+ assert.equal((await submit({mode:'next',direction:'incoming'})).status,409);
+ assert.equal(requests.length,0);
+ assert.equal((await ok(e,sync,people.owner,'POST',{mode:'baseline',direction:'incoming'})).imported,0);
+ assert.equal((await submit({mode:'baseline',direction:'incoming'})).status,409);
+ record=2;assert.equal((await ok(e,sync,people.owner,'POST',{mode:'next',direction:'incoming'})).imported,1);
+ assert.equal(requests[1].after,1);
+ epoch=11;record=3;assert.equal((await submit({mode:'next',direction:'incoming'})).status,503);
+ assert.equal(e.sqlite.prepare('SELECT last_uid FROM customer_mail_sync_state').get().last_uid,2);
+ assert.equal((await ok(e,'/api/customers/c1/communication?type=mail_in')).events.length,1);
+ await ok(e,path+'/qa/grants/'+people.owner.id,people.owner,'PUT',grant(1,false,false,false));
+ assert.equal((await submit({mode:'next',direction:'incoming'})).status,404);
+ assert.equal(requests.length,3);
+ }finally{e.sqlite.close();}
+});
+
+test('Only the fixed, authorized pilot address can receive a reply; retries do not send',async()=>{const e=await setup();try{
+ await ok(e,path+'/qa/grants/'+people.owner.id,people.owner,'PUT',grant(0,true,false,true));
+ await ok(e,path+'/qa/grants/'+people.admin.id,people.owner,'PUT',grant(0,true,true,true));
+ const x=await ingestStagedCustomerMail(e,'qa',message());
+ const endpoint=path+'/qa/messages/'+x.id+'/pilot-reply';
+ const value={operationId:'qa-operation-123456',text:'QA potvrzení',confirm:true};
+ assert.equal((await call(e,endpoint,people.owner,'POST',value)).status,404);
+ let requests=0;
+ e.CUSTOMER_MAIL_BRIDGE_BOX='qa';
+ e.CUSTOMER_MAIL_BRIDGE_PILOT_SEND='1';
+ e.CUSTOMER_MAIL_BRIDGE_TEST_TO='qa-c1@example.invalid';
+ e.CUSTOMER_MAIL_BRIDGE={fetch:async(url,o)=>{
+  requests++;
+  assert.equal(url,'https://customer-mail.internal/v1/pilot-reply');
+  const data=JSON.parse(o.body);assert.equal(data.parentId,'<qa-message@example.invalid>');
+  assert.equal(data.recipient,'qa-c1@example.invalid');assert.equal(data.text,'QA potvrzení');
+  return Response.json({state:'archive_pending'});
+ }};
+ assert.equal((await call(e,endpoint,people.admin,'POST',value)).status,404);
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,recipient:'unsafe@example.invalid'})).status,400);
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,confirm:false})).status,400);
+ assert.equal((await ok(e,endpoint,people.owner,'POST',value)).state,'archive_pending');
+ assert.equal((await call(e,endpoint,people.owner,'POST',value)).status,409);
+ assert.equal(requests,1);
+ e.CUSTOMER_MAIL_BRIDGE_TEST_TO='never@example.invalid';
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,operationId:'qa-other-123456789'})).status,404);
+ assert.equal(requests,1);
+ }finally{e.sqlite.close();}
+});
