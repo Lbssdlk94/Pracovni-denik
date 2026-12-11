@@ -1,11 +1,11 @@
-import {customerCommunicationMarkup,bindCustomerCommunication} from './customer-communication-ui.js?v=customer-communication-v1';
+import {customerCommunicationMarkup,bindCustomerCommunication} from './customer-communication-ui.js?v=customer-mail-storage-v1';
 import {exportPhoneContacts} from './contact-export.js?v=team-upgrades-v46';
 import {addressPositionMarkup,readAddressPosition,readAddressPositionMetadata,bindCustomerPositions} from './customer-position-ui.js?v=exact-position-v1';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
-import {getLocale} from './i18n.js?v=customer-communication-v1';
+import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
 import {inquiryStatusLabel,inquiryServiceLabel} from './inquiry-catalog.js?v=referrals-v097';
 export const IRRIGATION_ORIGINS={unknown:'Zatím neurčeno',ours:'Dělali jsme my',external:'Cizí závlaha',rebuilt:'Předělávali jsme ji'};
 const navigationButton=(address,city,esc,position)=>{const url=addressNavigationLink(address,city,undefined,position);return url?`<a class="btn small customer-navigate" data-customer-navigate href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Navigovat na adresu ${esc([address,city].filter(Boolean).join(', '))}">Navigovat</a>`:'';};

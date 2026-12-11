@@ -1,4 +1,4 @@
-import {translate} from './i18n.js?v=customer-communication-v1';
+import {translate} from './i18n.js?v=customer-mail-storage-v1';
 
 function qrLabelRows(labels){
  if(!Array.isArray(labels)||!labels.length||labels.length>200)throw Error('Vyberte 1 až 200 štítků.');

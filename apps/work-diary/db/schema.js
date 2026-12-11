@@ -251,3 +251,23 @@ export const customerActivities=sqliteTable('customer_activities',{
 export const customerActivityAudit=sqliteTable('customer_activity_audit',{
  operationId:text('operation_id').primaryKey().notNull(),activityId:text('activity_id').notNull(),actorId:text('actor_id').notNull(),at:integer('at').notNull(),version:integer('version').notNull(),beforeLinks:text('before_links'),afterLinks:text('after_links').notNull(),payloadHash:text('payload_hash').notNull()
 },t=>[index('customer_activity_audit_record').on(t.activityId,t.version)]);
+
+// Staged customer mail: no transport, secrets, live synchronization or send action.
+export const customerMailboxes=sqliteTable('customer_mailboxes',{
+ id:text('id').primaryKey().notNull(),address:text('address').notNull().unique(),label:text('label').notNull(),discipline:text('discipline').notNull(),version:integer('version').notNull().default(1),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
+});
+export const customerMailboxGrants=sqliteTable('customer_mailbox_grants',{
+ mailboxId:text('mailbox_id').notNull(),userId:text('user_id').notNull(),canRead:integer('can_read').notNull(),canDraft:integer('can_draft').notNull(),canManage:integer('can_manage').notNull(),version:integer('version').notNull().default(1),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
+},t=>[primaryKey({columns:[t.mailboxId,t.userId]}),check('crm_mail_grant_flags',sql`${t.canRead} IN (0,1) AND ${t.canDraft} IN (0,1) AND ${t.canManage} IN (0,1)`)]);
+export const customerMailMessages=sqliteTable('customer_mail_messages',{
+ id:text('id').primaryKey().notNull(),mailboxId:text('mailbox_id').notNull(),fingerprint:text('fingerprint').notNull(),messageId:text('message_id'),referencesJson:text('references_json').notNull(),direction:text('direction').notNull(),fromAddress:text('from_address').notNull(),recipients:text('recipients').notNull(),cc:text('cc').notNull(),subject:text('subject').notNull(),textBody:text('text_body').notNull(),occurredAt:integer('occurred_at').notNull(),createdAt:integer('created_at').notNull(),customerId:text('customer_id'),discipline:text('discipline'),reason:text('reason').notNull(),linkVersion:integer('link_version').notNull().default(1),lastOperation:text('last_operation')
+},t=>[uniqueIndex('crm_mail_fingerprint').on(t.mailboxId,t.fingerprint),index('crm_mail_message_id').on(t.mailboxId,t.messageId),index('crm_mail_inbox').on(t.mailboxId,t.occurredAt,t.id),index('crm_mail_customer').on(t.customerId,t.occurredAt,t.id),check('crm_mail_direction',sql`${t.direction} IN ('incoming','outgoing')`),check('crm_mail_link',sql`(${t.customerId} IS NULL AND ${t.discipline} IS NULL) OR (${t.customerId} IS NOT NULL AND ${t.discipline} IN ('irrigation','garden'))`)]);
+export const customerMailObservations=sqliteTable('customer_mail_observations',{
+ mailboxId:text('mailbox_id').notNull(),folder:text('folder').notNull(),uidValidity:integer('uid_validity').notNull(),uid:integer('uid').notNull(),messageRecordId:text('message_record_id').notNull(),fingerprint:text('fingerprint').notNull()
+},t=>[primaryKey({columns:[t.mailboxId,t.folder,t.uidValidity,t.uid]})]);
+export const customerMailLinksAudit=sqliteTable('customer_mail_links_audit',{
+ operationId:text('operation_id').primaryKey().notNull(),messageRecordId:text('message_record_id').notNull(),actorId:text('actor_id').notNull(),at:integer('at').notNull(),version:integer('version').notNull(),fromLink:text('from_link'),toLink:text('to_link').notNull(),payloadHash:text('payload_hash').notNull()
+});
+export const customerMailAttachments=sqliteTable('customer_mail_attachments',{
+ id:text('id').primaryKey().notNull(),messageRecordId:text('message_record_id').notNull(),name:text('name').notNull(),mime:text('mime').notNull(),size:integer('size').notNull(),sha256:text('sha256').notNull()
+},t=>[index('crm_mail_attachment_msg').on(t.messageRecordId)]);

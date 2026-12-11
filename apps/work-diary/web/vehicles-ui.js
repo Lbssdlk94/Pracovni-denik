@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=customer-communication-v1';
+import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
 import {readFromServer} from './io.js?v=workspace-roles-v1';
 import {featureEnabled} from './features.js?v=fleet-photo-v1';
 import {fleetDeadline} from './fleet-model.js?v=workspace-controls-v1';

@@ -638,6 +638,13 @@
       "when": 1797000835209,
       "tag": "0090_customer_communication",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "6",
+      "when": 1797002217035,
+      "tag": "0091_customer_mail_storage",
+      "breakpoints": true
     }
   ]
 }
