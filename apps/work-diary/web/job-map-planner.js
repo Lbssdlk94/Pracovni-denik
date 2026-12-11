@@ -1,6 +1,6 @@
 import {absenceMarkup} from './absence-ui.js?v=planning-v24';
 import {buildJobTimeline,moveTimelineDay} from './job-timeline-model.js?v=audit-v0917';
-import {jobWeekDays} from './job-week-ui.js?v=push-detail-v1';
+import {jobWeekDays} from './job-week-ui.js?v=assistant-natural-v2';
 import {jobCalendarDates} from './job-list-cache.js?v=audit-v0917';
 import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=audit-v0917';
 import {jobMapState,JOB_MAP_STATES} from './job-map-model.js?v=audit-v0917';

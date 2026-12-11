@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Přirozenější pracovní asistent
+- Rozšířené dotazy běžnou řečí; vytvoření jedné zakázky s datem, časem a přiřazením, následná změna návrhu bez uložení.
+- Celý dostupný katalog včetně číselných specifikací a rozlišení ročníků; materiál ve společném rozepsaném výkazu bez potvrzení spotřeby.
+- Aktuální finanční přehledy, povinnosti, kontrola dokumentů a ceny společného výkazu.
+- Volitelná klasifikace dotazů Workers AI připravena, vypnutá do ověření bezplatného tarifu. Viz [návod](docs/ASSISTANT-NATURAL-LANGUAGE-2026-12-11.md).
+
 ## 2026-12-11 – Volitelné podrobné push náhledy
 - V centru upozornění lze zapnout typ události, zákazníka, pracovníka nebo příslušný sklad/vozidlo. Náhled platí pro účet, je ve výchozím stavu zapnutý; výslovné vypnutí se respektuje.
 - Web Push i existující serverový APNs používají stejné zpracování; bez cen, adres, kontaktů a obsahu dispečinku.

@@ -22,6 +22,12 @@ import {handleSubscriptions} from './subscriptions.js';
 import {inquiryCommand} from './inquiries.js';
 import {assistantStock,assistantObligations} from './assistant-operations.js';
 import {officeScope} from './team-office.js';
+import {assistantLanguageRead,assistantLanguageDraft,assistantLanguageModel} from './assistant-language.js';
+import {handleForms} from './forms.js';
+import {handleOfficeFinance} from './office-finance.js';
+import {handleMaterialCatalog} from './material-catalog.js';
+import {chargeTotal} from '../web/form-charge-model.js';
+import {checklistProgress} from '../web/form-schema.js';
 
 const MANAGERS = ['owner','administrator','admin'];
 const STATUS = {planned:'plánovaná', on_way:'na cestě', in_progress:'probíhá', done:'hotová', incomplete:'nedokončená'};
@@ -155,16 +161,37 @@ async function navigationAddress(env, m, h, params, today, options){
   if(!href) return {reply:`U „${job.title}“ adresa v evidenci není. Mapu jsem neotevřel a adresu jsem si nevymyslel.`, cards:jobCards([job])};
   return {reply:`Adresa „${job.title}“: ${[job.address, job.city].filter(Boolean).join(', ')}. Tlačítko jen otevře mapu. Cestu jsem nezahájil.`, cards:jobCards([job])};
 }
+async function assistantModernCatalog(env,m,h,company){
+  const items=[],categories=new Map();let cursor='';
+  for(let page=0;page<20;page++){
+    const response=await callJson(()=>handleMaterialCatalog(get('/api/materials/catalog?company='+encodeURIComponent(company||m._workspace?.selectedDiscipline||env.WORKSPACE_ORGANIZATION_DISCIPLINE||'all')+(cursor?'&after='+encodeURIComponent(cursor):''),h._headers),env,m,h));
+    if(!response.ok)return {error:blocked(response)||'Katalog nelze načíst.'};
+    for(const c of response.data.categories||[])categories.set(c.id,c);
+    items.push(...(response.data.items||[]));
+    cursor=response.data.nextCursor;if(!cursor)return {items:items.filter(i=>categories.get(i.categoryId)?.active!==false).map(i=>({...i,categoryName:categories.get(i.categoryId)?.name||''}))};
+  }
+  return {error:'Katalog je příliš rozsáhlý. Použijte evidenci materiálu.'};
+}
+function assistantMaterialIdentity(query,items){
+  const year=String(query).match(/(?:katalog|rok|material)\s+(20\d{2})\b/i);
+  const wanted=year?String(query).replace(year[0],'').trim():String(query).trim();
+  const pool=items.filter(i=>i.active!==false&&(!year||i.catalogYear===Number(year[1])));
+  const needle=foldCzech(wanted);
+  const exact=pool.filter(i=>[i.name,i.sku,...(i.identifiers||[]).map(c=>c.value)].some(v=>v&&foldCzech(v)===needle));
+  if(exact.length===1)return {item:exact[0]};
+  if(exact.length>1)return {choices:exact.slice(0,8)};
+  const found=matchProtocolQuery(wanted,pool);
+  if(found.choices?.length===1&&needle.split(' ').filter(t=>/^\d+$/.test(t)).every(t=>foldCzech(found.choices[0].name+' '+found.choices[0].sku).split(' ').includes(t)))return {item:found.choices[0]};
+  return found;
+}
 async function catalogLookup(env, m, h, query){
   const wanted = String(query||'').trim();
   if(!wanted) return {reply:'O kterou položku jde? Název ani cenu jsem si nevymyslel.'};
-  const result = await materialsGet(env, m, h);
-  const error = blocked(result);
-  if(error) return {reply:error};
-  if(result.data.nextCursor) return {reply:'Katalog je delší než jedna stránka. Upřesněte název, ať nesáhnu vedle.'};
-  const found = matchProtocolQuery(wanted, result.data.items||[]);
+  const catalog=await assistantModernCatalog(env,m,h);
+  if(catalog.error)return {reply:catalog.error};
+  const found=assistantMaterialIdentity(wanted,catalog.items);
   if(found.missing) return {reply:`Položku „${wanted}“ v katalogu nevidím. Novou nezakládám a cenu nevymýšlím.`};
-  if(found.choices) return {choices:found.choices, reply:`„${wanted}“ sedí na víc položek: ${found.choices.map(item=>item.name).join(', ')}. Jednu jsem nevybral.`};
+  if(found.choices) return {choices:found.choices, reply:`„${wanted}“ sedí na víc položek: ${found.choices.map(item=>item.name+' ('+(item.catalogYear||2026)+', '+(item.sku||'')+')').join(', ')}. Jednu jsem nevybral.`};
   return {item:found.item};
 }
 function materialCards(items){
@@ -244,6 +271,19 @@ async function allAssistantMaterials(env,m,h){
   return {error:'Katalog je příliš rozsáhlý. Použijte evidenci materiálu.'};
 }
 async function serviceGet(env, ctx, m, h, id){return callJson(()=>handleServiceWork(get('/api/jobs/'+encodeURIComponent(id)+'/service', h._headers), env, ctx, m, h));}
+async function assistantFormsGet(env,m,h,id){return callJson(()=>handleForms(get('/api/jobs/'+encodeURIComponent(id)+'/forms',h._headers),env,m,h));}
+function assistantModernForms(result){
+  if(!result.ok)return false;
+  return !!result.data.source?.version||(result.data.documents||[]).some(d=>d.documentSystem===2&&d.template?.documentType!=='consent');
+}
+function assistantEditableInternal(data){
+  if(data.source?.ambiguous||data.source?.confirmed)return null;
+  return (data.documents||[]).filter(d=>d.documentSystem===2&&d.template?.kind==='internal'&&['draft','returned'].includes(d.reviewState)&&!Object.keys(d.signatures||{}).length&&d.template.questions.filter(q=>q.type==='materials').length===1).sort((a,b)=>b.updatedAt-a.updatedAt)[0]||null;
+}
+async function assistantFormMaterials(env,m,h,id){
+  const forms=await assistantFormsGet(env,m,h,id);
+  return {forms,modern:assistantModernForms(forms),items:forms.ok?forms.data.source?.materials||[]:[]};
+}
 async function diaryGet(env, m, h, id){return callJson(()=>handleJobDiary(get('/api/jobs/'+encodeURIComponent(id)+'/diary', h._headers), env, m, h));}
 async function subscriptionsGet(env, m, h, path){return callJson(()=>handleSubscriptions(get(path, h._headers), env, m, h));}
 
@@ -299,13 +339,17 @@ export async function handleAssistant(request, env, ctx, m, h){
   let command = interpretAssistant(text,today,context,kinds);
   const operational=assistantOperationalCommand(rawText);
   if(operational&&['unknown','materials.stock','assistant.clarify'].includes(command.intent))command=operational;
+  const conversational=assistantLanguageDraft(rawText,today,context);
+  const natural=assistantLanguageRead(rawText,today,context);
+  if(natural&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=natural;
+  if(conversational&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=conversational;
   const learning=parseLearningCommand(typeof body.text==='string'?body.text:'',today);
   if(learning)command=learning;
   else if(command.intent==='unknown'&&!preview&&!body.context?.draftId){
     const learned=await lookupAlias(env,m,command.text);
     if(learned)command={...parseAssistantCommand(learned,today),text:command.text};
   }
-  const multiple=learning||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
+  const multiple=learning||conversational||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
   if(multiple){
     if(context?.draftId)await resumeDraft(env,ctx,m,h,{intent:'clarify',params:{},text:''},context,today,preview);
     const answer=await runMultiple(env,ctx,m,h,multiple,today,preview);
@@ -316,6 +360,8 @@ export async function handleAssistant(request, env, ctx, m, h){
   if(context?.draftId){
     answer=await resumeDraft(env,ctx,m,h,command,context,today,preview);
   }
+  if(!answer&&['unknown','assistant.clarify'].includes(command.intent)&&!preview&&!context?.draftId&&!context?.pendingId){const inferred=await assistantLanguageModel(env,rawText,today,context);if(inferred)command=inferred;}
+  if(!answer&&command.intent==='context.addPerson')answer=await assistantAddPendingPerson(env,m,h,command,context,today,preview);
   if(!answer)answer=command.intent==='context.correctDate'?await correctDate(env,m,h,command,context,today,preview):await run(env, ctx, m, h, command.intent==='unknown'?(modelReadCommand(body.understanding)||command):command, today, {propose:true, preview, context});
   if(command.intent==='clarify'&&command.params.draft&&manager(m)&&!preview&&on(h.features,'jobs')&&!answer.draftId){
     const kind=command.params.reason;
@@ -461,8 +507,12 @@ async function correctDate(env,m,h,command,context,today,preview){
   if(!context?.pendingId) return {reply:'Nemám nepotvrzený přesun zakázky. Zadejte celý příkaz.'};
   await ensureAudit(env);
   const row=await ownEvent(env,context.pendingId,m);
-  if(!row||row.kind!=='proposal'||row.expires_at<Date.now()||row.action!=='jobs.reschedule') return {reply:'Předchozí přesun už není platný. Zadejte celý příkaz.'};
+  if(!row||row.kind!=='proposal'||row.expires_at<Date.now()||!['jobs.reschedule','jobs.create'].includes(row.action)) return {reply:'Předchozí termín už není platný. Zadejte celý příkaz.'};
   const old=JSON.parse(row.payload);
+  if(row.action==='jobs.create'){
+    const dueDate=command.params.dueDate==='tomorrow'?addDays(today,1):command.params.dueDate;
+    return assistantReviseCreation(env,m,h,row,{...old.params,dueDate},today,preview);
+  }
   const loaded=await jobsGet(env,m,h,'/api/jobs/'+encodeURIComponent(old.params.jobId));
   if(!loaded.ok) return {reply:blocked(loaded)||'Zakázku už nelze načíst.'};
   const dueDate=command.params.dueDate==='tomorrow'?addDays(today,1):command.params.dueDate;
@@ -473,6 +523,29 @@ async function correctDate(env,m,h,command,context,today,preview){
   return {reply:summary,job:{id:job.id,title:job.title},confirm:await propose(env,m,{intent:'jobs.reschedule',params:{jobId:job.id,dueDate}},summary)};
 }
 
+function assistantPersonMatches(query,people){
+  const normal=nameStem(query);
+  const direct=matchAssistantNames(normal,people).matches;
+  if(direct.length)return direct;
+  const contracted=value=>foldCzech(value).replace(/e([kl])$/,'$1');
+  const needle=contracted(normal);
+  return people.filter(p=>foldCzech(p.name).split(' ').some(token=>contracted(token)===needle));
+}
+async function assistantReviseCreation(env,m,h,row,params,today,preview){
+  const answer=await createJob(env,m,h,params,today,addDays(today,1),{propose:true,preview,context:{}});
+  if(!answer.confirm)return answer;
+  const cancelled=await env.DB.prepare("UPDATE assistant_events SET kind='cancelled',summary=? WHERE id=? AND actor_id=? AND company_id=? AND kind='proposal' AND expires_at>=?").bind('Nahrazeno novým návrhem.',row.id,m.user_id,row.company_id,Date.now()).run();
+  if(!cancelled.meta.changes){await cancel(env,m,h,answer.confirm.id,'basic');return {reply:'Původní návrh už není platný. Zadejte celý příkaz.'};}
+  return answer;
+}
+async function assistantAddPendingPerson(env,m,h,command,context,today,preview){
+  if(preview||!manager(m)||!context?.pendingId)return {reply:'Nejdříve připravte návrh zakázky.'};
+  await ensureAudit(env);
+  const row=await ownEvent(env,context.pendingId,m);
+  if(!row||row.kind!=='proposal'||row.expires_at<Date.now()||row.action!=='jobs.create')return {reply:'Nejdříve připravte návrh nové zakázky.'};
+  const params=JSON.parse(row.payload).params;
+  return assistantReviseCreation(env,m,h,row,{...params,person:command.params.person},today,preview);
+}
 function contextOf(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return null;
   const context = {};
@@ -598,6 +671,23 @@ async function run(env, ctx, m, h, command, today, options){
     if(!manager(m)||options.preview)return {reply:'Tento finanční přehled není ve vaší roli dostupný.'};
     return {reply:intent==='finance.profitUnavailable'?'Skutečnou ziskovost ani náklady zakázky nelze určit: účtování v protokolu není evidence skutečných nákladů a přijatých plateb.':'Přehled nákupů a záloh zatím v asistentovi není dostupný; otevřete Finance. Účtenky vozidel lze zkontrolovat příkazem „Ukaž výdaje vozidel“.',suggestions:['Ukaž finanční přehled','Ukaž výdaje vozidel']};
   }
+  if(['finance.cashflow','finance.receivables','finance.unbilled'].includes(intent)){
+    if(!manager(m)||options.preview||!on(h.features,'finances'))return {reply:'Tento finanční přehled není ve vaší roli dostupný.'};
+    const month=params.month||today.slice(0,7);
+    const r=await callJson(()=>handleOfficeFinance(get('/api/office-finance?month='+encodeURIComponent(month),h._headers),env,m,h));
+    if(!r.ok)return {reply:blocked(r)||'Finance nelze načíst.'};
+    const report=r.data.report;
+    if(intent==='finance.receivables'){
+      const bills=(r.data.items||[]).filter(b=>b.kind==='bill'&&b.status!=='void'&&b.data.direction==='income'&&b.data.amountMinor>b.data.paidMinor);
+      return {reply:'Evidované pohledávky: '+materialMoney(report.receivables)+'\n'+lines(bills,b=>`• ${b.jobTitle||b.data.title||'Faktura'} · ${materialMoney(b.data.amountMinor-b.data.paidMinor)}`,'Žádná neuhrazená vydaná faktura.')+'\nSoučet zahrnuje také očekávané příjmy.'};
+    }
+    if(intent==='finance.unbilled'){
+      const rows=report.reportInvoiceQueue||[],reviews=report.reportInvoiceReview||[];
+      return {reply:'Výkazy čekající na fakturaci: '+materialMoney(rows.reduce((n,x)=>n+x.unbilledMinor,0))+'\n'+lines(rows,x=>`• ${x.title} · ${materialMoney(x.unbilledMinor)}`,'Nic k fakturaci v ověřených výkazech.')+(reviews.length?'\nVýkazy k ruční kontrole: '+reviews.length: '')};
+    }
+    const data=report.monthly?.[month]||{income:0,expense:0};
+    return {reply:`Evidované skutečné platby za ${month}:\nPříjmy: ${materialMoney(data.income)}\nVýdaje: ${materialMoney(data.expense)}. Nejde o účetní zisk.`};
+  }
   if(intent==='finance.job'||intent==='finance.subscriptions'||intent==='finance.period'||intent==='finance.fleet') return assistantFinance(env,ctx,m,h,intent,params,options);
   if(intent==='jobs.visits') return planVisits(env,m,h,params,options);
   if(intent==='jobs.multidayUnavailable') return {reply:'Nejdříve vytvořte jednu zakázku typu realizace. Poté použijte „Naplánuj návštěvy tuto; 2026-12-14 07:00-16:00 Marek“. Samostatné zakázky jsem nevytvořil.'};
@@ -669,14 +759,14 @@ async function run(env, ctx, m, h, command, today, options){
     const jobs = result.data.jobs||[];
     const offset=pageOf(options)*8;return {...listAnswer(`${label} (${day}):\n`+lines(jobs,jobLine,'Žádná návštěva v tento den není.',offset),jobs,offset),cards:jobCards(jobs.slice(offset,offset+8))};
   }
-  if(intent==='jobs.upcoming'||intent==='jobs.plannedServices'||intent==='jobs.week'){
+  if(intent==='jobs.upcoming'||intent==='jobs.plannedServices'||intent==='jobs.week'||intent==='jobs.nextWeek'){
     const type = intent==='jobs.plannedServices'?'&type=service':'';
-    const range = weekRange(today);
-    const span = intent==='jobs.week'?`&from=${range.start}&to=${range.end}`:`&after=${today}`;
-    const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule${intent==='jobs.week'?span:'&after='+today}${type}`);
+    const range = weekRange(intent==='jobs.nextWeek'?addDays(today,7):today);
+    const span = ['jobs.week','jobs.nextWeek'].includes(intent)?`&from=${range.start}&to=${range.end}`:`&after=${today}`;
+    const result = await jobsGet(env,m,h,`/api/jobs?state=active&order=schedule${['jobs.week','jobs.nextWeek'].includes(intent)?span:'&after='+today}${type}`);
     const error = blocked(result);
     if(error) return {reply:error};
-    const title = intent==='jobs.plannedServices'?'Plánované servisy':intent==='jobs.week'?`Tento týden (${range.start} až ${range.end})`:'Nadcházející zakázky';
+    const title = intent==='jobs.plannedServices'?'Plánované servisy':['jobs.week','jobs.nextWeek'].includes(intent)?`${intent==='jobs.nextWeek'?'Příští týden':'Tento týden'} (${range.start} až ${range.end})`:'Nadcházející zakázky';
     return {reply:`${title}:\n`+lines(result.data.jobs||[], jobLine, 'Nic dalšího v plánu není.'), cards:jobCards(result.data.jobs)};
   }
   if(intent==='jobs.incomplete'){
@@ -810,7 +900,7 @@ async function prepareJobCommand(env, m, h, intent, params, today, tomorrow, opt
     if(!people.ok) return {reply:blocked(people)||'Kolegy se nepodařilo načíst.'};
     const selected=[];
     for(const name of params.persons||[params.person]){
-      const {matches:hits,suggestions}=matchAssistantNames(name,people.data.employees||[]);
+      const hits=assistantPersonMatches(name,people.data.employees||[]),{suggestions}=matchAssistantNames(name,people.data.employees||[]);
       if(!hits.length&&suggestions.length) return {reply:'Myslíte '+suggestions.map(person=>person.name).slice(0,8).join(', ')+'? Zadejte přesné jméno. Nic jsem nezměnil.'};
       if(hits.length!==1) return {reply:hits.length?'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.':`Pracovníka „${name||''}“ v týmu nevidím. Nic jsem nezměnil.`};
       if(!selected.some(p=>p.id===hits[0].id)) selected.push(hits[0]);
@@ -1058,6 +1148,11 @@ async function applyPunch(env, m, h, kind, params){
 }
 
 async function jobIntent(env, ctx, m, h, intent, params, today, tomorrow, options){
+  if(intent==='jobs.materials'&&params.current){
+    const selected=await namedJob(env,m,h,params,options);
+    if(selected.error)return {reply:selected.error};
+    return materialForJobs(env,ctx,m,h,[selected.job],selected.job.dueDate||today);
+  }
   if(intent==='jobs.materials'&&!params.query){
     const day = params.when==='today'?today:tomorrow;
     const result = await jobsGet(env,m,h,`/api/jobs?state=all&order=schedule&includeVisits=1&month=${day.slice(0,7)}&day=${day}`);
@@ -1231,7 +1326,8 @@ async function materialForJobs(env, ctx, m, h, list, day){
   const chunks = [];
   for(const job of list.slice(0,8)){
     const service = on(h.features,'jobs')?await serviceGet(env, ctx, m, h, job.id):{ok:false};
-    const items = service.ok?service.data.report?.materialItems||[]:[];
+    const modern=await assistantFormMaterials(env,m,h,job.id);
+    const items=modern.modern?modern.items:service.ok?service.data.report?.materialItems||[]:[];
     const note = [service.ok?service.data.job?.materialNote:'', service.ok?service.data.report?.material:''].filter(Boolean).join(' ');
     const status = service.ok?service.data.job?.materialStatus:'';
     const body = items.length?items.map(item=>`${item.name||'položka'} ${item.quantity??''} ${item.unit||''}`.trim()).join(', '):note||'seznam materiálu není vyplněný';
@@ -1608,6 +1704,8 @@ async function commitComplete(env, m, h, params){
 }
 
 async function protocolDraft(env, ctx, m, h, job, options){
+  const modern=await assistantFormMaterials(env,m,h,job.id);
+  if(modern.modern)return {reply:'Tato zakázka používá společné výkazy a protokoly. Otevřete zakázku; podklady a fotografie jsou již předvyplněné.',cards:jobCards([job]),context:{jobId:job.id}};
   if(!writer(m)) return {reply:'Protokol může připravit pracovník nebo správce. Máte přístup jen ke čtení.'};
   if(options.preview) return {reply:'V náhledu role protokol neukládám.'};
   const summary = `Připravit rozpracovaný servisní protokol pro „${job.title}“? Údaje se doplní ze zakázky a protokol zůstane ke schválení, neodesílá se.`;
@@ -1784,7 +1882,7 @@ async function updateCustomer(env,m,h,params,options){
 async function createJob(env, m, h, params, today, tomorrow, options){
   if(!manager(m)) return {reply:'Novou zakázku zakládá vlastník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role zakázku nezakládám.'};
-  const dueDate = params.dueDate||(params.when==='tomorrow'?tomorrow:today);
+  const dueDate = params.dueDate==='tomorrow'?tomorrow:(params.dueDate||(params.when==='tomorrow'?tomorrow:today));
   const title = String(params.title||'Nová zakázka').slice(0,120);
   params={...params,customerQuery:params.customerQuery||params.customer||''};
   let customer=null;
@@ -1799,7 +1897,7 @@ async function createJob(env, m, h, params, today, tomorrow, options){
     else {
       const existing=await allAssistantCustomers(env,m,h);
       if(existing.error) return {reply:existing.error};
-      const {matches}=matchAssistantNames(params.customer||params.customerQuery,existing.rows);
+      const {matches}=matchAssistantNames(nameStem(params.customer||params.customerQuery),existing.rows);
       if(matches.length!==1){
         if(matches.length>1&&options.propose&&!options.batch){
           const choices=matches.slice(0,10).map(c=>({id:c.id,name:c.name}));
@@ -1828,16 +1926,27 @@ async function createJob(env, m, h, params, today, tomorrow, options){
       address=matches[0];
     }
   }else if(params.gardenQuery||params.addressQuery) return {reply:'Nejdříve vyberte zákazníka.'};
-  const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}${garden?' · zahrada '+garden.name:''}${address?' · adresa '+address.address:''}? Bude plánovaná a bez přiřazení, dokud ji neupravíte.`;
+  let assignedTos=Array.isArray(params.assignedTos)?[...params.assignedTos]:[],assignedNames=Array.isArray(params.assignedNames)?[...params.assignedNames]:[];
+  if(params.person){
+    const team=await jobsGet(env,m,h,'/api/jobs/people');
+    if(!team.ok)return {reply:blocked(team)||'Pracovníky nelze načíst.'};
+    const matches=assistantPersonMatches(params.person,team.data.people||[]);
+    if(matches.length!==1)return {reply:'Pracovníka nelze jednoznačně vybrat. Upřesněte jméno.'};
+    if(!assignedTos.includes(matches[0].id)){assignedTos.push(matches[0].id);assignedNames.push(matches[0].name);}
+  }
+  const startTime=params.startTime||'',endTime=params.endTime||'';
+  if(startTime&&!endTime&&options.propose)return {reply:'V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.'};
+  const planned=startTime&&endTime?{plannedStart:startTime,estimatedMinutes:(Number(endTime.slice(0,2))*60+Number(endTime.slice(3)))-(Number(startTime.slice(0,2))*60+Number(startTime.slice(3)))}:{};
+  const summary = `Vytvořit zakázku „${title}“${customer?' pro '+customer.name:''} na ${dueDate}${startTime?' v '+startTime+(endTime?'–'+endTime:''):''}${garden?' · zahrada '+garden.name:''}${address?' · adresa '+address.address:''}? ${assignedNames.length?'Pracovníci: '+assignedNames.join(', ')+'.':'Bude plánovaná a bez přiřazení, dokud ji neupravíte.'}`;
   if(options.propose){
     const discipline = m._workspace?.selectedDiscipline&&m._workspace.selectedDiscipline!=='all'?m._workspace.selectedDiscipline:m._workspace?.disciplines?.[0];
-    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, discipline:discipline||null,...(customer?{customerId:customer.id}:{}),...(garden?{gardenId:garden.id}:{}),...(address?{customerAddressId:address.id}:{})}}, summary);
+    const confirm = await propose(env, m, {intent:'jobs.create', params:{title, dueDate, startTime,endTime, assignedTos,assignedNames,discipline:discipline||null,...(customer?{customerId:customer.id}:{}),...(garden?{gardenId:garden.id}:{}),...(address?{customerAddressId:address.id}:{})}}, summary);
     return {reply:summary, confirm};
   }
   const id = crypto.randomUUID();
   const result = await callJson(()=>handleJobs(write('/api/jobs/'+id,'PUT',{
     version:0, title, jobType:'service', status:'planned', incompleteReason:'', description:'Vytvořeno z pracovního asistenta.',
-    dueDate, customerName:customer?.name||'', ...(customer?{customerId:customer.id}:{}), ...(garden?{gardenId:garden.id}:{}), ...(address?{customerAddressId:address.id}:{}), assignedTo:'', assignedTos:[], ...(params.discipline?{discipline:params.discipline}:{})
+    dueDate,startTime,endTime,...planned, customerName:customer?.name||'', ...(customer?{customerId:customer.id}:{}), ...(garden?{gardenId:garden.id}:{}), ...(address?{customerAddressId:address.id}:{}), assignedTo:assignedTos[0]||'', assignedTos, ...(params.discipline?{discipline:params.discipline}:{})
   }, h._headers), env, m, h));
   if(!result.ok) return {reply:result.data.error||'Zakázku se nepodařilo vytvořit.'};
   return {reply:`Zakázka „${result.data.job?.title||title}“ je založená na ${dueDate}.`, mutated:'jobs',job:{id,title}};
@@ -1963,7 +2072,7 @@ async function customerIntent(env, m, h, intent, params, options={}){
       pageCount++;
     } while(cursor&&pageCount<20);
     if(cursor) return {reply:'Seznam zákazníků je příliš rozsáhlý. Zadejte přesnější jméno nebo kontakt.'};
-    const matched = matchAssistantNames(query,candidates,customer=>[customer.name,customer.email,...(customer.phones||[]).map(x=>x.number),...(customer.addresses||[]).map(x=>[x.address,x.city].filter(Boolean).join(' '))]);
+    const matched = matchAssistantNames(/^[\p{L} ]+$/u.test(query)?nameStem(query):query,candidates,customer=>[customer.name,customer.email,...(customer.phones||[]).map(x=>x.number),...(customer.addresses||[]).map(x=>[x.address,x.city].filter(Boolean).join(' '))]);
     list = matched.matches;
     if(!list.length&&matched.suggestions.length) return {reply:'Myslíte některého z těchto zákazníků?\n'+lines(matched.suggestions,c=>`• ${c.name}`,'')+'\nZadejte přesné jméno.'};
   }
@@ -1992,12 +2101,12 @@ async function customerIntent(env, m, h, intent, params, options={}){
 
 async function materialSearch(env, m, h, query){
   if(!query) return {reply:'Napište název nebo kód materiálu.'};
-  const result = await materialsGet(env, m, h);
-  const error = blocked(result);
-  if(error) return {reply:error};
-  const needle = query.toLocaleLowerCase('cs');
-  const items = (result.data.items||[]).filter(item=>`${item.name} ${item.sku}`.toLocaleLowerCase('cs').includes(needle));
-  return {reply:'Materiál:\n'+lines(items, item=>`• ${item.name}${item.sku?' · '+item.sku:''} · ${item.unit}${item.active?'':' (skrytý)'}`, 'V načteném katalogu nic takového není.')+(result.data.nextCursor?'\nKatalog pokračuje další stránkou, zkuste přesnější název.':''), cards:materialCards(items)};
+  const catalog=await assistantModernCatalog(env,m,h);
+  if(catalog.error)return {reply:catalog.error};
+  const found=assistantMaterialIdentity(query,catalog.items);
+  const needle=foldCzech(query);
+  const items=found.item?[found.item]:found.choices||catalog.items.filter(i=>i.active&&foldCzech(i.name+' '+i.sku).includes(needle));
+  return {reply:'Materiál:\n'+lines(items,item=>`• ${item.name}${item.sku?' · '+item.sku:''} · ${item.unit} · ${item.catalogYear||2026}`,'V dostupném katalogu nic takového není.'),cards:materialCards(items)};
 }
 
 const MATERIAL_STATE = {unchecked:'nezkontrolovaný', checked:'zkontrolovaný', ready:'připravený', missing:'chybí'};
@@ -2037,7 +2146,8 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
     const totals=new Map(), missing=[];
     for(const job of rows.slice(0,30)){
       const detail=await serviceGet(env,ctx,m,h,job.id);
-      const items=detail.ok?detail.data.report?.materialItems||[]:[];
+      const modern=await assistantFormMaterials(env,m,h,job.id);
+      const items=modern.modern?modern.items:detail.ok?detail.data.report?.materialItems||[]:[];
       if(!items.length){missing.push(job.title);continue;}
       for(const item of items){
         const key=item.itemId+'|'+item.unit;
@@ -2054,36 +2164,57 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
   const service = await serviceGet(env, ctx, m, h, picked.job.id);
   if(!service.ok) return {reply:blocked(service)||'Zakázku se nepodařilo otevřít.'};
   const current = service.data;
+  const modern=await assistantFormMaterials(env,m,h,picked.job.id);
+  if(!modern.forms.ok)return {reply:blocked(modern.forms)||'Výkaz nelze načíst.'};
+  const existingMaterials=modern.modern?modern.items:current.report?.materialItems||[];
   if(intent==='materials.readiness'){
     const state = MATERIAL_STATE[current.job.materialStatus]||current.job.materialStatus||'neznámý';
-    const items = current.report?.materialItems||[];
+    const items = existingMaterials;
     return {reply:`Materiál u „${current.job.title}“ je ${state}.${current.job.materialNote?' '+current.job.materialNote:''}${items.length?'\nV protokolu: '+items.map(item=>`${item.name} ${item.quantity} ${item.unit}`).join(', '):'\nV protokolu zatím žádná katalogová položka není.'}`};
   }
   if(intent==='materials.price'){
-    const items = current.report?.materialItems||[];
+    const items = existingMaterials;
     if(!items.length) return {reply:`U „${current.job.title}“ není v protokolu materiál z katalogu, cenu tedy nepočítám.`};
     const totals = materialTotals(items).map(row=>materialMoney(row.amount, row.currency)).join(', ');
     return {reply:`Cena materiálu u „${current.job.title}“: ${totals}.\n`+items.map(materialSummary).join('\n')};
   }
   if(!writer(m)) return {reply:'Materiál do protokolu může zapsat pracovník nebo správce.'};
   if(options.preview) return {reply:'V náhledu role materiál nezapisuji.'};
-  const catalog = await allAssistantMaterials(env,m,h);
+  const internal=modern.modern?assistantEditableInternal(modern.forms.data):null;
+  if(modern.modern&&!internal)return {reply:'Společný výkaz není rozepsaný nebo má potvrzenou spotřebu. Materiál upravte přímo ve výkazu. Nic jsem nezměnil.'};
+  const catalog = modern.modern?await assistantModernCatalog(env,m,h,picked.job.discipline):await allAssistantMaterials(env,m,h);
   if(catalog.error) return {reply:catalog.error};
   const plan = planMaterialLines(params.lines, catalog.items);
   if(plan.error) return {reply:plan.error};
-  const existing = current.report?.materialItems||[];
+  const existing = existingMaterials;
   const preview = plan.lines.map(line=>{
     const previous = existing.find(item=>item.itemId===line.itemId);
     const quantity = previous?Math.round((previous.quantity+line.quantity)*1000)/1000:line.quantity;
-    return {...line, quantity, previous:previous?.quantity||0};
+    return {...line,...(previous?{priceMinor:previous.priceMinor,currency:previous.currency,pricing:previous.pricing}:{}),quantity,previous:previous?.quantity||0};
   });
   const totals = materialTotals(preview).map(row=>materialMoney(row.amount, row.currency)).join(', ');
-  const summary = `Přidat do protokolu „${current.job.title}“:\n`+preview.map(line=>`• ${line.name}: ${line.previous?`k ${line.previous} ${line.unit} přidat a bude `:''}${line.quantity} ${line.unit}`).join('\n')+`\nCena po přidání ${totals}. Uloží se až po potvrzení.`;
-  if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, lines:plan.lines}}, summary)};
+  const summary = `Přidat do protokolu „${current.job.title}“:\n`+preview.map(line=>`• ${line.name}: ${line.previous?`k ${line.previous} ${line.unit} přidat a bude `:''}${line.quantity} ${line.unit}`).join('\n')+(modern.modern?'\nCena se vypočítá podle ceníku výkazu. Uloží se až po potvrzení.':`\nCena po přidání ${totals}. Uloží se až po potvrzení.`);
+  if(options.propose) return {reply:summary, confirm:await propose(env, m, {intent, params:{jobId:current.job.id, lines:plan.lines,...(internal?{formId:internal.id,formVersion:internal.version,sourceVersion:modern.forms.data.source.version}: {})}}, summary)};
   return applyMaterialLines(env, ctx, m, h, {jobId:current.job.id, lines:plan.lines});
 }
 async function applyMaterialLines(env, ctx, m, h, params){
   if(!writer(m)) return {reply:'Materiál do protokolu může zapsat pracovník nebo správce.'};
+  if(params.formId){
+    const got=await assistantFormsGet(env,m,h,params.jobId);
+    if(!got.ok)return {reply:blocked(got)||'Výkaz nelze načíst.'};
+    const doc=assistantEditableInternal(got.data);
+    if(!doc||doc.id!==params.formId||doc.version!==params.formVersion||got.data.source.version!==params.sourceVersion)return {reply:'Výkaz nebo společný podklad se mezitím změnil. Obnovte návrh.'};
+    const q=doc.template.questions.find(q=>q.type==='materials');
+    const merged=new Map(got.data.source.materials.map(line=>[line.itemId,{...line}]));
+    for(const line of params.lines||[]){
+      const previous=merged.get(line.itemId);
+      if(previous)previous.quantity=Math.round((previous.quantity+line.quantity)*1000)/1000;
+      else merged.set(line.itemId,{itemId:line.itemId,itemVersion:line.itemVersion,quantity:line.quantity});
+    }
+    const result=await callJson(()=>handleForms(write('/api/jobs/'+encodeURIComponent(params.jobId)+'/forms/'+encodeURIComponent(doc.id),'PUT',{version:doc.version,sourceVersion:got.data.source.version,operationId:crypto.randomUUID(),answers:{...doc.answers,[q.id]:[...merged.values()]},submit:false},h._headers),env,m,h));
+    if(!result.ok)return {reply:result.data.error||'Materiál se nepodařilo uložit. Nic dalšího jsem nezměnil.'};
+    return {reply:`Materiál je v rozepsaném společném výkazu „${got.data.job.title}“. Spotřebu zatím nepotvrzuji.`,mutated:'jobs'};
+  }
   const service = await serviceGet(env, ctx, m, h, params.jobId);
   if(!service.ok) return {reply:blocked(service)||'Zakázku se nepodařilo otevřít.'};
   const current = service.data;
@@ -2107,6 +2238,16 @@ async function protocolCommand(env, ctx, m, h, intent, params, options){
   if(!service.ok) return {reply:blocked(service)||'Zakázku se nepodařilo otevřít.'};
   const current = service.data;
   if(intent==='protocol.check'){
+    const modern=await assistantFormMaterials(env,m,h,picked.job.id);
+    if(!modern.forms.ok)return {reply:blocked(modern.forms)||'Výkaz nelze načíst.'};
+    if(modern.modern){
+      const docs=modern.forms.data.documents||[];
+      const detail=docs.filter(d=>!['archived','approved','sent'].includes(d.reviewState)).slice(0,10).map(d=>{
+        const progress=checklistProgress(d.template,d.answers||{});
+        return '• '+d.template.name+': '+progress.completed+'/'+progress.total+' povinných polí'+(progress.missing.length?' — '+progress.missing.map(q=>q.label).join(', '):'');
+      });
+      return {reply:'Kontrola dokumentů zakázky „'+picked.job.title+'“:\n'+(detail.join('\n')||'Žádný rozepsaný dokument k doplnění.')+'\nPodmínky dokončení zkontrolujte v checklistu zakázky.',cards:jobCards([picked.job])};
+    }
     const report = current.report;
     if(!report) return {reply:`U „${current.job.title}“ servisní protokol zatím není. Podpis ani fotografie tu nejsou.`};
     const gaps = [];
@@ -2335,6 +2476,17 @@ async function assistantFinance(env,ctx,m,h,intent,params,options){
     if(picked.error)return {reply:picked.error};
     const result=await serviceGet(env,ctx,m,h,picked.job.id);
     if(!result.ok)return {reply:blocked(result)||'Protokol nelze načíst.'};
+    const modern=await assistantFormMaterials(env,m,h,picked.job.id);
+    if(!modern.forms.ok)return {reply:blocked(modern.forms)||'Výkaz nelze načíst.'};
+    if(modern.modern){
+      const docs=(modern.forms.data.documents||[]).filter(d=>d.documentSystem===2&&d.template.kind==='internal').sort((a,b)=>b.updatedAt-a.updatedAt);
+      const material=on(h.features,'materials')?materialTotals(modern.items):[];
+      const doc=docs[0],answers=doc?.answers||{},rows=kind=>(doc?.template.questions||[]).filter(q=>q.type===kind).flatMap(q=>answers[q.id]||[]);
+      const labour=chargeTotal(rows('labor')),travel=chargeTotal(rows('travel'));
+      const parts=material.map(x=>'Materiál: '+materialMoney(x.amount,x.currency));
+      parts.push('Práce: '+materialMoney(labour),'Cesta: '+materialMoney(travel));
+      return {reply:`Účtování zakázky „${picked.job.title}“ (společný výkaz):\n${parts.join('\n')}\nEvidovaná částka v Kč: ${materialMoney(labour+travel+material.filter(x=>x.currency==='CZK').reduce((n,x)=>n+x.amount,0))}. Nejde o potvrzenou platbu ani čistý zisk.`,job:{id:picked.job.id,title:picked.job.title}};
+    }
     const report=result.data.report;
     if(!report)return {reply:'Zakázka nemá vyplněný protokol.'};
     const material=on(h.features,'materials')?materialTotals(report.materialItems||[]):[];

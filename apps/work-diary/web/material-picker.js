@@ -1,4 +1,4 @@
-import {mountBarcodeScanner} from './barcode-scanner.js?v=push-detail-v1';
+import {mountBarcodeScanner} from './barcode-scanner.js?v=assistant-natural-v2';
 import {MATERIAL_CODE_FORMATS,meterUnit,materialSearchFold,materialSearchIndex,lookupMaterialCode,preferredMaterialWarehouse,availableMaterialBalance,addScannedMaterialLine} from './material-scan-ui.js?v=audit-v0917';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';
 import {materialQuantity,materialLineTotal,materialTotals,materialMoney,materialChoiceLabel} from './material-model.js?v=catalog-v082';

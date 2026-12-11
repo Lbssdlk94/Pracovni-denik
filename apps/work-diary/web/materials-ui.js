@@ -1,5 +1,5 @@
 import {createMaterialAssetImporter} from './material-asset-import.js?v=asset-import-v0920';
-import {createMaterialCodesUI,chooseMaterialLabels} from './material-codes-ui.js?v=push-detail-v1';
+import {createMaterialCodesUI,chooseMaterialLabels} from './material-codes-ui.js?v=assistant-natural-v2';
 import {materialSearchFold,materialSearchIndex,lookupMaterialCode} from './material-scan-ui.js?v=audit-v0917';
 import {createMaterialCatalogTools} from './material-catalog-tools.js?v=startup-import-v0919';
 import {materialPreferences} from './material-preferences.js?v=catalog-v082';

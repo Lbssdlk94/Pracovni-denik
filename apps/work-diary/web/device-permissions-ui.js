@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=push-detail-v1';
+import {getLocale} from './i18n.js?v=assistant-natural-v2';
 import {attendanceLocal,attendanceInstant} from './attendance-model.js?v=workspace-roles-v1';
 export function nextPermissionReminder(now){const day=attendanceLocal(now).slice(0,10),next=new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);return attendanceInstant(next+'T00:00');}
 // Safari/PWA may report "prompt" (or no Permissions API) after an actual
