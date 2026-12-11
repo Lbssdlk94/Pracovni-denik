@@ -12,6 +12,8 @@ Vzor PC/notebooku/iPadu: schválené kompaktní zobrazení **Zakázky → Mapa**
 
 - Hlavní boční navigace desktopu je společná všem modulům a jejich podstránkám: sbalená ikonová lišta, dočasné vysunutí myší či klávesnicí bez posunu obsahu, volitelné připnutí. Ovládací prvky stránky nesmí překrýt neprůhlednou navigaci; všechna tlačítka mají jednotný okraj, včetně Dnes a Zákazníků. Mobilní spodní navigace zůstává beze změny.
 
+- Přehled Dnes/Můj den na mobilu i desktopu: dlouhé seznamy zakázek, týmu, pozornosti a povinností mají přednostně krátký náhled (3 řádky, povinnosti 2), počet dalších řádků a přístupné tlačítko pro rozbalení/sbalení. Aktuální zakázka, docházka a rychlé akce zůstávají přímo dostupné. Mobilní ovladač má nejméně 44 px.
+
 ## Sdílené stavební prvky
 Používej `--pd-*` z `web/design-tokens.css` a doplňkové proměnné/třídy `pd-workspace-panel`, `pd-workspace-tabs`, `pd-workspace-actions`, `pd-workspace-table`, `pd-workspace-grid` z `web/responsive-workspace.css`. Modulové odchylky drž lokálně a zdůvodni je. Nepoužívej kopii obchodní logiky kvůli mobilní a desktopové verzi; data se načítají jednou, mění se prezentace.
 

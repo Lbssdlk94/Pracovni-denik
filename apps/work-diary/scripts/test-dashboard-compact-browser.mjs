@@ -36,7 +36,7 @@ try{
    return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items,total:29,counts:{document:20,receipt:9},complete:true})});
   }
   if(url.includes('/api/overview?')){
-   const response=await r.fetch();const data=await response.json();data.todayJobs=Array.from({length:12},(_,i)=>({id:'job-'+i,title:'Zkušební zakázka '+i,customerName:'Test zákazník',address:'Testovací adresa'}));data.people=Array.from({length:9},(_,i)=>({name:'Test pracovník '+i,state:'off',workMs:0}));data.attention=['closeoutReview','approval','material','protocol','overdue','incomplete','photos','defects'].map(id=>({id,count:1}));return r.fulfill({response,json:data});
+   const response=await r.fetch();const data=await response.json();data.todayJobs=Array.from({length:12},(_,i)=>({id:'job-'+i,title:'Zkušební zakázka '+i,customerName:'Test zákazník',address:'Testovací adresa'}));data.activeJobs=data.todayJobs.slice(0,6);data.people=Array.from({length:9},(_,i)=>({name:'Test pracovník '+i,state:'off',workMs:0}));data.attention=['closeoutReview','approval','material','protocol','overdue','incomplete','photos','defects'].map(id=>({id,count:1}));return r.fulfill({response,json:data});
   }
   return r.continue();
  });
@@ -47,14 +47,44 @@ try{
  assert.equal(await count(),2);assert.equal(await obligations.locator('[data-overview-obligation]').count(),29);assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.match(await toggle.innerText(),/27/);
  const desktopHeight=(await obligations.boundingBox()).height;
  const team=page.locator('.overview-dashboard-compact').filter({has:page.locator('[data-dashboard-expand="people"]')});
- for(const key of ['jobs','attention']){const card=page.locator('.overview-dashboard-compact').filter({has:page.locator('[data-dashboard-expand="'+key+'"]')});assert.equal(await card.locator('.overview-dashboard-row:visible').count(),3);assert.ok((await card.boundingBox()).height<=300);}
+ for(const key of ['jobs','active','attention']){const card=page.locator('.overview-dashboard-compact').filter({has:page.locator('[data-dashboard-expand="'+key+'"]')});assert.equal(await card.locator('.overview-dashboard-row:visible').count(),3);assert.ok((await card.boundingBox()).height<=300);}
  assert.equal(await team.locator('.overview-dashboard-person:visible').count(),3);assert.ok(desktopHeight<=Math.max(290,(await team.boundingBox()).height),'compact obligations height '+desktopHeight);
  await toggle.focus();await page.keyboard.press('Enter');assert.equal(await count(),29);assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.ok(await toggle.evaluate(el=>document.activeElement===el));
  await page.keyboard.press('Enter');assert.equal(await count(),2);
  await obligations.locator('[data-obligation-filter]').selectOption('receipt');assert.equal(await count(),2);assert.equal(await obligations.locator('[data-overview-obligation]').count(),9);
  await obligations.locator('[data-obligation-filter]').selectOption('all');
- await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);assert.equal(await count(),29);assert.equal(await toggle.isVisible(),false);
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});await page.waitForTimeout(300);
+  assert.equal(await count(),2);assert.equal(await toggle.isVisible(),true);assert.ok((await toggle.boundingBox()).height>=44);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await toggle.click();assert.equal(await count(),29);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await toggle.click();assert.equal(await count(),2);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await obligations.locator('[data-obligation-filter]').selectOption('receipt');assert.equal(await count(),2);
+  await toggle.click();assert.equal(await count(),9);await toggle.click();
+  await obligations.locator('[data-obligation-filter]').selectOption('all');
+  for(const key of ['jobs','active','people','attention']){
+   const control=page.locator('[data-dashboard-expand="'+key+'"]'),card=page.locator('.overview-dashboard-compact').filter({has:control});
+   const selector=key==='people'?'.overview-dashboard-person':'.overview-dashboard-row';
+   const total=await card.locator(selector).count();
+   assert.equal(await card.locator(selector+':visible').count(),3);
+   await control.click();assert.equal(await card.locator(selector+':visible').count(),total);
+   await control.click();assert.equal(await card.locator(selector+':visible').count(),3);
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
  await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(300);assert.equal(await count(),2);
- console.log('Desktop compact lists, all 29 obligations, keyboard toggle, filter, mobile restored; default obligations height '+desktopHeight+'px; team '+(await team.boundingBox()).height+'px');
+ const teamHeight=(await team.boundingBox()).height;
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('[data-field-mode="personal"]').click();
+ const personalJobs=page.locator('[data-dashboard-expand="jobs"]');
+ await personalJobs.waitFor();
+ assert.equal(await page.locator('[data-dashboard-expand="people"]').count(),0);
+ assert.equal(await page.locator('[data-dashboard-expand="active"]').count(),0);
+ const personalCard=page.locator('.overview-dashboard-compact').filter({has:personalJobs});
+ assert.equal(await personalCard.locator('.overview-dashboard-row:visible').count(),3);
+ await personalJobs.click();assert.equal(await personalCard.locator('.overview-dashboard-row:visible').count(),12);
+ await personalJobs.click();assert.equal(await personalCard.locator('.overview-dashboard-row:visible').count(),3);
+ mkdirSync('.qa/dashboard-compact',{recursive:true});await page.screenshot({path:'.qa/dashboard-compact/mobile-personal.png',fullPage:true});
+ console.log('Desktop compact lists, all 29 obligations, keyboard toggle, filter, mobile collapsed and expandable at 320/390/430; default obligations height '+desktopHeight+'px; team '+(await teamHeight)+'px');
  await context.close();
 } finally{await browser?.close();server?.close();await mf?.dispose();}
