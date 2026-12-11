@@ -1,14 +1,11 @@
 # AI režim v Pracovním deníku
 
-AI režim slouží pro asistenta (nebo člověka) ovládajícího již přihlášený prohlížeč. Není to nový integrovaný model, API, konektor ani samostatný uživatelský účet.
+AI režim slouží externímu asistentovi ovládajícímu přihlášený prohlížeč; nejde o nový model ani API. Dostupný je pouze vlastníkovi, administrátorovi a správci. Pracovník, čtenář a náhled role jej nemají.
 
-1. Přihlaste se běžným způsobem do Pracovního deníku.
-2. Otevřete **Nastavení → Vzhled a jazyk → AI režim** a zapněte přepínač.
-3. V jednoduché textové liště vybírejte dostupné moduly. Přednost mají Zakázky, Materiál, Sklad, Docházka a Zákazníci. Na každé stránce jsou přímé odkazy na její běžné viditelné ovladače.
-4. Například v Zakázkách zvolte Seznam zakázek, Hledat zakázku nebo Nová zakázka. Nová zakázka se v tomto režimu otevře jako plný původní formulář; vyberte správného zákazníka, adresu, druh práce, termín a pracovníka. Používejte existující potvrzovací tlačítka a případná upozornění.
-5. Uložení ověřte podle původní zprávy aplikace, která zůstává i v poli Poslední zpráva, a kontrolou uloženého záznamu. Pokud aplikace vyžaduje připojení nebo potvrzení, režim je neobchází.
-6. Režim vypněte tlačítkem **Vypnout AI režim**. Tím se ihned vrátí běžný vzhled.
+1. V Nastavení → Vzhled a jazyk zapněte AI režim. Po přihlášení na stejném účtu a zařízení se příště otevře Pracoviště AI.
+2. Jedna stránka obsahuje všechny dostupné hlavní moduly. Klikněte na název sekce nebo odkaz v horní liště. Sekce se načte až při otevření a nepotřebné sekce můžete sbalit. Rozbalit vše a Sbalit vše jsou pouze prezentační akce.
+3. Původní ovladače, filtry, podsekce, formuláře a detailní dialogy jsou uvnitř každé sekce. Změnu vyplňte a potvrďte standardním způsobem. Zakázky se při otevření zobrazí jako seznam, pokud je tento pohled povolen; nová zakázka použije plný formulář s předvyplněním vybraného zákazníka.
+4. Sledujte skutečné zprávy v Poslední zpráva a ověřte záznam po uložení. Režim nezaručuje rychlejší server ani funkčnost offline operací, nemění oprávnění, neprovádí automatické ukládání a neodesílá nic sám.
+5. U složitého editoru fotografií může být potřeba původní samostatný editor. Do pracoviště se vrátíte tlačítkem Pracoviště AI. Režim vypnete tlačítkem Vypnout AI režim; běžná navigace a její nastavení se obnoví.
 
-Materiál: vyhledávání, dostupná správa katalogu. Sklad: výběr skladu, zásoby a pohyby, inventury a běžná správa. Docházka: záznamy a měsíční výkaz, výběr měsíce a oprávněných kolegů. Zákazníci: hledání, filtry, nový zákazník, pokud jej role smí vytvořit.
-
-Režim neprovádí akce sám, neodemyká skrytá tlačítka, neukládá přihlašovací údaje a nepřebírá oprávnění správce. Nastavení je lokální pro přihlášený účet v daném prohlížeči. Vypnuto ve výchozím stavu.
+Nastavení je místní pro konkrétní účet a prohlížeč; standardně je vypnuto.
