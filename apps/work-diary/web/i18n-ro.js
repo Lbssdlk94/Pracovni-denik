@@ -9822,4 +9822,6 @@ export const ROMANIAN_CATALOG={
 "Pokud už tankování hlásíte jako výdaj, nevkládejte ho zde podruhé.":"Dacă raportați deja alimentarea ca cheltuială, nu o introduceți aici a doua oară.",
 "Schválený výdaj · evidován jednou":"Cheltuială aprobată · înregistrată o singură dată",
 "Výdaj čeká na schválení – nezapočteno":"Cheltuiala așteaptă aprobarea – necalculată",
+"Přehled je podle vozidel, nikoli podle zakázek.":"Prezentarea este după vehicule, nu după lucrări.",
+"Výdaje vozidel za __VAR_0__: __VAR_1__ Celkem: __VAR_2__.__VAR_3__ Přehled je podle vozidel, nikoli podle zakázek.":"Cheltuieli cu vehiculele pentru __VAR_0__: __VAR_1__ Total: __VAR_2__.__VAR_3__ Prezentarea este după vehicule, nu după lucrări.",
 };

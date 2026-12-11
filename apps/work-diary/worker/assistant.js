@@ -21,6 +21,7 @@ import {handleGardenHistory} from './garden-history.js';
 import {handleSubscriptions} from './subscriptions.js';
 import {inquiryCommand} from './inquiries.js';
 import {assistantStock,assistantObligations} from './assistant-operations.js';
+import {officeScope} from './team-office.js';
 
 const MANAGERS = ['owner','administrator','admin'];
 const STATUS = {planned:'plánovaná', on_way:'na cestě', in_progress:'probíhá', done:'hotová', incomplete:'nedokončená'};
@@ -2301,10 +2302,18 @@ async function assistantFinance(env,ctx,m,h,intent,params,options){
     const kinds=[['fuel','fleetFuel','Palivo'],['service','fleetService','Servis'],['expense','fleetExpenses','Ostatní výdaje']].filter(([,feature])=>on(h.features,feature));
     if(!kinds.length)return {reply:'Evidence výdajů vozidel je vypnutá.'};
     const rows=(await env.DB.prepare("SELECT e.kind,e.cost_minor,EXISTS(SELECT 1 FROM vehicle_receipts r WHERE r.entry_id=e.id AND r.vehicle_id=e.vehicle_id) has_receipt FROM vehicle_entries e JOIN vehicles v ON v.id=e.vehicle_id WHERE e.deleted_at IS NULL AND e.date LIKE ? AND e.kind IN ("+kinds.map(()=>'?').join(',')+") AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin')) ORDER BY e.id LIMIT 10001").bind(params.month+'-%',...kinds.map(k=>k[0]),m.user_id).all()).results;
+    // Expenses are projected into vehicle history from their original purchase.
+    // Count only booked, diesel-to-car records; an advance payment/ledger is not
+    // a second fleet expense. Keep the selected discipline's office policy.
+    if(kinds.some(([kind])=>kind==='fuel')){
+      const scope=officeScope(m);
+      const linked=(await env.DB.prepare("SELECT 'fuel' kind,json_extract(r.data,'$.actualMinor') cost_minor,EXISTS(SELECT 1 FROM office_receipts f WHERE f.record_id=r.id) has_receipt FROM office_records r JOIN vehicles v ON v.id=json_extract(r.data,'$.fuel.vehicleId') WHERE r.kind='purchase' AND r.status='bought' AND json_extract(r.data,'$.fuel.type')='diesel' AND json_extract(r.data,'$.fuel.target')='vehicle' AND json_extract(r.data,'$.paidOn') LIKE ? AND "+scope.sql+" AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin')) ORDER BY r.id LIMIT 10001").bind(params.month+'-%',...scope.args,m.user_id).all()).results;
+      rows.push(...linked);
+    }
     const included=rows.slice(0,10000),cost=included.reduce((sum,r)=>sum+r.cost_minor,0);
     const detail=kinds.map(([kind,,label])=>label+': '+materialMoney(included.filter(r=>r.kind===kind).reduce((sum,r)=>sum+r.cost_minor,0)));
     const receipt=on(h.features,'fleetReceipts')?'\nZáznamy s přiloženou účtenkou: '+included.filter(r=>r.has_receipt).length+' z '+included.length+'.':'';
-    return {reply:`Výdaje vozidel za ${params.month}:\n${detail.join('\n')}\nCelkem: ${materialMoney(cost)}.${receipt}${rows.length>10000?' Přehled je omezen na prvních 10 000 záznamů.':''} Výdaje nejsou přiřazené ke konkrétní zakázce.`};
+    return {reply:`Výdaje vozidel za ${params.month}:\n${detail.join('\n')}\nCelkem: ${materialMoney(cost)}.${receipt}${rows.length>10000?' Přehled je omezen na prvních 10 000 záznamů.':''} Přehled je podle vozidel, nikoli podle zakázek.`};
   }
   if(intent==='finance.period'){
     if(m.role!=='owner'||!on(h.features,'workCharges')||!on(h.features,'jobs')||options.preview)return {reply:'Finanční přehled účtování je dostupný pouze vlastníkovi.'};

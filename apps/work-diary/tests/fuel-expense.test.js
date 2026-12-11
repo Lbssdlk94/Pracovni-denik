@@ -90,3 +90,26 @@ test('advance expense submission and manager direct purchase preserve canonical 
   assert.equal((await ok(await call(e,'/api/team-office/options',people.worker))).fuelVehicles.length,0);
  }finally{e.sqlite.close();}
 });
+test('assistant fleet aggregate counts only approved vehicle diesel once, including mirrored receipt status',async()=>{
+ const e=await setup();try{
+  await ok(await manual(e,'car-a',1000,10000));
+  async function add(fuel,amount,status){
+   let p=(await ok(await call(e,'/api/team-office',people.worker,'POST',purchase()))).record;p=(await ok(await action(e,p,people.owner,'approve'))).record;
+   p=(await ok(await action(e,p,people.worker,'submit_expense',{actualMinor:amount,date:'2026-11-21',fuel}))).record;
+   if(status==='bought')p=(await ok(await action(e,p,people.owner,'buy'))).record;
+   if(status==='rejected')p=(await ok(await action(e,p,people.owner,'reject',{reason:'Test'}))).record;
+   return p;
+  }
+  const linked=await add(diesel('car-a'),45000,'bought');
+  await add(diesel('car-a'),32000,'pending');
+  await add(diesel('car-a'),12000,'rejected');
+  await add({type:'gasoline',target:'machine',litersMilli:5000},8000,'bought');
+  await add({type:'diesel',target:'machine',litersMilli:10000},11000,'bought');
+  const receiptReq=new Request('https://zavlahy.test/api/team-office/'+linked.id+'/receipts/'+id(),{method:'PUT',headers:{'content-type':'image/jpeg','x-file-name':'test.jpg','x-zavlahy-request':'1','oai-authenticated-user-id':people.worker.id,'oai-authenticated-user-email':people.worker.email},body:new Uint8Array([255,216,255,1,2,3])});
+  await ok(await api(receiptReq,e,ctx));
+  const reply=(await ok(await call(e,'/api/assistant',people.owner,'POST',{text:'Ukaž výdaje vozidel 2026-11'}))).reply;
+  assert.match(reply,/Palivo: 550,00\s*Kč/);assert.match(reply,/Celkem: 550,00\s*Kč/);assert.match(reply,/1 z 2/);
+  assert.match((await ok(await call(e,'/api/assistant',people.worker,'POST',{text:'Ukaž výdaje vozidel 2026-11'}))).reply,/pouze správci/);
+  assert.equal((await ok(await call(e,'/api/team-office/summary?month=2026-11'))).expense,64000);
+ }finally{e.sqlite.close();}
+});
