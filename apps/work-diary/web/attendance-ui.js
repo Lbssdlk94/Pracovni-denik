@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=assistant-natural-v2';
+import {getLocale} from './i18n.js?v=customer-communication-v1';
 import {attendanceControlsMarkup,attendanceIssueLabels,payrollMarkup,bindAttendanceV087} from './attendance-v087-ui.js?v=attendance-v087';
 import {attendanceMonthMarkup,attendanceMonthModel,attendanceBreaksForDay} from './attendance-month.js?v=attendance-v087';
 import {attendanceLocal,attendanceInstant,attendanceDayBounds,attendanceDuration,attendanceHours,attendanceOverview} from './attendance-model.js?v=workspace-roles-v1';

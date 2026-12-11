@@ -1,6 +1,6 @@
 import {formQuestionVisible} from './form-schema.js?v=checklists-v088';
 import {documentPublic,DOCUMENT_STATES,supportsDocumentPriceVariant} from './document-model.js?v=documents-simple-v1';
-import {translate,getLanguage} from './i18n.js?v=assistant-natural-v2';
+import {translate,getLanguage} from './i18n.js?v=customer-communication-v1';
 import './jspdf.umd.min.js?v=4.2.1';
 export const formPDFFilename=(record,{showPrices}={})=>(record.template.name+(supportsDocumentPriceVariant(record.template)&&showPrices!==undefined?(showPrices?'-s-cenami':'-bez-cen'):'')+'-'+record.day+'-r'+(record.version||1)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w-]/g,'-')+'.pdf';
 export async function buildFormPDF(input,{language=getLanguage(),showPrices}={}){

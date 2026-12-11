@@ -5,6 +5,7 @@ import {workspaceCustomerScope,workspaceJobScope} from './workspace-policy.js';
 import {gardenAddressLinks} from './garden-address-links.js';
 import {insertCustomerWithGarden} from './paired-records.js';
 import {validateBilling} from './protocol-billing.js';
+import {handleCustomerCommunication} from './customer-communication.js';
 export async function handleCustomers(request,env,m,h){
  const {all,one,execute,body,fail,json,validId,cleanText,expectedVersion}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  const scope=workspaceCustomerScope();
@@ -24,6 +25,8 @@ export async function handleCustomers(request,env,m,h){
   const args=[m.user_id],conditions=['c.deleted=0',...(url.searchParams.get('includeArchived')==='1'?[]:['c.directory_archived=0']),scope];const contactKind=url.searchParams.get('contactKind');if(contactKind&&contactKind!=='all'){if(!['customer','supplier','both'].includes(contactKind))fail(400,'Neplatný typ kontaktu.');conditions.push(contactKind==='both'?'c.contact_kind=?':"c.contact_kind IN (?,'both')");args.push(contactKind);}const filter=url.searchParams.get('discipline');if(filter&&filter!=='all'){if(filter==='both')conditions.push("(SELECT count(*) FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline IN ('irrigation','garden'))=2");else if(filter==='unassigned')conditions.push('NOT EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id)');else{if(!['irrigation','garden'].includes(filter))fail(400,'Neplatný obor.');conditions.push('EXISTS(SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline=?)');args.push(filter);}}if(query){conditions.push("(c.email LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phones LIKE ? ESCAPE '\\' OR c.addresses LIKE ? ESCAPE '\\' OR c.contacts LIKE ? ESCAPE '\\')");const pattern='%'+query.replace(/[\\%_]/g,'\\$&')+'%';args.push(pattern,pattern,pattern,pattern,pattern);}if(after){conditions.push('(c.name COLLATE NOCASE>? COLLATE NOCASE OR (c.name COLLATE NOCASE=? COLLATE NOCASE AND c.id>?))');args.push(after.name,after.name,after.id);}
   const rows=await all(env.DB,'SELECT c.*,(SELECT json_group_array(cd.discipline) FROM customer_disciplines cd WHERE cd.customer_id=c.id) AS disciplines FROM customers c WHERE '+conditions.join(' AND ')+' ORDER BY c.name COLLATE NOCASE,c.id LIMIT 101',...args),list=rows.slice(0,100),last=list.at(-1);return json({customers:list.map(dto),nextCursor:rows.length>100?JSON.stringify({name:last.name,id:last.id}):null});
  }
+ const communicationMatch=path.match(/^\/api\/customers\/([-\w]{1,100})\/communication(?:\/([-\w]{1,100}))?$/);
+ if(communicationMatch)return handleCustomerCommunication(request,env,m,h,validId(communicationMatch[1]),communicationMatch[2]||null);
  const historyMatch=path.match(/^\/api\/customers\/([-\w]{1,100})\/history$/);
  if(historyMatch&&method==='GET'){
   const id=validId(historyMatch[1]),customer=await one(env.DB,'SELECT c.id FROM customers c WHERE c.id=? AND c.deleted=0 AND '+scope,id,m.user_id);
