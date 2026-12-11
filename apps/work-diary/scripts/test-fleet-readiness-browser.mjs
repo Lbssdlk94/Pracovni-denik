@@ -44,16 +44,21 @@ try{
   await page.waitForTimeout(220);
  }
  const {page,context}=await pageFor('owner');
- let releaseGps,receivedGps=false;const gateGps=new Promise(resolve=>{releaseGps=resolve;});
- await page.route('**/api/vehicles/gps',async route=>{receivedGps=true;await gateGps;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({configured:false,vehicles:[]})});});
+ let releaseGps,receivedGps=0;const gateGps=new Promise(resolve=>{releaseGps=resolve;});
+ await page.route('**/api/vehicles/gps',async route=>{receivedGps++;await gateGps;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({configured:false,vehicles:[]})});});
  await nav(page,'vehicles');
  await page.locator('.fleet-overview-identity').waitFor({timeout:10000});
  assert.match(await page.locator('.fleet-overview-identity').textContent(),/Zkušební dodávka/);
- assert.ok(receivedGps,'Optional GPS call should have started');await page.locator('[data-fleet-entry="fuel"]').waitFor();
+ const gpsCard=page.locator('details[data-fleet-gps]'),summary=gpsCard.locator('summary');
+ assert.equal(await gpsCard.evaluate(el=>el.open),false);assert.equal(await gpsCard.locator('[data-fleet-gps-refresh]').isVisible(),false);assert.equal(receivedGps,0,'GPS is not fetched before opening the card');
+ assert.match(await summary.innerText(),/Auta na mapě/);await summary.focus();await page.keyboard.press('Enter');
+ for(let i=0;i<20&&!receivedGps;i++)await page.waitForTimeout(50);assert.ok(receivedGps,'Optional GPS call starts only on opening');await page.locator('[data-fleet-entry="fuel"]').waitFor();
  assert.match(await page.locator('.fleet-gps').textContent(),/Načítám GPS/);
  // A delayed optional service must not prevent opening/filling the form.
  await page.locator('[data-fleet-entry="fuel"]').click();const form=page.locator('#modal .fleet-form');await form.waitFor();await form.locator('input[name=odometer]').fill('1100');
- releaseGps();await page.getByText('GPS Dozor zatím není připojený.').waitFor();assert.equal(await form.locator('input[name=odometer]').inputValue(),'1100');await page.on('dialog',d=>d.accept());await form.locator('[data-fleet-cancel]').click();await context.close();
+ releaseGps();await page.getByText('GPS Dozor zatím není připojený.').waitFor();assert.equal(await form.locator('input[name=odometer]').inputValue(),'1100');await page.on('dialog',d=>d.accept());await form.locator('[data-fleet-cancel]').click();
+ await summary.click();assert.equal(await gpsCard.evaluate(el=>el.open),false);assert.equal(await gpsCard.locator('[data-fleet-gps-refresh]').isVisible(),false);
+ await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(200);assert.equal(await gpsCard.evaluate(el=>el.open),false);await summary.click();assert.equal(await gpsCard.evaluate(el=>el.open),true);await page.getByText('GPS Dozor zatím není připojený.').waitFor();assert.equal(receivedGps,1,'Reopening uses the loaded GPS result');await context.close();
  const personal=await pageFor('worker');await nav(personal.page,'vehicles');await personal.page.locator('.fleet-overview-identity').waitFor();assert.match(await personal.page.locator('.fleet-overview-identity').textContent(),/Zkušební dodávka/);assert.equal(await personal.page.locator('.fleet-gps').count(),0);assert.equal(await personal.page.locator('[data-fleet-new]').count(),0);await personal.context.close();
- assert.deepEqual(errors,[]);console.log('PASS owner fleet selection and fuel form stay available while optional GPS is delayed; worker assigned vehicle and no manager controls. Synthetic only.');
+ assert.deepEqual(errors,[]);console.log('PASS mobile/desktop collapsed GPS card, lazy request, keyboard, cached reopening; owner fleet selection and fuel form stay available while optional GPS is delayed; worker assigned vehicle and no manager controls. Synthetic only.');
 }finally{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));if(mf)await mf.dispose();}
