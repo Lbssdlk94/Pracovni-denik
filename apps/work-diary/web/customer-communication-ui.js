@@ -125,6 +125,22 @@ export function bindCustomerCommunication({host,customerId,db,esc,modal,actor,ge
     if(!live()||!navigator.onLine||detail.message.customerId!==customerId)return;
     const {message,attachments}=detail;
     panel.innerHTML='<section class="cc-row"><button type="button" class="btn" data-cc-mail-close>Zavřít</button><h4 data-no-i18n>'+esc(message.subject)+'</h4><p>Odesílatel: <span data-no-i18n>'+esc(message.from)+'</span></p><p>Příjemci: <span data-no-i18n>'+esc(message.to.join(', '))+'</span></p><p data-no-i18n class="cc-content">'+esc(message.text)+'</p>'+attachments.map(a=>'<p data-no-i18n>'+esc(a.name)+'</p>').join('')+'</section>';
+    if(detail.canSendPilot){
+     const path='/api/customer-mailboxes/'+encodeURIComponent(event.extra.mailboxId)+'/messages/'+encodeURIComponent(id)+'/pilot-reply';
+     const section=panel.querySelector('section');
+     section.insertAdjacentHTML('beforeend','<form data-cc-test-reply><label class="field">Testovací odpověď<textarea name="text" required maxlength="4000" rows="3"></textarea></label><p role="status"></p><button class="btn primary" type="submit">Odeslat testovací odpověď</button></form>');
+     const form=section.querySelector('form'),operationId=crypto.randomUUID();
+     form.onsubmit=async ev=>{
+      ev.preventDefault();if(!live()||!navigator.onLine||form.dataset.sent||!form.elements.text.value.trim())return;
+      if(!confirm('Odeslat odpověď na schválenou testovací adresu?'))return;
+      form.dataset.sent='1';const text=form.elements.text.value;for(const el of form.elements)el.disabled=true;
+      const status=form.querySelector('[role=status]');
+      try{
+       const sent=await db.request(path,{forceNetwork:true,signal,method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({operationId,text,confirm:true})});
+       if(live()&&form.isConnected)status.textContent=sent.state==='archive_pending'?'Poštovní server zprávu přijal. Uložení do odeslané pošty se zatím nepodařilo.':'Poštovní server přijal testovací zprávu.';
+      }catch(error){if(live()&&form.isConnected)status.textContent=error.message;}
+     };
+    }
     panel.hidden=false;panel.querySelector('[data-cc-mail-close]').onclick=()=>{panel.replaceChildren();panel.hidden=true;target.focus();};
     panel.querySelector('[data-cc-mail-close]').focus();
    }catch(error){panel.replaceChildren();panel.hidden=true;if(live())toast(error.message,true);}

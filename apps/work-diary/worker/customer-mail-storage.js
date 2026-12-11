@@ -1,4 +1,4 @@
-import {customerMailSyncEnabled,syncCustomerMailbox} from './customer-mail-sync.js';
+import {customerMailSyncEnabled,syncCustomerMailbox,customerMailSendPilotEnabled,sendCustomerMailPilotReply} from './customer-mail-sync.js';
 // Staged data contract only. Nothing schedules, fetches, authenticates to a
 // mailbox or transmits email. A future authenticated connector must call the
 // normalized ingestion function internally, never through a public route.
@@ -119,11 +119,17 @@ async function mbHandle(request,env,m,h){
  }
  if(parts.length<3)fail(405,'Nepodporovaná operace.');
  const id=validId(parts[2]||''),old=await mbRead(db,m.user_id,boxId,id);if(!old)deny();
+ if(method==='POST'&&parts.length===4&&parts[3]==='pilot-reply'){
+  const box=await mbOne(db,'SELECT b.* FROM customer_mailboxes b WHERE b.id=? AND '+mbGrant('b','can_manage'),boxId,m.user_id);
+  if(!box)deny();
+  return await sendCustomerMailPilotReply(request,env,m,h,box,old,mbRecordScope);
+ }
  if(method==='GET'&&parts.length===3){
   // Attachment metadata only; links/blobs cannot be obtained from this stage.
   const attachments=await mbAll(db,'SELECT a.id,a.name,a.mime,a.size,a.sha256 FROM customer_mail_attachments a JOIN customer_mail_messages r ON r.id=a.message_record_id JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE r.id=? AND b.id=? AND '+mbGrant('b','can_read')+' AND '+mbRecordScope()+' ORDER BY a.id',id,boxId,m.user_id,m.user_id);
   if(!await mbRead(db,m.user_id,boxId,id))deny();
-  return json({message:mbMessageDto(old,true),attachments:attachments.map(a=>({...a,contentAvailable:false}))});
+  const box=await mbOne(db,'SELECT b.* FROM customer_mailboxes b WHERE b.id=? AND '+mbGrant('b','can_manage'),boxId,m.user_id);
+  return json({message:mbMessageDto(old,true),canSendPilot:!!customerMailSendPilotEnabled(env,m,box,old),attachments:attachments.map(a=>({...a,contentAvailable:false}))});
  }
  if(method==='PUT'&&parts.length===4&&parts[3]==='link'){
   if(!await mbOne(db,'SELECT b.* FROM customer_mailboxes b WHERE b.id=? AND '+mbGrant('b','can_manage'),boxId,m.user_id))deny();

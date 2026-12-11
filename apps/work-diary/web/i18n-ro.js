@@ -1,6 +1,14 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Odeslat odpověď na schválenou testovací adresu?":"Trimiți răspunsul către adresa de test aprobată?",
+"Odeslat testovací odpověď":"Trimite răspunsul de test",
+"Poštovní server přijal testovací zprávu.":"Serverul de poștă a acceptat mesajul de test.",
+"Poštovní server zprávu přijal. Uložení do odeslané pošty se zatím nepodařilo.":"Serverul de poștă a acceptat mesajul. Salvarea în dosarul Trimise nu a reușit încă.",
+"Re:":"Re:",
+"Testovací odpověď":"Răspuns de test",
+"Výsledek zkušebního odeslání není jistý. Neopakujte bez kontroly schránky.":"Rezultatul trimiterii de test nu este sigur. Verifică mai întâi cutia poștală.",
+
 "Čtení pošty":"Citire e-mailuri",
 "Firemní pošta":"Poșta firmei",
 "INBOX":"INBOX",

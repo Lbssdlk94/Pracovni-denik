@@ -51,3 +51,35 @@ export async function syncCustomerMailbox(request,env,m,h,box){
  if(!(await save.run()).meta.changes)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
  return json({direction,baseline:!prior,imported,lastSyncAt:now,sendEnabled:false});
 }
+
+// Only an explicitly fixed, separate test recipient can be used until end-to-end
+// acceptance and real send rights exist. Never infer this address from a draft.
+export function customerMailSendPilotEnabled(env,m,box,message){
+ return m.role==='owner'&&customerMailSyncEnabled(env,box)&&env.CUSTOMER_MAIL_BRIDGE_PILOT_SEND==='1'&&
+   typeof env.CUSTOMER_MAIL_BRIDGE_TEST_TO==='string'&&env.CUSTOMER_MAIL_BRIDGE_TEST_TO!==box.address&&
+   message?.direction==='incoming'&&message.from_address===env.CUSTOMER_MAIL_BRIDGE_TEST_TO&&message.customer_id&&
+   typeof message.message_id==='string'&&/^<[^\s<>@]+@[^\s<>@]+>$/.test(message.message_id);
+}
+export async function sendCustomerMailPilotReply(request,env,m,h,box,message,scope){
+ const {fail,json,body,validId,boundedBytes}=h,db=env.DB;
+ if(!customerMailSendPilotEnabled(env,m,box,message))fail(404,'Schránka nebo zpráva není dostupná.');
+ const b=await body(request,12000),operation=validId(b?.operationId),text=typeof b?.text==='string'?b.text.trim():'';
+ if(operation.length<16||!text||text.length>4000||b.confirm!==true||Object.keys(b).some(k=>!['text','operationId','confirm'].includes(k)))fail(400,'Neplatná data schránky.');
+ const at=Date.now();
+ // A replay, process restart, dropped response or revocation cannot send this
+ // operation again. This local ticket contains no body or recipient address.
+ const acquired=await db.prepare("INSERT OR IGNORE INTO customer_mail_pilot_sends(id,mailbox_id,message_id,actor_id,created_at,state) SELECT ?,?,?,?,?,'uncertain' WHERE EXISTS(SELECT 1 FROM customer_mail_messages r JOIN customer_mailboxes b ON b.id=r.mailbox_id WHERE r.id=? AND b.id=? AND r.link_version=? AND b.version=? AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND role='owner') AND NOT EXISTS(SELECT 1 FROM workspaces WHERE state='read_only') AND "+mbGrant('b','can_read')+" AND "+mbGrant('b','can_manage')+" AND "+scope()+")").bind(operation,box.id,message.id,m.user_id,at,message.id,box.id,message.link_version,box.version,m.user_id,m.user_id,m.user_id,m.user_id).run();
+ if(!acquired.meta.changes)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
+ let state;
+ try{
+  const args={operation,mailbox:box.address,recipient:env.CUSTOMER_MAIL_BRIDGE_TEST_TO,parentId:message.message_id,subject:'Re: '+message.subject.slice(0,490),text,at};
+  const internal=typeof env.CUSTOMER_MAIL_BRIDGE?.fetch==='function';
+  const options={method:'POST',redirect:'error',headers:{'content-type':'application/json',...(!internal?{authorization:'Bearer '+env.CUSTOMER_MAIL_BRIDGE_TOKEN}:{})},body:JSON.stringify(args),signal:AbortSignal.timeout(25000)};
+  const res=await (internal?env.CUSTOMER_MAIL_BRIDGE.fetch('https://customer-mail.internal/v1/pilot-reply',options):fetch(new URL('/v1/pilot-reply',env.CUSTOMER_MAIL_BRIDGE_URL),options));
+  if(!res.ok)throw new Error();
+  state=JSON.parse(new TextDecoder().decode(await boundedBytes(res,2048))).state;
+  if(!['accepted','archive_pending'].includes(state))throw new Error();
+ }catch{fail(503,'Výsledek zkušebního odeslání není jistý. Neopakujte bez kontroly schránky.');}
+ await db.prepare('UPDATE customer_mail_pilot_sends SET state=? WHERE id=? AND actor_id=?').bind(state,operation,m.user_id).run();
+ return json({state});
+}

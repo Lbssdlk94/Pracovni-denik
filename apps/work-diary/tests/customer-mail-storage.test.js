@@ -130,3 +130,33 @@ test('Manual sync requires an owner, an explicit bridge and grants; initializes 
  assert.equal(requests.length,3);
  }finally{e.sqlite.close();}
 });
+
+test('Only the fixed, authorized pilot address can receive a reply; retries do not send',async()=>{const e=await setup();try{
+ await ok(e,path+'/qa/grants/'+people.owner.id,people.owner,'PUT',grant(0,true,false,true));
+ await ok(e,path+'/qa/grants/'+people.admin.id,people.owner,'PUT',grant(0,true,true,true));
+ const x=await ingestStagedCustomerMail(e,'qa',message());
+ const endpoint=path+'/qa/messages/'+x.id+'/pilot-reply';
+ const value={operationId:'qa-operation-123456',text:'QA potvrzení',confirm:true};
+ assert.equal((await call(e,endpoint,people.owner,'POST',value)).status,404);
+ let requests=0;
+ e.CUSTOMER_MAIL_BRIDGE_BOX='qa';
+ e.CUSTOMER_MAIL_BRIDGE_PILOT_SEND='1';
+ e.CUSTOMER_MAIL_BRIDGE_TEST_TO='qa-c1@example.invalid';
+ e.CUSTOMER_MAIL_BRIDGE={fetch:async(url,o)=>{
+  requests++;
+  assert.equal(url,'https://customer-mail.internal/v1/pilot-reply');
+  const data=JSON.parse(o.body);assert.equal(data.parentId,'<qa-message@example.invalid>');
+  assert.equal(data.recipient,'qa-c1@example.invalid');assert.equal(data.text,'QA potvrzení');
+  return Response.json({state:'archive_pending'});
+ }};
+ assert.equal((await call(e,endpoint,people.admin,'POST',value)).status,404);
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,recipient:'unsafe@example.invalid'})).status,400);
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,confirm:false})).status,400);
+ assert.equal((await ok(e,endpoint,people.owner,'POST',value)).state,'archive_pending');
+ assert.equal((await call(e,endpoint,people.owner,'POST',value)).status,409);
+ assert.equal(requests,1);
+ e.CUSTOMER_MAIL_BRIDGE_TEST_TO='never@example.invalid';
+ assert.equal((await call(e,endpoint,people.owner,'POST',{...value,operationId:'qa-other-123456789'})).status,404);
+ assert.equal(requests,1);
+ }finally{e.sqlite.close();}
+});

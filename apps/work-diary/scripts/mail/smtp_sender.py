@@ -20,7 +20,7 @@ class SendUnavailable(Exception):
     pass
 
 
-def compose(*, from_address, to_address, subject, text, message_id, parent_id=None):
+def compose(*, from_address, to_address, subject, text, message_id, parent_id=None, timestamp=None):
     if any(not isinstance(a, str) or len(a) > 254 or not ADDRESS.fullmatch(a)
            for a in (from_address, to_address)):
         raise ValueError("invalid_address")
@@ -31,7 +31,7 @@ def compose(*, from_address, to_address, subject, text, message_id, parent_id=No
     message = EmailMessage(policy=policy.SMTP)
     message["From"], message["To"] = from_address, to_address
     message["Subject"], message["Message-ID"] = subject, message_id
-    message["Date"] = formatdate(usegmt=True)
+    message["Date"] = formatdate(timestamp, usegmt=True)
     if parent_id:
         if not re.fullmatch(r"<[^\s<>@]+@[^\s<>@]+>", parent_id):
             raise ValueError("invalid_reference")
@@ -40,8 +40,11 @@ def compose(*, from_address, to_address, subject, text, message_id, parent_id=No
     return message
 
 
-def send_once(db, operation, msg, transport):
+def send_once(db, operation, msg, transport, *, result_detail=False):
     """Transport returns only after SMTP accepts DATA; unknown is never retried."""
+    def outcome(state, fresh):
+        return (state, fresh) if result_detail else state
+
     if not OP.fullmatch(operation):
         raise ValueError("invalid_operation")
     raw = msg.as_bytes()
@@ -55,20 +58,20 @@ def send_once(db, operation, msg, transport):
         prior = db.execute("SELECT digest,state FROM send_operations WHERE id=?", (operation,)).fetchone()
         if prior[0] != fingerprint:
             raise ValueError("operation_conflict")
-        return prior[1]
+        return outcome(prior[1], False)
     try:
         transport(str(msg["From"]), str(msg["To"]), raw)
     except (OSError, smtplib.SMTPException, SendUnavailable):
-        return "uncertain"
+        return outcome("uncertain", True)
     db.execute("UPDATE send_operations SET state='accepted' WHERE id=?", (operation,))
     db.commit()
-    return "accepted"
+    return outcome("accepted", True)
 
 
 def approved_smtp(*, host, port, username, password, sender, mode):
     """Validate TLS and prevent use of Český hosting's desktop-client SMTP."""
     if (not host or host.lower().strip().rstrip(".") == "smtp.cesky-hosting.cz"
-            or port == 25 or mode not in ("tls", "starttls") or not username or not password):
+            or not 1 <= port <= 65535 or port == 25 or mode not in ("tls", "starttls") or not username or not password):
         raise SendUnavailable("application_relay_required")
     secure = ssl.create_default_context()
 

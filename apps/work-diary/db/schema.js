@@ -275,3 +275,6 @@ export const customerMailAttachments=sqliteTable('customer_mail_attachments',{
 export const customerMailSyncState=sqliteTable('customer_mail_sync_state',{
  mailboxId:text('mailbox_id').notNull(),direction:text('direction').notNull(),folder:text('folder').notNull(),uidValidity:integer('uid_validity').notNull(),lastUid:integer('last_uid').notNull(),updatedAt:integer('updated_at').notNull(),updatedBy:text('updated_by').notNull()
 },t=>[primaryKey({columns:[t.mailboxId,t.direction]}),check('crm_mail_sync_direction',sql`${t.direction} IN ('incoming','outgoing')`)]);
+export const customerMailPilotSends=sqliteTable('customer_mail_pilot_sends',{
+ id:text('id').primaryKey().notNull(),mailboxId:text('mailbox_id').notNull(),messageId:text('message_id').notNull(),actorId:text('actor_id').notNull(),createdAt:integer('created_at').notNull(),state:text('state').notNull()
+},t=>[check('crm_mail_pilot_state',sql`${t.state} IN ('uncertain','accepted','archive_pending')`)]);
