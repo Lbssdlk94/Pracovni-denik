@@ -1,5 +1,12 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Společná navigace pro desktop
+- Vysouvací boční nabídka ve všech modulech a podstránkách, s připnutím i ovládáním klávesnicí.
+- Jednoznačná vrstva neprůhledné navigace nad mapou a jednotné ohraničení všech položek.
+- Větší využití šířky v docházce, přehledu dne, zahradách, poptávkách, výkazech, financích a správě týmu.
+- Kompaktní jednotná tlačítka a formuláře desktopu podle mapy zakázek, dotykové ovládání tabletu.
+- Mobilní navigace a oprávnění beze změny; bez databázové migrace.
+
 ## 0.9.18 – Detail materiálu a katalog podle roku
 - Detail materiálu obsahuje fotografii, odkazy a skutečné PDF přílohy; QR a čárový kód otevře přímo detail.
 - Rok katalogu 2026/2027; dosavadní položky bez roku jsou 2026, žádná data se nemažou.

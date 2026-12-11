@@ -1,0 +1,101 @@
+/* Wide-screen workspaces: keep the mobile/phone presentation untouched.
+   Use monitor width for adjacent information, rather than stretching cards
+   into very long rows or stacking independent blocks vertically. */
+@media(min-width:1050px){
+ #app .main #overview .overview-brand{margin-block:8px 0}
+ #app .main #overview .overview-dashboard-mode{margin-block:8px}
+ #app .main #overview .overview-dashboard-metrics{
+  grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;margin-block:8px;
+ }
+ #app .main #overview .overview-dashboard-metric{padding:10px 12px;gap:4px}
+ #app .main #overview .overview-dashboard-grid{gap:10px;margin-block:10px}
+ #app .main #overview .overview-links,
+ #app .main #overview .overview-more-links{
+  grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;
+ }
+ #app .main #overview .overview-links .overview-link,
+ #app .main #overview .overview-more-links .overview-link{
+  min-height:70px;padding:10px 12px;flex-direction:row;align-items:center;gap:10px
+ }
+ #app .main #overview .overview-links .overview-link>.interface-icon{position:static;flex:none}
+ #app .main #overview .overview-links .overview-tile-icon,
+ #app .main #overview .overview-more-links .overview-tile-icon{width:36px;height:36px;flex:none}
+ #app .main #overview .overview-links .overview-link>:not(.overview-tile-icon,.interface-icon),
+ #app .main #overview .overview-more-links .overview-link>:not(.overview-tile-icon,.interface-icon){min-width:0;overflow-wrap:anywhere}
+ /* All contacts and directories retain their alphabet/header groups; use the
+    available width to show more rows without forcing a horizontal scroll. */
+ #app .main #customers .directory-list{gap:0 10px}
+ #app .main #customers .directory-row{min-width:0}
+ #app .main .garden-directory .garden-directory-list{
+  grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px
+ }
+ #app .main #subscriptions .subscription-grid,
+ #app .main #defects-overview [data-defect-results]{
+  grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:10px
+ }
+ #app .main #inquiries .inquiry-statistics{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;margin-block:10px;align-items:start
+ }
+ #app .main #inquiries .inquiry-statistics>:not(details){grid-column:1/-1;margin-block:0}
+ #app .main #inquiries .inquiry-statistics>details{min-width:0;margin:0}
+ #app .main #inquiries .inquiry-stat-grid{gap:8px}
+ #app .main #inquiries .inquiry-stat-grid>div{padding:10px}
+ /* Two independent garden service sources share one screen; the canonical
+    records and each existing action remain unchanged. */
+ #app .main #garden-panel-service:not([hidden]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px
+ }
+ #app .main #garden-panel-service:not([hidden])>.service-section{
+  min-width:0;max-width:none;width:100%;margin:0;padding:14px
+ }
+ #app .main #garden-panel-service:not([hidden])>.service-section:only-child{grid-column:1/-1}
+ #app .main #garden-panel-plan .plan-card,
+ #app .main #garden-panel-map .garden-map-card{max-width:none;width:100%;margin-inline:0}
+ #app .main #garden-map{height:max(360px,56dvh)}
+ /* Team management: give two unrelated tools a shared first row, while the
+    member list stays full width for role, vehicle and permission controls. */
+ #app .main:has(>.team-create){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start
+ }
+ #app .main:has(>.team-create)>:not(.team-role-guide,.team-create){grid-column:1/-1}
+ #app .main:has(>.team-create)>:is(.team-role-guide,.team-create){min-width:0;margin:0;padding:14px;width:100%;max-width:none}
+ #app .main:has(>.team-create)>.storage-card:not(.team-role-guide,.team-create){margin-block:0;padding:14px;min-width:0}
+ #app .main:has(>.team-create) .role-guide{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .main:has(>.team-create) .member-row{gap:8px;padding-block:8px}
+ #app .main:has(>.team-create) .member-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+ #app .main:has(>.team-create) .member-row small{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+ #app .main:has(>.team-create) .team-create>p{margin-block:6px 10px}
+ /* Finance already uses semantic columns; reduce oversized summary blocks
+    and excess panel spacing, without changing the controls or totals. */
+ #app .main #team-office .finance-panel{padding:14px;margin-block:10px}
+ #app .main #team-office .finance-topline,
+ #app .main #team-office .finance-section-heading{margin-block:8px 12px;gap:10px}
+ #app .main #team-office .office-metrics{gap:8px;margin-block:10px}
+ #app .main #team-office .office-metrics article{padding:10px 12px;gap:4px}
+ #app .main #team-office .finance-balance-summary{padding:10px 12px}
+ #app .main #team-office .finance-grid{gap:12px}
+ #app .main :is(#materials,#stock-page,#pricing-page) .stock-control-panel{padding:10px;gap:8px}
+ #app .main :is(#stock-page,#pricing-page) .stock-warehouse-overview{margin-block:4px}
+ /* A table's header and records should occupy the full workspace. Compact
+    vertical space but never hide long labels, values, or row controls. */
+ #app .main :is(.catalog-table,.stock-table,.office-table,.document-table,.inquiry-table,.job-table) :is(th,td){padding-block:8px}
+ #app .main :is(.catalog-table,.stock-table,.office-table,.document-table,.inquiry-table,.job-table) .btn{white-space:normal}
+ #app .main #document-page .document-toolbar{padding:10px;gap:8px}
+ #app .main #vehicles .fleet-selection{margin-block:10px;padding:14px}
+ #app .main #vehicles .fleet-more{margin-block:10px}
+ #app .main #vehicles .fleet-more-content{padding:12px}
+ #app .main #vehicles .fleet-overview-metrics{gap:8px}
+}
+@media(min-width:1600px){
+ #app .main #overview .overview-dashboard-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #app .main #customers .directory-list{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}
+ /* Search and the existing six filters sit side by side when there is room.
+    Export retains its own action; all three remain in keyboard order. */
+ #app .main #document-page .document-toolbar{
+  grid-template-columns:minmax(180px,1.4fr) minmax(0,4fr) auto;
+  align-items:end
+ }
+ #app .main #document-page .document-search-row{grid-column:1;grid-row:1}
+ #app .main #document-page .document-extra-filters{grid-column:2;grid-row:1;grid-template-columns:repeat(6,minmax(0,1fr))}
+ #app .main #document-page .document-export-row{grid-column:3;grid-row:1}
+}

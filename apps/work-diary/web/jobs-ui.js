@@ -38,7 +38,7 @@ import {handoffSummary,createJobHandoffsUI,acceptJobHandoff,pendingJobHandoff} f
 import {shortJobAddress,moveJobDay,technicianWeekMarkup} from './job-mobile-model.js?v=technician-v26';
 import {addressNavigationLink,jobNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {jobMapAddress,visibleJobMapJobs} from './job-map-model.js?v=audit-v0917';
-import {createJobMapUI} from './job-map-ui.js?v=audit-v0917';
+import {createJobMapUI} from './job-map-ui.js?v=global-sidebar-v1';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {jobWorkloadMarkup} from './job-workload.js?v=audit-v0917';
 import {createPlannerActions} from './job-planner-actions.js?v=audit-v0917';

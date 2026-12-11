@@ -1,0 +1,95 @@
+/* Desktop/tablet action controls use the compact planning-map visual language.
+   Never apply this layer to the phone layout (<=760px). Cards, timetable
+   cells, map tools and icon-only close/bell controls have their own geometry. */
+@media (min-width:761px) {
+ :root {
+  --pd-desktop-action-height: 36px;
+  --pd-desktop-action-small: 32px;
+  --pd-desktop-action-radius: 8px;
+  --pd-desktop-action-font: 13px;
+  --pd-desktop-action-padding: 7px 11px;
+  --pd-desktop-small-padding: 5px 9px;
+ }
+ :is(#app,dialog#modal,dialog,#assistant-root) :is(
+  .btn:not(.pd-icon-button,.icon-only,.round-button,[data-close],.close),
+  .text-link:not(.pd-icon-button,.icon-only,[data-close],.close),
+  a.signout,
+  .visit-details
+ ):where(:not(.sidebar *,.job-map-toolbar *,.job-table th *,.week-event,.map-plan-event,
+  .overview-punch-actions *, .job-card-featured *, .receipt-editor *,
+  #notifications-center .notification-item *,.attachment-viewer-toolbar *)) {
+  border-radius:var(--pd-desktop-action-radius) !important;
+  min-height:var(--pd-desktop-action-height) !important;
+  padding:var(--pd-desktop-action-padding);
+  font-size:var(--pd-desktop-action-font);
+  line-height:1.35;
+  box-shadow:none;
+ }
+ :is(#app,dialog#modal,dialog,#assistant-root) .btn.small:where(:not(.sidebar *,.job-map-toolbar *,.pd-icon-button,.icon-only,.round-button,[data-close],.close,.job-card-featured *,#notifications-center .notification-item *)) {
+  min-height:var(--pd-desktop-action-small) !important;
+  padding:var(--pd-desktop-small-padding);
+ }
+ /* Dimensions only: pressed/active, danger, primary and custom colored
+    actions keep their semantic background, foreground and border state. */
+ :is(#app,dialog#modal,dialog,#assistant-root) :is(
+  .jobs-view-switch,.jobs-scope-segment,.finance-subnav,.office-tabs,
+  .pd-workspace-tabs,.material-category-tabs,.field-detail-tabs,
+  .job-detail-tabs,.job-map-mobile-tabs,.stock-category-tabs,
+  .garden-detail-tabs,.timeline-scale
+ ) :is(button,a):where(:not(.sidebar *,.pd-icon-button,.icon-only,[data-close],.close,.job-map-toolbar *)) {
+  border-radius:var(--pd-desktop-action-radius);
+  min-height:var(--pd-desktop-action-height);
+  padding:var(--pd-desktop-action-padding);
+  font-size:var(--pd-desktop-action-font);
+  line-height:1.35;
+ }
+ /* Ordinary form fields align with action buttons without changing native
+    checkbox/radio, file, slider, color picker or multi-line text controls. */
+ :is(#app,dialog#modal,dialog,#assistant-root) :is(
+  .field > input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden]),
+  .field > select,
+  .catalog-filters select,.stock-toolbar select,.office-toolbar select,
+  .finance-filters select,.inquiry-filters select,.attendance-filters select
+ ):where(:not(.job-map-toolbar *,.search input)) {
+  border-radius:var(--pd-desktop-action-radius);
+  min-height:var(--pd-desktop-action-height);
+  padding:var(--pd-desktop-action-padding);
+  font-size:var(--pd-desktop-action-font);
+  line-height:1.35;
+ }
+ :is(#app,dialog#modal,dialog) details:where(:not(.job-detail-menu,.nav-overflow,.notification-dialog-bell,#jobs-filter-panel)) > summary {
+  min-height:40px;
+  border-radius:var(--pd-desktop-action-radius);
+  padding-block:8px;
+  font-size:var(--pd-desktop-action-font);
+ }
+}
+@media (min-width:761px) and (pointer:coarse) {
+ :root {
+  --pd-desktop-action-height: 44px;
+  --pd-desktop-action-small: 44px;
+  --pd-desktop-action-font: 14px;
+  --pd-desktop-action-padding: 9px 12px;
+  --pd-desktop-small-padding: 9px 10px;
+ }
+ :is(#app,dialog#modal,dialog) details:where(:not(.job-detail-menu,.nav-overflow,.notification-dialog-bell,#jobs-filter-panel)) > summary {
+  min-height:44px;
+ }
+}
+/* A landscape iPad can enter the desktop planning-map layout. Let its
+   compact toolbar wrap rather than leaving mouse-sized (32px) controls. */
+@media (min-width:1100px) and (pointer:coarse) {
+ #jobs[data-active-view=map] .job-map-section{
+  grid-template-rows:auto minmax(100px,var(--map-plan-height,40%)) 8px minmax(140px,1fr);
+ }
+ #jobs[data-active-view=map] .job-map-toolbar{flex-wrap:wrap}
+ #jobs[data-active-view=map] .job-map-toolbar :is(
+  input:not([type=checkbox],[type=radio],[type=range],[type=hidden]),
+  select,.btn,.jobs-scope-segment button),
+ #jobs[data-active-view=map] #jobs-filter-panel summary{
+  min-height:44px;height:44px;border-radius:8px;font-size:13px;padding:7px 9px;
+ }
+ #jobs[data-active-view=map] .job-map-toolbar .map-desktop-weekends{min-height:44px}
+ #jobs[data-active-view=map] .job-map-toolbar .map-desktop-weekends input{width:20px;height:20px;min-height:0}
+ #jobs[data-active-view=map] .jobs-filter-fields{top:50px}
+}

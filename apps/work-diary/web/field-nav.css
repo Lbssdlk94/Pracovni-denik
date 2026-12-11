@@ -148,12 +148,6 @@
 /* Desktop dispatch workspace. All mobile rules above remain in effect. */
 @media(min-width:1100px){
  .shell:has(#jobs[data-active-view=map]){max-width:none;min-height:100dvh}
- .shell:has(#jobs[data-active-view=map])>.sidebar{width:64px;flex:0 0 64px;padding:10px 6px;transition:width .15s,flex-basis .15s}
- .shell:has(#jobs[data-active-view=map])>.sidebar.map-nav-expanded{width:220px;flex-basis:220px}
- .shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) :is(.nav-kicker,.nav-long,.nav-account,.brand strong,.brand small,.brand-text){display:none!important}
- .shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .nav button[data-page]{justify-content:center;padding:8px;min-height:38px}
- .shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .brand{justify-content:center;padding:4px}
- .map-desktop-nav-toggle{width:40px;height:34px;margin:0 auto 8px;display:block;border:1px solid #d6e0d9;background:white;border-radius:8px;cursor:pointer}
  .shell:has(#jobs[data-active-view=map])>.main{padding:0 12px;width:0;min-width:0}
  .shell:has(#jobs[data-active-view=map]) .topbar{min-height:48px;height:48px;padding:4px 0;margin:0;position:relative}
  .shell:has(#jobs[data-active-view=map]) .topbar .btn{min-height:32px;padding:5px 10px}
@@ -246,7 +240,6 @@
  .main:has(#jobs[data-active-view=map]).has-job-side-panel{padding-right:452px}
 }
 @media(min-width:1100px){#jobs[data-active-view=map] .job-map-plan>details::details-content{display:flex;flex-direction:column;flex:1;min-height:0}}
-@media(min-width:1100px){.shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .brand>div{display:none}.shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) .brand img{width:32px;height:40px}}
 @media(min-width:1100px){.main:has(#jobs[data-active-view=map]).has-job-side-panel{padding-right:12px}}
 @media(min-width:1100px) and (max-width:1250px){#jobs[data-active-view=map] .map-desktop-view{width:85px}#jobs[data-active-view=map] .job-map-toolbar>.field{flex-basis:100px}#jobs[data-active-view=map] .job-map-toolbar :is(.btn,.jobs-scope-segment button){font-size:10px;padding:4px 5px}#jobs[data-active-view=map] .job-map-toolbar{gap:4px}#jobs[data-active-view=map] .map-desktop-weekends{font-size:10px}}
 .job-map-main{position:relative}#job-map-fit{position:absolute;top:82px;left:10px;right:auto;bottom:auto;z-index:500;font-size:10px;min-height:26px;padding:3px 6px;max-width:95px}
@@ -502,11 +495,3 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
  #jobs .worker-job-section-body .visit-card-actions .job-review-state{grid-column:1/-1}
 }
 
-/* Temporary desktop navigation overlays the dispatch workspace; pinning reserves space. */
-@media(min-width:1100px){
- #app .shell:has(#jobs[data-active-view=map])>.sidebar{width:64px;flex:0 0 64px;z-index:700;transition:none}
- #app .shell:has(#jobs[data-active-view=map])>.sidebar.map-nav-expanded{width:220px;flex-basis:220px;padding:10px 12px}
- #app .shell:has(#jobs[data-active-view=map])>.sidebar.map-nav-expanded:not(.map-nav-pinned){margin-right:-156px;box-shadow:6px 0 18px rgb(25 63 59 / 12%)}
- #app .shell:has(#jobs[data-active-view=map])>.sidebar .map-desktop-nav-toggle[aria-pressed=true]{background:#E7F0E9;color:#193F3B;border-color:#193F3B}
- #app .shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) button[data-open-assistant]{justify-content:center;padding:8px}
-}
