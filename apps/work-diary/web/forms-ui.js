@@ -1,5 +1,5 @@
 import {mountChecklistRuleSettings} from './checklist-progress-ui.js?v=workflow-v099';
-import {createDocumentUI} from './document-ui.js?v=audit-v0917';
+import {createDocumentUI} from './document-ui.js?v=attachment-viewer-v1';
 import {DOCUMENT_STATES,DOCUMENT_TYPES,documentSignatureHash,documentSignaturePayload,documentWizardGroup,documentWizardSteps} from './document-model.js?v=audit-v0917';
 import {createFormChargePicker} from './form-charge-picker.js?v=pricing-v084';
 import {normalizeChargeCatalog,chargeMoney,chargeTotal} from './form-charge-model.js?v=pricing-v084';

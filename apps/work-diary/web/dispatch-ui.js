@@ -1,3 +1,4 @@
+import {bindDialogBack} from './view-back-stack.js';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {getLocale} from './i18n.js?v=startup-import-v0919';
 const dispatchIcon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z"/><path d="M9 10h6M9 13h4"/></svg>';
@@ -71,7 +72,7 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
  function fileCard(m){
   if(!m.attachment)return '';
   if(imageTypes.has(m.attachment.mimeType))return '<button type="button" class="dispatch-photo" data-dispatch-photo="'+esc(m.id)+'" aria-label="Otevřít fotografii '+esc(m.attachment.name)+'"><img alt="'+esc(m.attachment.name)+'" hidden><span>Načítám fotografii…</span></button>';
-  return '<button type="button" class="dispatch-job-card" data-dispatch-download="'+esc(m.id)+'"><strong data-no-i18n>📎 '+esc(m.attachment.name)+'</strong><small>'+esc(Math.ceil(m.attachment.size/1024))+' kB · Stáhnout</small></button>';
+  return '<button type="button" class="dispatch-job-card" data-dispatch-download="'+esc(m.id)+'"><strong data-no-i18n>📎 '+esc(m.attachment.name)+'</strong><small>'+esc(Math.ceil(m.attachment.size/1024))+' kB · '+(m.attachment.mimeType==='application/pdf'?'Zobrazit PDF':'Stáhnout')+'</small></button>';
  }
  async function loadPhoto(button){
   const mid=button.dataset.dispatchPhoto,cid=selected?.id,epoch=photoEpoch;
@@ -116,8 +117,7 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
   if(!button)return;
   const url=await loadPhoto(button);if(!url||!button.isConnected||!panel.open)return;
   viewer.innerHTML='<header><strong>Fotografie</strong><button type="button" class="pd-icon-button btn" data-photo-close aria-label="Zavřít fotografii">'+closeInterfaceIcon('close')+'</button></header><img alt="">';
-  viewer.dataset.messageId=button.dataset.dispatchPhoto;viewer.querySelector('img').src=url;viewer.querySelector('img').alt=button.querySelector('img').alt;
-  if(!viewer.open)viewer.showModal();
+  viewer.dataset.messageId=button.dataset.dispatchPhoto;const image=viewer.querySelector('img');image.alt=button.querySelector('img').alt;image.onerror=()=>{image.hidden=true;const p=document.createElement('p');p.textContent='Fotografii nelze načíst.';viewer.append(p);};image.src=url;if(!viewer.open){viewer.showModal();bindDialogBack(viewer);}
  });
  function paintFile(){const box=panel.querySelector('[data-dispatch-file-name]');if(box)box.textContent=attachment?attachment.name+' · '+Math.ceil(attachment.size/1024)+' kB':'';const remove=panel.querySelector('[data-dispatch-remove-file]');if(remove)remove.hidden=!attachment;const chip=panel.querySelector('[data-dispatch-file-chip]');if(chip)chip.hidden=!attachment;}
  async function chooseFile(file){
@@ -129,7 +129,7 @@ export function createDispatchUI({db,getSession,esc,onOpenJob}){
  }
  async function downloadFile(mid){
   if(!selected||busy)return;const ticket=generation,user=actor(),cid=selected.id;
-  try{const response=await request('/'+encodeURIComponent(cid)+'/messages/'+encodeURIComponent(mid)+'/attachment');if(!live(ticket,user)||selected?.id!==cid)return;const file=response.attachment,bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=url;link.download=file.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{status('Přílohu nelze stáhnout.');}
+  try{const response=await request('/'+encodeURIComponent(cid)+'/messages/'+encodeURIComponent(mid)+'/attachment');if(!live(ticket,user)||selected?.id!==cid)return;const file=response.attachment,bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));if(file.mimeType==='application/pdf'){document.dispatchEvent(new CustomEvent('open-attachment-preview',{detail:{blob:new Blob([bytes],{type:'application/pdf'}),filename:file.name,trigger:panel.querySelector('[data-dispatch-download=+CSS.escape(mid)+]')}}));return;}const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=url;link.download=file.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{status('Přílohu nelze stáhnout.');}
  }
  const composeIcon=(path)=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
  const actionTile=(icon,title,sub)=>composeIcon(icon)+'<strong>'+title+'</strong><small>'+sub+'</small>';
