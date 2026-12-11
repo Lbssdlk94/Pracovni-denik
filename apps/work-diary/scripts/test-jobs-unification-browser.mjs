@@ -25,7 +25,8 @@ workerPage=await pageFor(server,390);managerPage=await pageFor(managerServer,144
 const snap=async(p,label)=>{await p.screenshot({path:out+'/'+label+'.png'});log(label,(await p.locator('#modal[open]').innerText().catch(()=>'' )).slice(0,1800).replace(/\n/g,' | '));};
 const click=async(p,selector,label)=>{const l=p.locator(selector).first();await l.waitFor({state:'visible'});tap.push(label);await l.click();};
 const job=async(id,person=tech)=>(await call('/api/jobs/'+id,'GET',undefined,person)).job;
-const detail=async(p,id)=>{const tile=p.locator('[data-overview-job="'+id+'"]:visible').first();if(await tile.isVisible())await tile.click();else{await click(p,'[data-page="jobs"]:visible','Zakázky');await click(p,'[data-jobs-view="list"]:visible','Seznam');await click(p,'[data-job-open="'+id+'"]:visible','Detail');if(await p.locator('[data-side-full]').isVisible())await p.locator('[data-side-full]').click();}await p.locator('#modal [data-detail-job="'+id+'"]').waitFor();};
+const selectJobView=async(p,view)=>{const picker=p.locator('#jobs select.map-desktop-view:visible').first();if(await picker.isVisible())await picker.selectOption(view);else await p.locator('[data-jobs-view="'+view+'"]:visible').first().click();};
+const detail=async(p,id)=>{const tile=p.locator('[data-overview-job="'+id+'"]:visible').first();if(await tile.isVisible())await tile.click();else{await click(p,'[data-page="jobs"]:visible','Zakázky');await selectJobView(p,'list');await click(p,'[data-job-open="'+id+'"]:visible','Detail');if(await p.locator('[data-side-full]').isVisible())await p.locator('[data-side-full]').click();}await p.locator('#modal [data-detail-job="'+id+'"]').waitFor();};
 const navJobs=async p=>{const b=p.locator('.nav [data-page="jobs"]');if(!await b.isVisible())await p.locator('[data-mobile-more]').click();await b.click();await p.locator('#jobs').waitFor();};
 await navJobs(workerPage);await workerPage.locator('[data-jobs-view="day"]').click();
 const active=workerPage.locator('#jobs .jobs-active'),review=workerPage.locator('.worker-job-section-review'),done=workerPage.locator('.worker-job-section-done');
@@ -35,7 +36,7 @@ assert.equal(await review.locator('[data-job="qa-pending"]').isVisible(),false);
 await workerPage.screenshot({path:out+'/01-day.png'});await review.locator('summary').click();await review.locator('[data-job="qa-pending"]').waitFor();await done.locator('summary').click();await done.locator('[data-job="qa-done"]').waitFor();await workerPage.screenshot({path:out+'/02-open.png'});
 await workerPage.locator('[data-jobs-view="list"]').click();await review.waitFor();assert.equal(await review.getAttribute('open'),null);assert.equal(await done.getAttribute('open'),null);
 await workerPage.locator('[data-jobs-view="calendar"]').click();await review.waitFor();assert.equal(await review.getAttribute('open'),null);assert.equal(await done.getAttribute('open'),null);await review.locator('summary').click();await review.locator('[data-job="qa-pending"]').first().waitFor();
-await navJobs(managerPage);await managerPage.locator('[data-jobs-view="list"]').click();await managerPage.locator('[data-job="qa-done"]').waitFor();assert.equal(await managerPage.locator('.worker-job-section').count(),0);
+await navJobs(managerPage);await selectJobView(managerPage,'list');await managerPage.locator('[data-job="qa-done"]').waitFor();assert.equal(await managerPage.locator('.worker-job-section').count(),0);
 await managerPage.setViewportSize({width:390,height:844});await managerPage.locator('.worker-job-section-review').waitFor();assert.equal(await managerPage.locator('.worker-job-section-review').getAttribute('open'),null);await managerPage.locator('.worker-job-section-review summary').click();await managerPage.locator('.worker-job-section-review [data-job="qa-pending"]').waitFor();await managerPage.locator('.worker-job-section-done').waitFor();await managerPage.setViewportSize({width:1440,height:844});await managerPage.locator('[data-job="qa-done"]').waitFor();assert.equal(await managerPage.locator('.worker-job-section').count(),0);
 await workerPage.locator('[data-jobs-view="list"]').click();await workerPage.setViewportSize({width:1440,height:844});await workerPage.locator('[data-job="qa-done"]').waitFor();assert.equal(await workerPage.locator('.worker-job-section').count(),0);
 const fit=async(p,label)=>{await p.waitForTimeout(180);const values=await p.evaluate(()=>({w:innerWidth,doc:document.documentElement.scrollWidth,job:document.querySelector('#jobs').getBoundingClientRect().width,tools:document.querySelector('.desktop-job-tools').getBoundingClientRect().right,root:document.querySelector('.main').getBoundingClientRect().width}));log(label,values);assert.ok(values.doc<=values.w+1,label+' page overflows: '+JSON.stringify(values));assert.ok(values.tools<=values.w+1,label+' tool panel overflow');if(values.w>=1024)assert.ok(values.job>=values.root-60,label+' desktop board underuses available space');};
@@ -52,11 +53,11 @@ for(const [page,role] of [[managerPage,'manager'],[workerPage,'worker']]){
   }
  }
 }
-await managerPage.locator('[data-jobs-view="list"]').click();await managerPage.setViewportSize({width:1920,height:1080});
+await selectJobView(managerPage,'list');await managerPage.setViewportSize({width:1920,height:1080});
 for(const view of ['day','list','calendar','timeline','week','table','workload','map']){
- const button=managerPage.locator('[data-jobs-view="'+view+'"]');
- assert.ok(await button.isVisible(),'missing desktop view '+view);
- await button.click();await managerPage.locator('#jobs[data-active-view="'+view+'"]').waitFor();
+ const picker=managerPage.locator('#jobs select.map-desktop-view:visible').first();
+ assert.ok(await picker.locator('option[value="'+view+'"]').count(),'missing desktop view '+view);
+ await picker.selectOption(view);await managerPage.locator('#jobs[data-active-view="'+view+'"]').waitFor();
  await fit(managerPage,'manager-1920-'+view);
  if(view==='timeline'){
   const board=managerPage.locator('.jobs-timeline-board');
@@ -72,7 +73,7 @@ for(const view of ['day','list','calendar','timeline','week','table','workload',
  await managerPage.screenshot({path:out+'/manager-1920-'+view+'.png'});
 }
 await managerPage.setViewportSize({width:390,height:844});
-await managerPage.locator('[data-jobs-view="list"]').click();
+await selectJobView(managerPage,'list');
 await managerPage.locator('#jobs-new:visible').first().click();
 await managerPage.locator('#modal[open] #job-edit-form').waitFor();
 assert.ok(await managerPage.locator('#modal[open]').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'new job dialog overflows');

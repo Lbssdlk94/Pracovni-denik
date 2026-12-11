@@ -101,8 +101,9 @@ try{
  assert.ok(touch.length);assert.ok(touch.every(m=>m.h>=44&&m.r==='8px'));
  await p.setViewportSize({width:1180,height:820});
  await nav(p,'jobs');
- const mapButton=p.locator('[data-jobs-view=map]:visible').first();
- if(await mapButton.isVisible())await mapButton.click();
+ const picker=p.locator('#jobs select.map-desktop-view:visible').first();
+ if(await picker.isVisible())await picker.selectOption('map');
+ else if(await p.locator('[data-jobs-view=map]:visible').isVisible())await p.locator('[data-jobs-view=map]:visible').click();
  await p.locator('#jobs[data-active-view=map] .job-map-toolbar').waitFor();
  const mapControls=await p.locator('.job-map-toolbar :is(input:not([type=checkbox],[type=radio],[type=range],[type=hidden]),select,.btn,.jobs-scope-segment button,#jobs-filter-panel summary):visible').evaluateAll(nodes=>nodes.map(e=>({h:e.getBoundingClientRect().height,label:e.textContent.trim(),css:getComputedStyle(e).height})));
  assert.ok(mapControls.length);assert.ok(mapControls.every(m=>m.h>=44),JSON.stringify(mapControls));

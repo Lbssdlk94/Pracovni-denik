@@ -14,6 +14,8 @@ Vzor PC/notebooku/iPadu: schválené kompaktní zobrazení **Zakázky → Mapa**
 
 - Přehled Dnes/Můj den na mobilu i desktopu: dlouhé seznamy zakázek, týmu, pozornosti a povinností mají přednostně krátký náhled (3 řádky, povinnosti 2), počet dalších řádků a přístupné tlačítko pro rozbalení/sbalení. Aktuální zakázka, docházka a rychlé akce zůstávají přímo dostupné. Mobilní ovladač má nejméně 44 px.
 
+- V zakázkách na PC/notebooku/iPadu používej jednotnou kompaktní horní lištu podle Mapy: rozbalovací výběr pohledu, hledání, filtry, rozsah a dostupné akce. Specifické ovládání období patří k příslušnému pohledu; mobilní záložky zachovej.
+
 ## Sdílené stavební prvky
 Používej `--pd-*` z `web/design-tokens.css` a doplňkové proměnné/třídy `pd-workspace-panel`, `pd-workspace-tabs`, `pd-workspace-actions`, `pd-workspace-table`, `pd-workspace-grid` z `web/responsive-workspace.css`. Modulové odchylky drž lokálně a zdůvodni je. Nepoužívej kopii obchodní logiky kvůli mobilní a desktopové verzi; data se načítají jednou, mění se prezentace.
 
