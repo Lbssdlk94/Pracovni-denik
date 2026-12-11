@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Sjednocené výkazy, protokoly a checklisty
+- Automatický interní výkaz a čtyři hlavní volby dokumentu; typ zakázkového protokolu se vybere podle firmy a typu práce.
+- PDF s cenami i bez cen z jednoho uloženého záznamu; historie, podpisy, schvalování a společná spotřeba zachovány.
+- Checklisty mají vlastní sekci a skutečné odškrtávací kroky; nákupní seznam a další dokumenty jsou rozbalovací.
+- Volitelný souhlas je oddělen od skladových pohybů. Viz [návod](docs/DOCUMENTS-SIMPLIFIED-2026-12-11.md).
+
 ## 2026-12-11 – Volitelný režim AI v prohlížeči
 - Nastavení → Vzhled a jazyk → AI režim. Textový panel s jasnými názvy a rychlými přechody, primárně zakázky, materiál, sklad, docházka a zákazníci; přímé odkazy na existující ovladače a poslední zpráva o výsledku. Nová zakázka se otevře jako přehledný plný formulář místo průvodce, s původní validací. Vypnuto ve výchozím stavu.
 - Pouze místní preference daného účtu/prohlížeče; žádné nové API, přístupová práva, automatické ukládání ani změny běžného rozhraní.
