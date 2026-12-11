@@ -125,7 +125,7 @@ try{
  await page.locator('[data-settings-category=account] summary').click();await page.locator('[data-password-self]').click();await auditDialog('account');
  await nav(page,'stock');const warehouseAction=page.locator('[data-stock-new]');if(!await warehouseAction.isVisible())await page.locator('.stock-more summary').click();await warehouseAction.click();await auditDialog('warehouse',true);
  await nav(page,'pricing');const priceAction=page.locator('[data-price-new]');if(!await priceAction.isVisible())await page.locator('[data-price-new]').evaluate(e=>e.closest('details').open=true);await priceAction.click();await auditDialog('price',true);
- await nav(page,'jobs');await page.locator('[data-jobs-view=list]:visible').first().click();await sweep(page,'long job list');
+ await nav(page,'jobs');const jobsPicker=page.locator('#jobs select.map-desktop-view:visible').first();if(await jobsPicker.isVisible())await jobsPicker.selectOption('list');else await page.locator('[data-jobs-view=list]:visible').first().click();await sweep(page,'long job list');
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>scrollTo(0,Math.max(0,document.documentElement.scrollHeight-innerHeight)));
  assert.equal(await page.evaluate(()=>{const bar=document.querySelector('.topbar');const r=bar.getBoundingClientRect();return r.bottom>0&&r.top<=1&&bar.contains(document.elementFromPoint(r.left+5,Math.max(1,r.top+5)));}),true,'sticky header must stay over scrolled rows');
  await context.close();

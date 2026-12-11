@@ -1,5 +1,8 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Jednotná lišta zakázek
+- Všechny desktopové pohledy mají kompaktní rozbalovací výběr zobrazení podle Mapy, jednotné vyhledávání, filtry a výběr týmu. Původní funkce, ovládání konkrétního období a mobilní záložky zachovány.
+
 ## 2026-12-11 – Rozbalovací přehled dne na telefonu
 - Dnešní zakázky, probíhající realizace, stav týmu, pozornost a povinnosti mají krátký náhled i na mobilu. Další řádky jsou dostupné jedním klepnutím; nejbližší zakázka, docházka a rychlé akce zůstávají přímo viditelné.
 - Desktop, oprávnění a data beze změny.

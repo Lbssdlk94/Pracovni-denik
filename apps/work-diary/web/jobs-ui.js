@@ -599,6 +599,16 @@ export function createJobsUI({onChanged=()=>{},onOpenGarden,gardenHistory,onOpen
   root.querySelector('#jobs-map-range')?.addEventListener('change',e=>{mapRange=e.target.value;resetFilters();});root.querySelector('#jobs-map-history')?.addEventListener('change',e=>{mapHistory=e.target.checked;resetFilters();});root.querySelector('#jobs-map-discipline')?.addEventListener('change',e=>{mapDiscipline=e.target.value;resetFilters();});root.querySelector('#jobs-map-apply')?.addEventListener('click',()=>{const from=root.querySelector('#jobs-map-from'),to=root.querySelector('#jobs-map-to');if(!from.value||!to.value||from.value>to.value||Date.parse(to.value)-Date.parse(from.value)>366*86400000){toast('Vyberte platné období nejvýše jednoho roku.',true);return;}mapDay=from.value;mapTo=to.value;resetFilters();});
 
   for(const button of root.querySelectorAll('[data-jobs-view]'))button.onclick=()=>{const nextView=button.dataset.jobsView;if(!viewAllowed(nextView))return;if(['workload','map'].includes(nextView)&&state==='active')state='all';if(nextView==='map')filtersOpen=!matchMedia('(min-width:1100px)').matches;if(['timeline','week','workload'].includes(nextView)&&/^\d{4}-\d{2}-\d{2}$/.test(selectedDay))timelineDay=selectedDay;view=nextView;rememberView();selectedDay='';resetFilters();};
+  // Same native view picker as the map toolbar, without changing available views or their handlers.
+  const viewButtons=[...root.querySelectorAll('.jobs-view-switch [data-jobs-view]:not([hidden])')];
+  const tools=root.querySelector('.desktop-job-tools');
+  if(tools&&viewButtons.length){
+   tools.querySelector('[data-jobs-desktop-select]')?.remove();
+   const picker=document.createElement('select');picker.id='jobs-desktop-view';picker.className='map-desktop-view jobs-desktop-select';picker.dataset.jobsDesktopSelect='';picker.setAttribute('aria-label','Zobrazení zakázek');
+   for(const button of viewButtons){const option=document.createElement('option');option.value=button.dataset.jobsView;option.textContent=button.textContent;option.selected=option.value===view;picker.append(option);}
+   picker.onchange=()=>viewButtons.find(button=>button.dataset.jobsView===picker.value)?.click();
+   tools.prepend(picker);
+  }
   const changeTimelineDay=value=>{if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value)||!Number.isFinite(Date.parse(value+'T12:00:00Z'))||new Date(value+'T12:00:00Z').toISOString().slice(0,10)!==value)return;timelineDay=value;month=value.slice(0,7);resetFilters();};
   root.querySelector('#timeline-undated')?.addEventListener('click',()=>{view='calendar';selectedDay='undated';rememberView();resetFilters();});
   root.querySelector('#timeline-day')?.addEventListener('change',e=>changeTimelineDay(e.target.value));root.querySelector('#timeline-prev')?.addEventListener('click',()=>changeTimelineDay(moveTimelineDay(timelineDay,['week','workload'].includes(view)?-7:-1)));root.querySelector('#timeline-next')?.addEventListener('click',()=>changeTimelineDay(moveTimelineDay(timelineDay,['week','workload'].includes(view)?7:1)));root.querySelector('#timeline-today')?.addEventListener('click',()=>changeTimelineDay(pragueToday()));
