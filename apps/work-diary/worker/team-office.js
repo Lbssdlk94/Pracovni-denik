@@ -1,6 +1,7 @@
 import {attendanceInstant} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {jobAssignedIds} from './assignments.js';
+import {featureEnabled} from '../web/features.js';
 
 const officeManagers=['owner','administrator','admin'];
 const officeKinds=['leave','purchase','money'];
@@ -34,11 +35,52 @@ export async function officeJob(env,m,id,discipline,fail){
  const r=await officeOne(env,'SELECT j.* FROM jobs j WHERE j.id=? AND j.deleted=0 AND '+workspaceJobScope('j'),id,m.user_id);
  if(!r||m._workspace&&r.discipline!==discipline)fail(403,'Zakázka není dostupná ve vybraném oboru.');return r;
 }
+// Purchase is the canonical financial record. Vehicle history projects its diesel
+// metadata, rather than writing a second financial/vehicle record.
+function fuelInput(input,fail){
+ if(input===null||input===undefined)return null;
+ if(typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['type','target','litersMilli','vehicleId','odometer','full'].includes(k)))fail(400,'Zkontrolujte údaje tankování.');
+ const {type,target,litersMilli}=input;
+ if(!['diesel','gasoline'].includes(type)||!['vehicle','machine'].includes(target)||type==='gasoline'&&target!=='machine')fail(400,'Benzín patří pouze do stroje; vyberte správný druh a účel paliva.');
+ if(!Number.isSafeInteger(litersMilli)||litersMilli<1||litersMilli>10000000)fail(400,'Doplňte kladné množství paliva, nejvýše na tři desetinná místa.');
+ if(target==='machine'){
+  if(input.vehicleId||input.odometer!=null||input.full)fail(400,'Tankování stroje nesmí být připojeno k autu.');
+  return {type,target,litersMilli};
+ }
+ const odometer=input.odometer??null;
+ if(odometer!==null&&(!Number.isSafeInteger(odometer)||odometer<0||odometer>10000000))fail(400,'Zkontrolujte stav kilometrů.');
+ if(input.full!==undefined&&typeof input.full!=='boolean')fail(400,'Zkontrolujte plnou nádrž.');
+ if(input.full&&odometer===null)fail(400,'Pro tankování do plna zadejte skutečný stav kilometrů.');
+ if(typeof input.vehicleId!=='string'||!/^[-\w]{1,100}$/.test(input.vehicleId))fail(400,'Pro naftu do auta nejprve vyberte své aktuální vozidlo.');
+ return {type,target,litersMilli,vehicleId:input.vehicleId,odometer,full:!!input.full};
+}
+async function applyFuel(env,owner,data,input,fail,features,previous=null){
+ if(input===undefined){if(previous&&data.paidOn>officeToday())fail(400,'Záznam nemůže být z budoucnosti.');return;}
+ const fuel=fuelInput(input,fail);
+ if(previous&&(!fuel||fuel.type!==previous.type||fuel.target!==previous.target||fuel.vehicleId!==previous.vehicleId))fail(409,'Při schvalování nelze změnit druh nebo cílové vozidlo již nahlášeného tankování. Nesprávný výdaj zamítněte a zadejte znovu.');
+ if(!fuel){delete data.fuel;return;}
+ if(data.paidOn>officeToday())fail(400,'Záznam nemůže být z budoucnosti.');
+ if(fuel.target==='vehicle'){
+  if(!featureEnabled('fleetFuel',features)&&!previous)fail(403,'Evidence tankování vozidel není dostupná.');
+  if(previous)fuel.vehicleName=previous.vehicleName;
+  else {
+   const v=await officeOne(env,'SELECT v.name FROM vehicle_drivers d JOIN vehicles v ON v.id=d.vehicle_id WHERE d.user_id=? AND d.enabled=1 AND d.vehicle_id=? AND v.archived_at IS NULL',owner,fuel.vehicleId);
+   if(!v)fail(409,'Řidič nyní nepoužívá toto vozidlo. Obnovte formulář a vyberte správné auto nebo stroj.');
+   fuel.vehicleName=v.name;
+  }
+  data.category='vehicles';
+ }else data.category='tools';
+ data.fuel=fuel;
+}
+const fuelGate=(data,owner,existing=false)=>{
+ const f=data?.fuel;if(existing||f?.target!=='vehicle')return {sql:'',args:[]};
+ return {sql:' AND EXISTS(SELECT 1 FROM vehicle_drivers d JOIN vehicles v ON v.id=d.vehicle_id WHERE d.user_id=? AND d.enabled=1 AND d.vehicle_id=? AND v.archived_at IS NULL)',args:[owner,f.vehicleId]};
+};
 function officeSnapshot(row){return JSON.stringify({status:row.status,jobId:row.job_id,data:JSON.parse(row.data)});}
 function officeEvent(env,row,actor,action,operation,before=null){return env.DB.prepare('INSERT OR IGNORE INTO office_events(id,record_id,actor_id,action,at,before_data,after_data) SELECT ?,id,?,?,?, ?,? FROM office_records WHERE id=? AND operation_id=?').bind(operation,actor,action,Date.now(),before,officeSnapshot(row),row.id,operation);}
 async function officeInsert(env,m,row,operation,fail){
- const now=Date.now();const r=await env.DB.batch([
-  env.DB.prepare('INSERT OR IGNORE INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(row.id,row.kind,m.user_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation),
+ const now=Date.now(),gate=fuelGate(JSON.parse(row.data),m.user_id);const r=await env.DB.batch([
+  env.DB.prepare('INSERT OR IGNORE INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)'+gate.sql).bind(row.id,row.kind,m.user_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation,...gate.args),
   officeEvent(env,row,m.user_id,'created',operation),env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);
  const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',row.id);
@@ -49,8 +91,8 @@ async function officeInsert(env,m,row,operation,fail){
 async function officeUpdate(env,m,row,status,data,version,operation,action,fail,extra=[],jobId=row.job_id){
  if(row.operation_id===operation)return row;
  if(version!==row.version)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
- const next={...row,status,job_id:jobId,data:JSON.stringify(data)};let result;try{result=await env.DB.batch([
-  env.DB.prepare('UPDATE office_records SET status=?,data=?,job_id=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(status,next.data,jobId,Date.now(),m.user_id,operation,row.id,version,row.status,operation),
+ const next={...row,status,job_id:jobId,data:JSON.stringify(data)},gate=fuelGate(data,row.owner_id,!!JSON.parse(row.data).fuel);let result;try{result=await env.DB.batch([
+  env.DB.prepare('UPDATE office_records SET status=?,data=?,job_id=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)'+gate.sql).bind(status,next.data,jobId,Date.now(),m.user_id,operation,row.id,version,row.status,operation,...gate.args),
   officeEvent(env,next,m.user_id,action,operation,officeSnapshot(row)),...extra,env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);}catch(error){if(extra.length&&/office_finance_events|office_advance_purchases/.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a schválení zopakujte.');throw error;}
  if(!result[0].meta.changes)fail(409,'Záznam se změnil. Nic se nepřepsalo.');
@@ -113,7 +155,7 @@ export async function officeAbsencesForPlan(env,proposals){
  return conflicts;
 }
 export async function handleTeamOffice(request,env,m,h){
- const {fail,json,body,validId,cleanText,boundedBytes}=h,url=new URL(request.url),path=url.pathname,method=request.method;
+ const {fail,json,body,validId,cleanText,boundedBytes,features}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(request.headers.get('x-work-diary-preview-role'))fail(403,'Tým a finance nejsou dostupné v náhledu role.');
  const manager=officeManager(m),s=officeScope(m);
  if(path==='/api/team-office/advance-purchase'&&method==='POST'){
@@ -124,14 +166,16 @@ export async function handleTeamOffice(request,env,m,h){
   const advance=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.kind='advance' AND "+s.sql,advanceId,...s.args);
   if(!advance)fail(403,'Záloha není dostupná.');
   const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};receiptDetails(data,b,m,fail,true);
+  const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);
+  const replayFuel=existing?.operation_id===operation&&existing?.updated_by===m.user_id&&existing.owner_id===advance.beneficiary_id?JSON.parse(existing.data).fuel:null;
+  await applyFuel(env,advance.beneficiary_id,data,b.fuel,fail,features,replayFuel);
   const row={id,kind:'purchase',owner_id:advance.beneficiary_id,discipline:advance.discipline,job_id:advance.job_id,status:'bought',data:JSON.stringify(data)};
   const same=r=>r&&r.operation_id===operation&&r.updated_by===m.user_id&&r.owner_id===row.owner_id&&r.kind===row.kind&&r.status==='bought'&&r.data===row.data&&r.discipline===row.discipline&&r.job_id===row.job_id;
-  const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);
   if(existing){if(same(existing))return json({record:officeDTO(existing),replayed:true});fail(409,'Toto označení už patří jinému záznamu.');}
   if(advance.status!=='active')fail(409,'Vyúčtování zálohy je uzavřené.');
-  const allocation=await officeAdvanceApproval(env,m,row,data.actualMinor,operation,fail),now=Date.now();
+  const allocation=await officeAdvanceApproval(env,m,row,data.actualMinor,operation,fail),now=Date.now(),gate=fuelGate(data,row.owner_id);
   try{await env.DB.batch([
-   env.DB.prepare('INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)').bind(id,row.kind,row.owner_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation),
+   env.DB.prepare('INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) SELECT ?,?,?,?,?,?,?,1,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)'+gate.sql).bind(id,row.kind,row.owner_id,row.discipline,row.job_id,row.status,row.data,now,now,m.user_id,operation,operation,...gate.args),
    officeEvent(env,row,m.user_id,'buy',operation),officePurchaseLedger(env,m,row,data,operation),...allocation
   ]);}catch(error){const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(same(saved))return json({record:officeDTO(saved),replayed:true});if(/constraint|office_finance_events|office_advance_purchases/i.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a nákup zopakujte.');throw error;}
   const saved=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id);if(!same(saved))fail(409,'Operace již byla použita u jiného záznamu.');
@@ -143,12 +187,15 @@ export async function handleTeamOffice(request,env,m,h){
   const advance=await officeExpenseAdvance(env,m,validId(b.advanceId),fail),id=validId(b.id),op=validId(b.operationId);if(id.length>80)fail(400,'Neplatné označení výdaje.');
   const jobId=b.jobId?validId(b.jobId):advance.job_id;if(b.jobId)await officeJob(env,m,jobId,advance.discipline,fail);
   const data={title:cleanText(b.title,200,true),quantity:1,unit:'nákup',category:officeCategories.includes(b.category)?b.category:'other',note:cleanText(b.note||'',2000),supplier:cleanText(b.supplier||'',160),actualMinor:officeMoney(b.actualMinor,fail),paidOn:officeDate(b.date,fail),advanceId:advance.id,estimatedMinor:null,neededOn:''};receiptDetails(data,b,m,fail,true);
+  const existing=await officeOne(env,'SELECT * FROM office_records WHERE id=?',id),replayFuel=existing?.operation_id===op&&existing.owner_id===m.user_id?JSON.parse(existing.data).fuel:null;
+  await applyFuel(env,m.user_id,data,b.fuel,fail,features,replayFuel);
   return json({record:officeDTO(await officeInsert(env,m,{id,kind:'purchase',discipline:advance.discipline,job_id:jobId,status:'expense_pending',data:JSON.stringify(data)},op,fail))});
  }
  if(path==='/api/team-office/options'&&method==='GET'){
   const jobs=await officeAll(env,"SELECT j.id,j.title,j.discipline FROM jobs j WHERE COALESCE((SELECT json_extract(value,'$.jobs') FROM settings WHERE key='features'),1)=1 AND j.deleted=0 AND "+workspaceJobScope('j')+' ORDER BY j.updated_at DESC LIMIT 500',m.user_id);
   const members=manager?await officeAll(env,'SELECT user_id id,name,role FROM members ORDER BY name'):[];
-  return json({manager,financial:manager,jobs,members,currency:'CZK',disciplineChoices:m._workspace?.disciplines||['irrigation','garden']});
+  const fuelVehicles=m.role!=='reader'&&featureEnabled('fleetFuel',features)?await officeAll(env,'SELECT d.user_id userId,v.id vehicleId,v.name vehicleName FROM vehicle_drivers d JOIN vehicles v ON v.id=d.vehicle_id WHERE d.enabled=1 AND v.archived_at IS NULL'+(manager?'':' AND d.user_id=?'),...(manager?[]:[m.user_id])):[];
+  return json({manager,financial:manager,jobs,members,fuelVehicles,currency:'CZK',disciplineChoices:m._workspace?.disciplines||['irrigation','garden']});
  }
  if(path==='/api/team-office/missing-receipts'&&method==='GET'){
   if(m.role==='reader')fail(403,'Evidence účtenek není dostupná.');
@@ -231,14 +278,14 @@ export async function handleTeamOffice(request,env,m,h){
    receiptDetails(next,b,m,fail);
   }
   else if(b.action==='withdraw'&&row.owner_id===m.user_id&&row.status==='proposed')status='withdrawn';
-  else if(b.action==='submit_expense'&&row.owner_id===m.user_id&&['approved','ordered'].includes(row.status)){next.actualMinor=officeMoney(b.actualMinor,fail);next.paidOn=officeDate(b.date||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='expense_pending';}
+  else if(b.action==='submit_expense'&&row.owner_id===m.user_id&&['approved','ordered'].includes(row.status)){next.actualMinor=officeMoney(b.actualMinor,fail);next.paidOn=officeDate(b.date||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);await applyFuel(env,row.owner_id,next,b.fuel,fail,features,data.fuel);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='expense_pending';}
   else{
    if(!manager)fail(403,'Nákupy schvaluje správce.');
    if(b.action==='approve'&&row.status==='proposed')status='approved';
    else if(b.action==='order'&&row.status==='approved')status='ordered';
    else if(b.action==='reject'&&['proposed','approved','ordered','expense_pending'].includes(row.status)){if(!cleanText(b.reason||'',1000))fail(400,'Doplňte důvod zamítnutí.');next.decisionReason=cleanText(b.reason,1000);status='rejected';}
    else if(b.action==='buy'&&['approved','ordered','expense_pending'].includes(row.status)){
-    next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='bought';
+    next.actualMinor=officeMoney(b.actualMinor??data.actualMinor,fail);next.paidOn=officeDate(b.date||data.paidOn||officeToday(),fail);next.supplier=cleanText(b.supplier||data.supplier||'',160);receiptDetails(next,b,m,fail);await applyFuel(env,row.owner_id,next,b.fuel,fail,features,data.fuel);if(Object.hasOwn(b,'jobId')){jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,row.discipline,fail);}status='bought';
     extra.push(officePurchaseLedger(env,m,row,next,op));
     extra.push(...await officeAdvanceApproval(env,m,row,next.actualMinor,op,fail));
    }else fail(409,'Tuto změnu stav nákupu neumožňuje.');
