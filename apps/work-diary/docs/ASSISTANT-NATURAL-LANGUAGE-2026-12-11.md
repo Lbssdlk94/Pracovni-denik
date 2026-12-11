@@ -27,3 +27,8 @@ Produkční příznak ASSISTANT_FREE_AI zůstává vypnutý. Zapnout jej lze až
 - Běžný asistent funguje i bez modelu; rozšířený serverový parser vyžaduje připojení. Existující omezený offline režim a offline fronta nebyly rozšířeny.
 - Žádná migrace, změna produkčních záznamů, nativní iOS aplikace ani automatické posílání zpráv.
 - Živý model, přesnost rumunských volných vět, fyzické zařízení a veškeré historické dokumentové akce vyžadují další ověření.
+
+### Doplňování zakázky po jednotlivých zprávách
+
+Příklad: „Zítra budeme dělat servis u Nováka, dej to Petrovi.“
+Asistent připraví novou zakázku s nalezeným zákazníkem a odpovídajícím pracovníkem; termín nepřesouvá. Následující dotaz na zákazníka nezahodí připravený návrh. Pokyn „Dej jí Petra Nového a zákazník Novák v 8ráno“ upraví existující návrh. Pokud není uveden čas konce, asistent ponechá údaje v rozpracovaném zadání a zeptá se na konec (např. „Do 10“). Změny zůstávají nepotvrzené až k uložení; zneplatněné potvrzení již nelze použít. Po vyhledání zákazníka lze použít také „Zítra u něj bude servis“. Při nejasné identitě nevybírá automaticky.

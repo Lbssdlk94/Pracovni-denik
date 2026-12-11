@@ -1,5 +1,11 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Oprava návaznosti asistenta
+- Přirozené oznámení plánovaného servisu připraví novou zakázku místo přesunu.
+- Oprava návrhu odděluje zákazníka, pracovníka, den a čas; vyhledání záznamu zachová aktivní návrh.
+- Neúplný čas zůstává v rozpracovaném zadání a asistent se zeptá na konec. Nahrazené potvrzení zneplatní.
+- Cloudový model a produkční data beze změny.
+
 ## 2026-12-11 – Přirozenější pracovní asistent
 - Rozšířené dotazy běžnou řečí; vytvoření jedné zakázky s datem, časem a přiřazením, následná změna návrhu bez uložení.
 - Celý dostupný katalog včetně číselných specifikací a rozlišení ročníků; materiál ve společném rozepsaném výkazu bez potvrzení spotřeby.

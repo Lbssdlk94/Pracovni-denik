@@ -4,7 +4,7 @@ import {createAttachmentViewer} from './attachment-viewer.js?v=attachment-viewer
 import {createPricingUI} from './pricing-ui.js?v=audit-v0917';
 import {createStockUI} from './stock-ui.js?v=assistant-natural-v2';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=assistant-natural-v2';
+import {createReleaseNotes} from './release-notes.js?v=assistant-context-v3';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
 import {getLocale} from './i18n.js?v=assistant-natural-v2';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
@@ -17,7 +17,7 @@ import {createDispatchUI} from './dispatch-ui.js?v=assistant-natural-v2';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
 import {createTeamOfficeUI} from './team-office-ui.js?v=assistant-natural-v2';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=assistant-natural-v2';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=assistant-context-v3';
 import {createAccountUI} from './local-auth-ui.js?v=assistant-natural-v2';
 import {installNativeClient} from './native-client.js?v=attachment-viewer-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
@@ -703,7 +703,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=assistant-natural-v2').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=assistant-context-v3').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

@@ -106,3 +106,34 @@ test('Cloud language model disabled until a verified free account is explicitly 
   e.AI.run=async()=>{throw Error('must not call');};assert.equal(await assistantLanguageModel(e,'Co je v rozvrhu?',today(),{}),null);
  }finally{e.sqlite.close()}
 });
+
+test('Real-life conversational declaration, lookup and slot-by-slot creation retain tomorrow and separate time from names',async()=>{
+ const e=environment();
+ try{
+  await members(e);
+  e.sqlite.prepare('UPDATE members SET name=? WHERE user_id=?').run('Luboš Test',people.worker.id);
+  await ok(e,'/api/customers/qa-kindl',people.owner,'PUT',{name:'Michal Kindl',version:0});
+  const p=await ask(e,'Zítra budeme dělat servis u Kindla, dej to Lubošovi Test');
+  assert.ok(p.confirm?.id,p.reply);assert.match(p.reply,/Michal Kindl/);assert.match(p.reply,/Luboš Test/);
+  const day=new Date(today()+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+1);const tomorrow=day.toISOString().slice(0,10);
+  assert.match(p.reply,new RegExp(tomorrow));
+  const lookup=await ask(e,'Zákazník Kindl',people.owner,{pendingId:p.confirm.id});
+  assert.equal(lookup.context.pendingId,p.confirm.id);
+  assert.equal(lookup.context.customerId,'qa-kindl');
+  const p2=await ask(e,'Dej jí Luboš Test a zákazník Kindl v 8ráno',people.owner,lookup.context);
+  assert.ok(p2.context?.draftId,p2.reply);assert.equal(p2.confirm,null);
+  assert.equal(p2.context.invalidatedPendingId,p.confirm.id);
+  const afterLookup=await ask(e,'Zákazník Kindl',people.owner,p2.context);
+  assert.equal(afterLookup.context?.draftId,p2.context.draftId);
+  const p3=await ask(e,'Zítra u něj bude servis',people.owner,afterLookup.context);
+  assert.ok(p3.context?.draftId,p3.reply);
+  const p4=await ask(e,'Do 10',people.owner,p3.context);
+  assert.ok(p4.confirm?.id,p4.reply);assert.match(p4.reply,/08:00–10:00/);assert.match(p4.reply,/Luboš Test/);assert.match(p4.reply,new RegExp(tomorrow));
+  assert.equal(e.sqlite.prepare('SELECT COUNT(*) n FROM jobs').get().n,0);
+  assert.equal((await ok(e,'/api/assistant',people.owner,'POST',{confirmId:p.confirm.id})).mutated,null);
+  const saved=await ok(e,'/api/assistant',people.owner,'POST',{confirmId:p4.confirm.id});assert.equal(saved.mutated,'jobs');
+  const row=e.sqlite.prepare('SELECT * FROM jobs').get();assert.equal(row.customer_id,'qa-kindl');assert.equal(row.assigned_to,people.worker.id);assert.equal(row.due_date,tomorrow);assert.equal(row.planned_start,'08:00');assert.equal(row.estimated_minutes,120);
+  const bare=await ask(e,'Bude to nová zakázka');assert.equal(bare.confirm,null);
+  const direct=await ask(e,'Zítra u něj bude servis',people.owner,{customerId:'qa-kindl'});assert.ok(direct.confirm?.id,direct.reply);assert.match(direct.reply,/Michal Kindl/);
+ }finally{e.sqlite.close()}
+});

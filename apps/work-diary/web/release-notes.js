@@ -1,7 +1,7 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={"id":"assistant-natural-2026-12-11","date":"11. 12. 2026","items":[{"title":"Rozumí běžným větám","text":"Vytvoření zakázky v jedné větě, úprava návrhu další zprávou."},{"title":"Materiál a společné výkazy","text":"Vyhledávání v celém katalogu a práce s rozepsaným společným výkazem bez druhého odpisu."},{"title":"Finance a povinnosti","text":"Dotazy na evidované platby, pohledávky, fakturaci a povinnosti."}]};
+export const CURRENT_RELEASE={"id":"assistant-context-fix-2026-12-11","date":"11. 12. 2026","items":[{"title":"Rozumí běžným větám","text":"Vytvoření zakázky v jedné větě, úprava návrhu další zprávou."},{"title":"Materiál a společné výkazy","text":"Vyhledávání v celém katalogu a práce s rozepsaným společným výkazem bez druhého odpisu."},{"title":"Finance a povinnosti","text":"Dotazy na evidované platby, pohledávky, fakturaci a povinnosti."}]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}
 export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)},release=CURRENT_RELEASE}){
