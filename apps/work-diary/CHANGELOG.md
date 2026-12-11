@@ -214,3 +214,7 @@ Stav: PR #49 sloučen do main; finální webové vydání připraveno. Nasazení
 - Doplněny návody pro pět skutečných rolí a dokumentace vydání/rollbacku.
 
 Žádná nová produkční SQL migrace, nový funkční modul ani úprava nativní iOS aplikace oproti main. Stav ověření a nasazení: [dokumentace vydání](docs/releases/0.8.0.md).
+
+### AI režim – jednostránkové pracoviště
+- Volitelný textový panel s nezávisle rozbalitelnými dostupnými hlavními moduly a jejich původními podsekcemi. Načítání až po otevření; lze rozbalit nebo sbalit vše. Režim je dostupný výhradně vlastníkovi, administrátorovi a správci, nikoli v náhledu role.
+- Bez nových API, oprávnění či databázových migrací; běžný režim a původní formuláře zůstávají, záznamy se mění jen standardním potvrzením.

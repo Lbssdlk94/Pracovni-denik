@@ -51,12 +51,12 @@ try{
  }
  async function enable(page){
   await nav(page,'settings');await page.locator('[data-settings-category=appearance] summary').click();
-  const check=page.locator('[data-browser-ai-toggle]');assert.equal(await check.isChecked(),false);await check.check();
+  const check=page.locator('[data-browser-ai-toggle]');assert.equal(await check.isChecked(),false);await check.click();
   await page.locator('[data-browser-ai-panel]').waitFor();assert.equal(await page.locator('.shell').getAttribute('data-browser-ai-mode'),'true');
  }
  const panel=page=>page.locator('[data-browser-ai-panel]');
- const openPage=async(page,id)=>{await panel(page).locator('[data-page="'+id+'"]').click();await panel(page).locator('[data-page="'+id+'"][aria-current=page]').waitFor();};
- const action=async(page,id)=>{const b=panel(page).locator('[data-browser-ai-action="'+id+'"]');await b.waitFor();await b.click();};
+ const openPage=async(page,id)=>{await panel(page).locator('[data-ai-jump="'+id+'"]').click();await page.locator('[data-ai-section="'+id+'"][open] [data-ai-module-host][data-mounted=true]').waitFor();};
+ const action=async(page,id)=>{const b=page.locator('[data-browser-ai-action="'+id+'"]');await b.waitFor();await b.click();};
  const focus=async(page,id,target)=>{await action(page,id);assert.equal(await page.locator(target).evaluate(e=>document.activeElement===e),true);};
  const {context,page}=await pageFor('owner');await page.setViewportSize({width:1440,height:900});
  assert.equal(await panel(page).count(),0);await enable(page);
@@ -87,20 +87,30 @@ try{
  await openPage(page,'customers');await focus(page,'customer-search','#customers-query');await action(page,'customer-filters');
  assert.equal(await page.locator('#directory-filter-toggle').getAttribute('aria-expanded'),'true');
  await action(page,'customer-new');await page.locator('#customer-form').waitFor();await page.locator('#modal [data-close]').click();
+ // Everything stays mounted, including auxiliary modules and settings.
+ const expected=await page.locator('.nav [data-page]').evaluateAll(ns=>[...new Set(ns.map(n=>n.dataset.page))]);
+ const sections=await page.locator('[data-ai-section]').evaluateAll(ns=>ns.map(n=>n.dataset.aiSection));
+ assert.deepEqual(new Set(sections),new Set(expected));
+ assert.equal(await page.locator('[data-ai-section][open]').count(),5);
+ await page.locator('[data-ai-expand-all]').click();for(const id of sections)await page.locator('[data-ai-section="'+id+'"] [data-ai-module-host][data-mounted=true]').waitFor();
+ await page.waitForTimeout(1200);
+ assert.equal(await page.locator('[data-ai-section][open]').count(),sections.length);
+ assert.equal(await page.locator('#jobs').count(),1);
+ assert.equal(await page.locator('#materials').count(),1);
+ assert.equal(await page.locator('#customers').count(),1);
+ const duplicates=await page.locator('#ai-workspace [id]').evaluateAll(ns=>ns.map(n=>n.id).filter((id,i,a)=>a.indexOf(id)!==i));
+ assert.deepEqual(duplicates,[]);for(const id of sections){const host=page.locator('[data-ai-section="'+id+'"] [data-ai-module-host]');assert.ok(await host.locator('h1,h2').count(),id+' did not render its original UI');}await page.locator('[data-ai-collapse-all]').click();assert.equal(await page.locator('[data-ai-section][open]').count(),0);await openPage(page,'customers');assert.equal(await page.locator('#customers').count(),1);
  mkdirSync('.qa/browser-ai-mode',{recursive:true});await page.screenshot({path:'.qa/browser-ai-mode/customers.png'});
  await page.reload();await page.locator('.shell').waitFor();await panel(page).waitFor();
  await panel(page).locator('[data-browser-ai-exit]').click();assert.equal(await panel(page).count(),0);
  await page.reload();await page.locator('.shell').waitFor();assert.equal(await panel(page).count(),0);
  await context.close();
- for(const role of ['worker','reader']){
-  const {context,page}=await pageFor(role);await page.setViewportSize({width:1440,height:900});assert.equal(await panel(page).count(),0);await enable(page);
-  const realNav=await page.locator('.nav [data-page]').evaluateAll(nodes=>nodes.map(n=>n.dataset.page));
-  const shortcuts=await panel(page).locator('[data-page]').evaluateAll(nodes=>nodes.map(n=>n.dataset.page));
-  assert.ok(shortcuts.every(id=>realNav.includes(id)));
-  if(shortcuts.includes('jobs')){await openPage(page,'jobs');await action(page,'job-list');assert.equal(await panel(page).locator('[data-browser-ai-action=job-new]').isVisible(),false);}
-  if(shortcuts.includes('materials')){await openPage(page,'materials');await focus(page,'material-search','#material-search');assert.equal(await panel(page).locator('[data-browser-ai-action=material-new]').isVisible(),false);}
-  await panel(page).locator('[data-browser-ai-exit]').click();assert.equal(await panel(page).count(),0);await context.close();
+ for(const role of ['administrator','admin','worker','reader']){
+  const {context,page}=await pageFor(role);await page.setViewportSize({width:1440,height:900});assert.equal(await panel(page).count(),0);
+  if(['administrator','admin'].includes(role)){await enable(page);assert.ok(await page.locator('#ai-workspace').isVisible());await openPage(page,'jobs');await action(page,'job-list');await panel(page).locator('[data-browser-ai-exit]').click();assert.equal(await panel(page).count(),0);}
+  else {await nav(page,'settings');assert.equal(await page.locator('[data-browser-ai-toggle]').count(),0);assert.equal(await page.locator('#ai-workspace').count(),0);}
+  await context.close();
  }
  assert.deepEqual(errors,[]);
- console.log('PASS opt-in/out and reload, 5 modules, existing form saves exactly one isolated job, visible save feedback, worker/reader restrictions, normal UI restored.');
+ console.log('PASS opt-in/out and reload, 16 simultaneous modules, existing form saves exactly one isolated job, visible save feedback, manager-only access, normal UI restored.');
 }finally{await browser?.close();server?.close();await mf?.dispose();}

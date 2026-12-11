@@ -31,3 +31,20 @@
 @media(max-width:760px),(pointer:coarse){
  [data-browser-ai-mode] .browser-ai-panel .btn{min-height:44px}
 }
+/* One browser workspace, compact text-first presentation, original controls. */
+[data-browser-ai-mode] #ai-workspace{display:grid;gap:8px;min-width:0}
+[data-browser-ai-mode] #ai-workspace>h1{font-size:20px;margin:4px 0 0}
+[data-browser-ai-mode] #ai-workspace>p{margin:0 0 8px;font-size:13px}
+[data-browser-ai-mode] .browser-ai-section{border:1px solid #9caea6;background:#fff;border-radius:3px;min-width:0;scroll-margin-top:110px}
+[data-browser-ai-mode] .browser-ai-section>summary{cursor:pointer;font-weight:700;padding:9px;font-size:15px}
+[data-browser-ai-mode] .browser-ai-section>[data-ai-body]{border-top:1px solid #d6e0d9;padding:8px;min-width:0}
+[data-browser-ai-mode] .browser-ai-section .browser-ai-actions{padding:4px 0 8px}
+[data-browser-ai-mode] .browser-ai-section .browser-ai-actions .btn{border:1px solid #8a9b90;box-shadow:none;border-radius:3px;padding:5px 9px;min-height:36px}
+[data-browser-ai-mode] .browser-ai-section :is(.page-title,.page-heading,.directory-title){margin:3px 0 8px}
+[data-browser-ai-mode] .browser-ai-section :is(.page-title,.page-heading,.directory-title) h1{font-size:18px}
+[data-browser-ai-mode] .browser-ai-section :is(.job-card,.storage-card,.catalog-mobile-card,.customer-compact){padding:8px;box-shadow:none}
+[data-browser-ai-mode] .browser-ai-section #jobs[data-active-view=list] .jobs-day{margin:4px 0}
+[data-browser-ai-mode] .browser-ai-section #jobs[data-active-view=list] .job-card{min-height:0}
+[data-browser-ai-mode] .browser-ai-section #materials :is(.material-thumbnail,.catalog-thumb) img{display:none}
+[data-browser-ai-mode]:has(#ai-workspace) .browser-ai-panel{position:sticky;top:0;z-index:10;margin-bottom:6px}
+@media(max-width:760px){[data-browser-ai-mode]:has(#ai-workspace) .browser-ai-panel{position:static}[data-browser-ai-mode] .browser-ai-section .browser-ai-actions .btn{min-height:44px}}
