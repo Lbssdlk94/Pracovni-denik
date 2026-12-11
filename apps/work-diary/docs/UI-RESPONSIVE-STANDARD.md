@@ -16,6 +16,8 @@ Vzor PC/notebooku/iPadu: schválené kompaktní zobrazení **Zakázky → Mapa**
 
 - V zakázkách na PC/notebooku/iPadu používej jednotnou kompaktní horní lištu podle Mapy: rozbalovací výběr pohledu, hledání, filtry, rozsah a dostupné akce. Specifické ovládání období patří k příslušnému pohledu; mobilní záložky zachovej.
 
+- Volitelný AI režim v běžném přihlášeném prohlížeči je samostatná prezentace. Přímé textové akce používají výhradně existující viditelné ovladače, stejné role a potvrzení; nic samo neukládá a nesmí přidat nové oprávnění.
+
 ## Sdílené stavební prvky
 Používej `--pd-*` z `web/design-tokens.css` a doplňkové proměnné/třídy `pd-workspace-panel`, `pd-workspace-tabs`, `pd-workspace-actions`, `pd-workspace-table`, `pd-workspace-grid` z `web/responsive-workspace.css`. Modulové odchylky drž lokálně a zdůvodni je. Nepoužívej kopii obchodní logiky kvůli mobilní a desktopové verzi; data se načítají jednou, mění se prezentace.
 
