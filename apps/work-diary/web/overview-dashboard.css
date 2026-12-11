@@ -23,3 +23,20 @@
 
 #overview #overview-obligations{grid-column:1/-1}
 #overview .overview-obligation-filter select{border:1px solid var(--pd-border,#dfe9e2);border-radius:12px;background:var(--pd-surface,#fff);color:inherit;padding:0 12px}
+
+/* Desktop dashboard lists have a short preview; mobile keeps the original full list. */
+#overview .overview-dashboard-expand{display:none}
+@media(min-width:761px){
+ #overview .overview-dashboard-grid{align-items:start}
+ #overview .overview-dashboard-extra.is-collapsed{display:none}
+ #overview .overview-dashboard-compact :is(.overview-dashboard-row,.overview-dashboard-person){min-height:44px;padding:6px 0}
+ #overview .overview-dashboard-compact .overview-dashboard-row span,#overview .overview-dashboard-compact .overview-dashboard-row span strong,#overview .overview-dashboard-compact .overview-dashboard-row span small,#overview .overview-dashboard-compact .overview-dashboard-person span strong,#overview .overview-dashboard-compact .overview-dashboard-person span small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #overview .overview-dashboard-compact:has([data-dashboard-expand][aria-expanded=true]) :is(.overview-dashboard-row span,.overview-dashboard-row span strong,.overview-dashboard-row span small,.overview-dashboard-person span strong,.overview-dashboard-person span small){white-space:normal;overflow:visible;text-overflow:clip}
+ #overview .overview-dashboard-compact .overview-dashboard-row[data-dashboard-attention] span{display:block}
+ #overview .overview-dashboard-expand{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:36px;border-top:1px solid var(--pd-gray,#dfe9e2);margin-top:4px;padding:6px 8px;color:var(--pd-forest,#193f3b);font-weight:700;cursor:pointer}
+ #overview .overview-dashboard-expand:focus-visible{outline:2px solid var(--pd-forest,#193f3b);outline-offset:2px}
+ #overview .overview-obligation-filter{display:flex;align-items:center;gap:12px}
+ #overview .overview-obligation-filter select{width:min(320px,60%);min-height:38px}
+}
+
+@media(max-width:760px){#overview button[data-dashboard-expand]{display:none!important}}
