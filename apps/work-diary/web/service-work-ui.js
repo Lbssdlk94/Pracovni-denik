@@ -1,14 +1,14 @@
 import {bindDialogBack} from './view-back-stack.js';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=assistant-natural-v2';
+import {getLocale} from './i18n.js?v=customer-communication-v1';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {protocolStatus,PROTOCOL_LABELS} from './job-workflow-model.js?v=audit-v0917';
 import {attachFormDraft,captureFormFields,restoreFormFields} from './form-drafts.js?v=draft-recovery-v1';
 import {createLiveProtocolPreview} from './live-protocol-preview.js?v=audit-v0917';
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=assistant-natural-v2';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=customer-communication-v1';
 import {createWorkChargesUI} from './work-charges-ui.js?v=pricing-v084';
 import {materialMoney} from './material-model.js?v=catalog-v082';
-import {createMaterialPicker} from './material-picker.js?v=assistant-natural-v2';
+import {createMaterialPicker} from './material-picker.js?v=customer-communication-v1';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
 function signaturePad(canvas,initial,onChange){

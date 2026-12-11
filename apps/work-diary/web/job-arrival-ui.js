@@ -1,5 +1,5 @@
-import {getLocale} from './i18n.js?v=assistant-natural-v2';
-import {showTimeConflict} from './time-conflict-ui.js?v=assistant-natural-v2';
+import {getLocale} from './i18n.js?v=customer-communication-v1';
+import {showTimeConflict} from './time-conflict-ui.js?v=customer-communication-v1';
 export function soloMobileArrival({role,mobile,rows,actor}){return role==='worker'&&mobile&&rows.length===1&&rows[0].userId===actor;}
 export function arrivalWorkers(snapshot,actor,jobId){
  const rows=(snapshot.states||[]).filter(s=>s.assigned&&(snapshot.canManage||s.userId===actor));

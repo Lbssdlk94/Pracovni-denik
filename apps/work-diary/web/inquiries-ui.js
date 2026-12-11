@@ -1,5 +1,5 @@
 import {inquiryAge} from './inquiry-alert.js?v=contacts-v081';
-import {getLocale} from './i18n.js?v=assistant-natural-v2';
+import {getLocale} from './i18n.js?v=customer-communication-v1';
 import {INQUIRY_CATEGORIES,INQUIRY_SERVICES,INQUIRY_STATUSES,INQUIRY_REFERRERS,inquiryClosed} from './inquiry-catalog.js?v=referrals-v097';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 export function createInquiriesUI({db,esc,getSession,toast,showModal,modal}){

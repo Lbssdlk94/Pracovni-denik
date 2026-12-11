@@ -1,9 +1,9 @@
 import {assistantOperationalCommand} from './assistant-intent.js?v=release-v093';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=assistant-natural-v2';
+import {getLocale} from './i18n.js?v=customer-communication-v1';
 import {interpretAssistant} from './assistant-commands.js?v=release-v093';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=release-v093';
-import {peekCachedJobs} from './cloud.js?v=startup-import-v0919';
+import {peekCachedJobs} from './cloud.js?v=customer-communication-v1';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=release-v093';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 

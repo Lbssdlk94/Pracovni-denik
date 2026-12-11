@@ -6,6 +6,7 @@ import {readFromServer} from './io.js?v=connection-recovery-v1';
 // here. Never embed a remote site or navigate the app away from its dialog.
 export function attachmentRoute(value,origin){
  try{const url=new URL(value,origin);if(url.origin!==origin||url.search||url.hash)return null;
+  if(/^\/api\/jobs\/[-\w]+\/protocol-emails\/[-\w]+\/pdf$/.test(url.pathname)||/^\/api\/office-finance\/[-\w]+\/invoice-file$/.test(url.pathname))return {url:url.pathname,type:'pdf'};
   if(/^\/api\/materials\/catalog\/items\/[-\w]+\/documents\/[-\w]+$/.test(url.pathname))return {url:url.pathname,type:'pdf'};
   if(/^\/api\/materials\/catalog\/items\/[-\w]+\/photo$/.test(url.pathname)||/^\/api\/jobs\/[-\w]+\/(?:service\/photos\/[-\w]+|photos\/[-\w]+\/content)$/.test(url.pathname))return {url:url.pathname,type:'image'};
   if(/^\/api\/jobs\/[-\w]+\/attachments\/[-\w]+$/.test(url.pathname))return {url:url.pathname,type:''};
