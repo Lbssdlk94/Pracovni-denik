@@ -501,3 +501,12 @@ dialog#modal.job-arrival-dialog>.modal-head>[data-close]{order:2;flex:0 0 44px}
  #jobs .worker-job-section-body .visit-customer-row .job-completion-compact{grid-row:2;grid-column:1/-1;margin:2px 0;min-width:0}
  #jobs .worker-job-section-body .visit-card-actions .job-review-state{grid-column:1/-1}
 }
+
+/* Temporary desktop navigation overlays the dispatch workspace; pinning reserves space. */
+@media(min-width:1100px){
+ #app .shell:has(#jobs[data-active-view=map])>.sidebar{width:64px;flex:0 0 64px;z-index:700;transition:none}
+ #app .shell:has(#jobs[data-active-view=map])>.sidebar.map-nav-expanded{width:220px;flex-basis:220px;padding:10px 12px}
+ #app .shell:has(#jobs[data-active-view=map])>.sidebar.map-nav-expanded:not(.map-nav-pinned){margin-right:-156px;box-shadow:6px 0 18px rgb(25 63 59 / 12%)}
+ #app .shell:has(#jobs[data-active-view=map])>.sidebar .map-desktop-nav-toggle[aria-pressed=true]{background:#E7F0E9;color:#193F3B;border-color:#193F3B}
+ #app .shell:has(#jobs[data-active-view=map])>.sidebar:not(.map-nav-expanded) button[data-open-assistant]{justify-content:center;padding:8px}
+}

@@ -320,7 +320,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/customers'||path.startsWith('/api/customers/')){const {features}=await featureSettingsOnce();if(!features.customers)fail(403,'Seznam zákazníků je v nastavení týmu vypnutý.');const response=await handleCustomers(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,features,checkGeocodeRate,boundedBytes});if(!['GET','HEAD'].includes(method))deliver();return response;}
     if(path==='/api/job-payments'||path.startsWith('/api/job-payments/')){const {features}=await featureSettingsOnce();if(features.jobs===false||features.finances===false)fail(403,'Finanční evidence není dostupná.');return await handleJobPayments(request,env,m,{body,fail,json,validId,cleanText,boundedBytes,features});}
     if(path==='/api/office-finance'||path.startsWith('/api/office-finance/'))return await handleOfficeFinance(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
-    if(path==='/api/team-office'||path.startsWith('/api/team-office/'))return await handleTeamOffice(request,env,m,{body,fail,json,validId,cleanText,boundedBytes});
+    if(path==='/api/team-office'||path.startsWith('/api/team-office/'))return await handleTeamOffice(request,env,m,{body,fail,json,validId,cleanText,boundedBytes,features:(await featureSettingsOnce()).features});
     const officeRequest=async()=>handleOffice(request,env,m,{fail,json,body,cleanText,validId,boundedBytes,features:(await featureSettingsOnce()).features});
     if(path==='/api/finances'||path.startsWith('/api/finances/'))return await officeRequest();
     const officeInquiry=path.match(/^\/api\/inquiries\/([-\w]{1,100})$/);
