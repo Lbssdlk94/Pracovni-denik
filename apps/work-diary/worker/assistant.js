@@ -23,6 +23,7 @@ import {inquiryCommand} from './inquiries.js';
 import {assistantStock,assistantObligations} from './assistant-operations.js';
 import {officeScope} from './team-office.js';
 import {assistantLanguageRead,assistantLanguageDraft,assistantCreationFields,assistantLanguageModel} from './assistant-language.js';
+import {diaryAIInterpret} from './assistant-ai.js';
 import {handleForms} from './forms.js';
 import {handleOfficeFinance} from './office-finance.js';
 import {handleMaterialCatalog} from './material-catalog.js';
@@ -349,7 +350,18 @@ export async function handleAssistant(request, env, ctx, m, h){
     const learned=await lookupAlias(env,m,command.text);
     if(learned)command={...parseAssistantCommand(learned,today),text:command.text};
   }
-  const multiple=learning||conversational||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
+  let aiCommand=null;
+  if(env.ASSISTANT_EXPERIMENTAL_AI==='1'&&!preview&&!learning&&!context?.plan&&!context?.protocol&&!conversational&&!natural&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent)){
+    let pendingCreation=false;
+    if(context?.draftId||context?.pendingId){
+      await ensureAudit(env);
+      const event=await ownEvent(env,context.draftId||context.pendingId,m);
+      pendingCreation=!!event&&event.expires_at>=Date.now()&&((event.kind==='proposal'&&event.action==='jobs.create')||(event.kind==='draft'&&event.action==='jobNatural'));
+    }
+    aiCommand=await diaryAIInterpret(env,rawText,today,{pendingCreation,selectedCustomer:!!context?.customerId});
+    if(aiCommand)command=aiCommand;
+  }
+  const multiple=learning||conversational||aiCommand||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
   if(multiple){
     if(context?.draftId)await resumeDraft(env,ctx,m,h,{intent:'clarify',params:{},text:''},context,today,preview);
     const answer=await runMultiple(env,ctx,m,h,multiple,today,preview);
@@ -499,7 +511,7 @@ async function resumeDraft(env,ctx,m,h,command,context,today,preview){
     const fields=assistantCreationFields(raw,today);
     const declarative=assistantLanguageDraft(raw,today,context);
     if(!fields&&!end&&declarative?.intent!=='jobs.create'&&['customers.search','customers.contact','customers.history','jobs.today','jobs.tomorrow','jobs.search','materials.search','materials.price','materials.stock','obligations.list'].includes(command.intent))return null;
-    let patch=fields?{...fields}:{};
+    let patch=command.intent==='context.reviseCreation'?{...command.params}:command.intent==='context.correctDate'?{dueDate:command.params.dueDate}:fields?{...fields}:{};
     if(end){
       const hour=Number(end[1]),minute=Number(end[2]||0);
       if(hour>=0&&hour<=23&&minute>=0&&minute<=59)patch.endTime=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
@@ -585,6 +597,7 @@ async function assistantRevisePendingFields(env,m,h,command,context,today,previe
   if(patch.customerQuery){delete params.customerId;delete params.gardenId;delete params.customerAddressId;params.currentCustomer=false;}
   if(patch.person&&!patch.appendPerson){params.assignedTos=[];params.assignedNames=[];}
   if(patch.startTime&&!patch.endTime)params.endTime='';
+  if(patch.endTime&&(!patch.startTime&&!params.startTime||patch.endTime<=(patch.startTime||params.startTime)))return {reply:'V kolik má zakázka skončit? Doplňte konec, aby šlo zkontrolovat souběh zakázek.'};
   return assistantReviseCreation(env,m,h,row,{...params,...patch,naturalDraft:true},today,preview);
 }
 async function assistantAddPendingPerson(env,m,h,command,context,today,preview){
