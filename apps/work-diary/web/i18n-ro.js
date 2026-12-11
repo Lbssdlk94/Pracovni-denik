@@ -5013,6 +5013,8 @@ export const ROMANIAN_CATALOG={
  "Režim pouze pro čtení.": "Mod doar citire.",
  "Rovnou potvrdit tuto návštěvu": "Confirmați imediat această vizită",
  "Rozbalit hlavní navigaci": "Extindeți navigarea principală",
+ "Připnout hlavní navigaci": "Fixați navigarea principală",
+ "Odepnout hlavní navigaci": "Anulați fixarea navigării principale",
  "Rozdíl": "Diferența",
  "Rozdíl přijatých a zaplacených peněz v měsíci:": "Diferența dintre banii primiți și plățiți în lună:",
  "Rozepsaná kopie byla odstraněna.": "Copia descompusă a fost eliminată.",
