@@ -3,10 +3,11 @@ import {getLocale} from './i18n.js?v=startup-import-v0919';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {subToday} from './subscription-model.js?v=workspace-roles-v1';
+import {DOCUMENT_STATES} from './document-model.js?v=audit-v0917';
 export const DEFECT_STATES={new:'Nová',awaiting_part:'Čeká na díl',repair_planned:'Oprava naplánována',resolved:'Vyřešeno'};
 const openLabel=n=>n+' '+(n===1?'nevyřešená závada':n<5?'nevyřešené závady':'nevyřešených závad');
 const PRIORITIES={low:'Nízká',normal:'Běžná',high:'Vysoká'},TYPES={service:'Servis',installation:'Realizace',survey:'Zaměření'},STATES={planned:'Naplánováno',on_way:'Na cestě',in_progress:'Probíhá',done:'Hotovo',incomplete:'Nedokončeno',cancelled:'Stornováno'};
-export function createGardenHistoryUI({db,esc,getSession,getGardens,toast,onJob,onProtocol,onRepair}){
+export function createGardenHistoryUI({db,esc,getSession,getGardens,toast,onJob,onProtocol,onRepair,onDocument}){
  const dialogs=new Set(),listOptions=new WeakMap(),loads=new WeakMap();const begin=root=>{const token={};loads.set(root,token);return token;},current=(root,token)=>root.isConnected&&loads.get(root)===token;window.addEventListener('garden-defects-changed',()=>{for(const root of document.querySelectorAll('[data-defect-list]')){const opts=listOptions.get(root);if(opts)list(root,opts);}for(const root of document.querySelectorAll('[data-garden-warning-id]'))alert(root,{gardenId:root.dataset.gardenWarningId,jobId:root.dataset.gardenWarningJob||undefined});for(const root of document.querySelectorAll('[data-garden-history-id]'))history(root,root.dataset.gardenHistoryId);});const emptyFilter=()=>({gardenId:'',assignedTo:'',status:'open',priority:'',q:''});let filter=emptyFilter(),filterScope='',visibleDefects=40;
  const fold=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('cs');
  const write=()=>getSession()?.permissions.write,manage=()=>getSession()?.permissions.manage;
@@ -39,6 +40,36 @@ export function createGardenHistoryUI({db,esc,getSession,getGardens,toast,onJob,
    bindActions(root);root.querySelector('[data-history-open-defects]')?.addEventListener('click',()=>openList(gardenId));
   }catch(e){if(!current(root,token))return;root.innerHTML='<p class="note-box">'+esc(e.message)+'</p>';}
  }
+ // The service tab shows references to the original records, not copied service logs.
+ async function serviceProtocols(root,gardenId){
+  if(!root||getSession()?.features.jobs===false)return;
+  const token=begin(root),actor=getSession()?.user.id,role=getSession()?.user.role;
+  const live=()=>current(root,token)&&actor===getSession()?.user.id&&role===getSession()?.user.role;
+  root.innerHTML='<p role="status">Načítám dokumenty…</p>';
+  const loadDocuments=async()=>{const documents=[];for(let offset=0;;offset+=250){
+   const result=await db.request('/api/forms/documents?'+new URLSearchParams({gardenId,offset}),{forceNetwork:true});
+   if(!live())return [];
+   documents.push(...result.documents);
+   if(result.documents.length<250)return documents;
+  }};
+  const [historyResult,documentsResult]=await Promise.allSettled([
+   getSession()?.features.gardenHistory===false?Promise.resolve({visits:[]}):db.gardenHistory(gardenId),
+   loadDocuments()
+  ]);
+  if(!live())return;
+  const visits=historyResult.status==='fulfilled'?historyResult.value.visits:[],documents=documentsResult.status==='fulfilled'?documentsResult.value:[];
+  const byJob=new Map(visits.filter(v=>v.jobId&&!v.attempt).map(v=>[v.jobId,v]));
+  const serviceVisit=v=>!!v&&!!v.jobType&&!['installation','survey'].includes(v.jobType);
+  const documentTypes=new Set(['service','maintenance','winter','spring','inspection']);
+  const serviceDocuments=documents.filter(d=>d.template?.kind==='protocol'&&(documentTypes.has(d.template.documentType)||(serviceVisit(byJob.get(d.jobId))&&(d.template.documentType!=='handover'||d.documentSystem!==2))));
+  const cards=[...visits.filter(v=>v.jobId&&!v.attempt&&v.hasReport&&serviceVisit(v)).map(v=>({date:v.date,at:v.at,markup:`<article class="defect-card" data-garden-service-protocol="${esc(v.jobId)}"><div class="defect-card-heading"><strong>${date(v.date)}</strong><span>${esc(STATES[v.status]||v.status)}</span></div><h3 data-no-i18n>${esc(v.title)}</h3>${v.technician?'<p data-no-i18n>'+esc(v.technician)+'</p>':''}${v.pending?'<p class="note-box">Místní změna · čeká na sdílení</p>':''}${v.work?'<p class="defect-text" data-no-i18n>'+esc(v.work.length>220?v.work.slice(0,220)+'…':v.work)+'</p>':''}<button type="button" class="btn small" data-history-protocol="${esc(v.jobId)}">Servisní protokol / PDF</button></article>`})),
+  ...serviceDocuments.map(d=>({date:d.day,at:d.updatedAt,markup:`<article class="defect-card" data-garden-service-document="${esc(d.id)}"><div class="defect-card-heading"><strong>${date(d.day)}</strong><span>${esc(DOCUMENT_STATES[d.reviewState||d.state]||d.state)}</span></div><h3 data-no-i18n>${esc(d.template.name)} · ${esc(d.job?.title||'')}</h3>${d.authorName?'<p data-no-i18n>'+esc(d.authorName)+'</p>':''}<button type="button" class="btn small" data-garden-document-job="${esc(d.jobId)}" data-garden-document-id="${esc(d.id)}">Zobrazit dokument</button></article>`}))];
+  cards.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at||0)-(a.at||0));
+  const failures=[historyResult,documentsResult].filter(r=>r.status==='rejected');
+  root.innerHTML=`${historyResult.status==='fulfilled'&&historyResult.value.offline?'<p class="note-box">Historie uložená v telefonu. Nové návštěvy se načtou po připojení.</p>':''}${failures.map(r=>'<p class="note-box" role="alert">'+esc(r.reason?.message||'Operace se nepodařila.')+'</p>').join('')}${cards.map(c=>c.markup).join('')||(!failures.length?'<p class="mini-empty">Servisní protokol zatím není.</p>':'')}<p data-defect-error class="form-message" role="alert"></p>`;
+  bindActions(root);
+  root.querySelectorAll('[data-garden-document-job]').forEach(b=>b.onclick=()=>Promise.resolve(onDocument(gardenId,b.dataset.gardenDocumentJob,b.dataset.gardenDocumentId)).catch(e=>error(root,e)));
+ }
  async function alert(root,{gardenId,jobId}){if(getSession()?.features.defects===false){if(root)root.innerHTML='';return;}if(!root)return;const token=begin(root);root.dataset.gardenWarningId=gardenId;root.dataset.gardenWarningJob=jobId||'';try{const data=await db.getDefects({gardenId,jobId}),open=data.defects.filter(d=>d.status!=='resolved'),n=open.length;if(!current(root,token))return;root.innerHTML=`${n?'<button class="btn defect-warning" type="button" data-defect-alert>Pozor: '+openLabel(n)+'</button><div class="garden-open-warnings">'+open.slice(0,3).map(warning).join('')+'</div>':''}${write()?'<button class="btn small" type="button" data-defect-create>Přidat závadu</button>':''}`;bindActions(root);root.querySelector('[data-defect-alert]')?.addEventListener('click',()=>openList(gardenId,jobId));root.querySelector('[data-defect-create]')?.addEventListener('click',()=>edit({gardenId,sourceJobId:jobId||null}).then(()=>alert(root,{gardenId,jobId})).catch(e=>error(root,e)));}catch(e){if(current(root,token))root.textContent=e.message;}}
  async function completed(jobId,gardenId){if(!gardenId||getSession()?.features.defects===false)return;const data=await db.getDefects({gardenId,jobId});if(!data.defects.some(d=>data.linkedIds.includes(d.id)&&d.status!=='resolved'))return;const d=dialog('Zakázka dokončena · řešení závad','<div data-defect-list></div>');await list(d.querySelector('[data-defect-list]'),{gardenId,jobId,review:true});}
  async function open(id){if(getSession()?.features.defects===false)return;const data=await db.getDefect(id);return edit(data.defect,data);}
@@ -61,5 +92,5 @@ export function createGardenHistoryUI({db,esc,getSession,getGardens,toast,onJob,
   const paint=()=>{for(const button of root.querySelectorAll('[data-defect-quick]')){const assigned=button.dataset.defectQuick==='mine'?getSession().user.id:button.dataset.defectQuick==='unassigned'?'unassigned':'';button.setAttribute('aria-pressed',String(filter.status==='open'&&filter.assignedTo===assigned));}const rows=data.defects.filter(d=>(!filter.gardenId||d.gardenId===filter.gardenId)&&(!filter.assignedTo||(filter.assignedTo==='unassigned'?!d.assignedTo:d.assignedTo===filter.assignedTo))&&(filter.status==='all'||filter.status==='open'&&d.status!=='resolved'||d.status===filter.status)&&(!filter.priority||d.priority===filter.priority)&&(!filter.q||fold([d.title,d.gardenName,d.customerName].join(' ')).includes(fold(filter.q))));const host=root.querySelector('[data-defect-results]');host.innerHTML=rows.slice(0,visibleDefects).map(card).join('')||'<p class="mini-empty">Žádné závady v tomto výběru.</p>';if(rows.length>visibleDefects){host.insertAdjacentHTML('beforeend','<div class="defect-list-footer"><span class="mini-empty" data-no-i18n>'+visibleDefects+' / '+rows.length+'</span><button class="btn" type="button" data-defect-more>Načíst další</button></div>');host.querySelector('[data-defect-more]').onclick=()=>{visibleDefects+=40;paint();};}};
   for(const el of root.querySelectorAll('[data-dfilter]')){el.value=filter[el.dataset.dfilter];el.addEventListener(el.tagName==='INPUT'?'input':'change',()=>{filter[el.dataset.dfilter]=el.value;visibleDefects=40;paint();});}for(const b of root.querySelectorAll('[data-defect-quick]'))b.onclick=()=>{filter.assignedTo=b.dataset.defectQuick==='mine'?getSession().user.id:b.dataset.defectQuick==='unassigned'?'unassigned':'';filter.status='open';visibleDefects=40;root.querySelector('[data-dfilter=assignedTo]').value=filter.assignedTo;root.querySelector('[data-dfilter=status]').value='open';paint();};bindActions(root);paint();const members=await teamPending;if(!current(root,token))return;const assigned=root.querySelector('[data-dfilter=assignedTo]');for(const person of members||[]){const option=new Option(person.name,person.id);option.setAttribute('data-no-i18n','');assigned.add(option);}assigned.value=filter.assignedTo;
  }catch(e){if(current(root,token))root.textContent=e.message;}}
- return {markup,bind,history,list,alert,open,edit,completed,clear:()=>{for(const d of dialogs)d.close();}};
+ return {markup,bind,history,serviceProtocols,list,alert,open,edit,completed,clear:()=>{for(const d of dialogs)d.close();}};
 }
