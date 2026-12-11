@@ -1,5 +1,10 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Volitelné podrobné push náhledy
+- V centru upozornění lze zapnout typ události, zákazníka, pracovníka nebo příslušný sklad/vozidlo. Náhled platí pro účet, výchozí režim zůstává soukromý.
+- Web Push i existující serverový APNs používají stejné zpracování; bez cen, adres, kontaktů a obsahu dispečinku.
+- Původní kontrola oprávnění, odběry, fronta a historie zachovány. Fyzické doručení na iPhone/Watch vyžaduje ověření uživatelem.
+
 ## 2026-12-11 – Sjednocené výkazy, protokoly a checklisty
 - Automatický interní výkaz a čtyři hlavní volby dokumentu; typ zakázkového protokolu se vybere podle firmy a typu práce.
 - PDF s cenami i bez cen z jednoho uloženého záznamu; historie, podpisy, schvalování a společná spotřeba zachovány.

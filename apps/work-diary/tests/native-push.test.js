@@ -61,3 +61,13 @@ test('Unconfigured server never claims success and disabling notifications still
  Object.assign(env,(await keys()).config);const d=await register(env);env.sqlite.prepare("INSERT INTO settings(key,value,version) VALUES('features',?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify({notifications:false}));
  assert.equal((await call(env,'/api/notifications/native',people.worker,'POST',device)).status,403);assert.equal((await call(env,'/api/notifications/native',people.worker,'DELETE',{deviceId:d.deviceId})).status,200);
 });
+
+test('Native delivery uses same explicit preview opt-in without raw job data',async()=>{
+ const env=await setup(),{config}=await keys(),original=globalThis.fetch,sent=[];Object.assign(env,config);
+ try{
+  globalThis.fetch=async(url,opts)=>{sent.push(JSON.parse(opts.body));return new Response(null,{status:200});};
+  await register(env);await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:true});addJob(env,'preview-qa');
+  env.sqlite.prepare("UPDATE jobs SET customer_name='Jan Novák' WHERE id='preview-qa'").run();
+  await dispatchNotifications(env);assert.equal(sent.length,1);assert.match(sent[0].aps.alert.body,/Jan Novák/);assert.doesNotMatch(JSON.stringify(sent[0]),/PRIVATE|preview-qa|jobId|GPS/);
+ }finally{globalThis.fetch=original;env.sqlite.close();}
+});
