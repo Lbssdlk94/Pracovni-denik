@@ -29,6 +29,7 @@ try{
  mkdirSync('.qa/web-0.8.9',{recursive:true});
  await page.setViewportSize({width:1440,height:900});
  await page.locator('[data-page="materials"]:visible').first().click();
+ await page.locator('#catalog-year').selectOption('2026');
  await page.locator('#material-search').fill('QA-32');
  await page.locator('[data-material-codes="'+itemId+'"]:visible').first().waitFor();
  await page.locator('[data-material-codes="'+itemId+'"]:visible').first().click();
