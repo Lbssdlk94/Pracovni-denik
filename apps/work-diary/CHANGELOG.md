@@ -1,5 +1,9 @@
 # Změny webové aplikace
 
+## 2026-12-11 – Rozbalovací přehled dne na telefonu
+- Dnešní zakázky, probíhající realizace, stav týmu, pozornost a povinnosti mají krátký náhled i na mobilu. Další řádky jsou dostupné jedním klepnutím; nejbližší zakázka, docházka a rychlé akce zůstávají přímo viditelné.
+- Desktop, oprávnění a data beze změny.
+
 ## 2026-12-11 – Společná navigace pro desktop
 - Vysouvací boční nabídka ve všech modulech a podstránkách, s připnutím i ovládáním klávesnicí.
 - Jednoznačná vrstva neprůhledné navigace nad mapou a jednotné ohraničení všech položek.
