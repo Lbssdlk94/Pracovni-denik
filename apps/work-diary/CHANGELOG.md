@@ -1,7 +1,7 @@
 # Změny webové aplikace
 
 ## 2026-12-11 – Volitelné podrobné push náhledy
-- V centru upozornění lze zapnout typ události, zákazníka, pracovníka nebo příslušný sklad/vozidlo. Náhled platí pro účet, výchozí režim zůstává soukromý.
+- V centru upozornění lze zapnout typ události, zákazníka, pracovníka nebo příslušný sklad/vozidlo. Náhled platí pro účet, je ve výchozím stavu zapnutý; výslovné vypnutí se respektuje.
 - Web Push i existující serverový APNs používají stejné zpracování; bez cen, adres, kontaktů a obsahu dispečinku.
 - Původní kontrola oprávnění, odběry, fronta a historie zachovány. Fyzické doručení na iPhone/Watch vyžaduje ověření uživatelem.
 

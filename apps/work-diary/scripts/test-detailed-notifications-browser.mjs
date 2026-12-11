@@ -18,16 +18,16 @@ try{
  const bell=page.locator('[data-notifications-open]:visible').first();await bell.click();
  const settings=page.locator('.notification-push-options summary');await settings.click();
  const detail=page.locator('[data-notification-preferences] [name=detailedPreview]');await detail.waitFor();
- assert.equal(await detail.isChecked(),false);
+ assert.equal(await detail.isChecked(),true);
  for(const width of [320,390,430,768,1440,1920]){
   await page.setViewportSize({width,height:900});await detail.scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);
   if([390,1440].includes(width))await page.screenshot({path:'.qa/push-preview/settings-'+width+'.png'});
  }
- await detail.check();await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/notifications/preferences')&&r.request().method()==='PUT'&&r.status()===200),page.locator('[data-notification-preferences] button[type=submit]').click()]);
- await page.reload();await page.locator('.shell').waitFor();if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
- await page.locator('[data-notifications-open]:visible').first().click();await page.locator('.notification-push-options summary').click();await detail.waitFor();assert.equal(await detail.isChecked(),true);
  await detail.uncheck();await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/notifications/preferences')&&r.request().method()==='PUT'&&r.status()===200),page.locator('[data-notification-preferences] button[type=submit]').click()]);
+ await page.reload();await page.locator('.shell').waitFor();if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
+ await page.locator('[data-notifications-open]:visible').first().click();await page.locator('.notification-push-options summary').click();await detail.waitFor();assert.equal(await detail.isChecked(),false);
+ await detail.check();await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/notifications/preferences')&&r.request().method()==='PUT'&&r.status()===200),page.locator('[data-notification-preferences] button[type=submit]').click()]);
  await context.close();
- console.log('PASS real notification center settings at 6 widths: off by default, explicit opt-in persists after reload, opt-out saves; no external delivery.');
+ console.log('PASS real notification center settings at 6 widths: on by default, explicit opt-out persists after reload, re-enable saves; no external delivery.');
 }finally{await browser?.close();server.kill();}

@@ -30,7 +30,7 @@ test('APNs uses the existing atomic queue, concurrent claims and preferences wit
  const env=await setup(),{config}=await keys(),original=globalThis.fetch,sent=[];Object.assign(env,config);
  try{
   globalThis.fetch=async(url,options)=>{sent.push({url,options});return new Response(null,{status:200});};
-  const d=await register(env);addJob(env);await Promise.all([dispatchNotifications(env),dispatchNotifications(env)]);await dispatchNotifications(env);assert.equal(sent.length,1);
+  await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:false});const d=await register(env);addJob(env);await Promise.all([dispatchNotifications(env),dispatchNotifications(env)]);await dispatchNotifications(env);assert.equal(sent.length,1);
   assert.ok(sent[0].url.startsWith('https://api.sandbox.push.apple.com/3/device/'));assert.equal(sent[0].options.headers['apns-push-type'],'alert');assert.equal(sent[0].options.headers['apns-topic'],config.APNS_BUNDLE_ID);assert.equal(sent[0].options.redirect,'manual');assert.equal(sent[0].options.body,JSON.stringify(apnsPayload()));
   assert.equal(env.sqlite.prepare('SELECT state FROM push_deliveries').get().state,'sent');
   await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:false,attendance:true});assert.equal((await(await call(env,'/api/notifications/native/config')).json()).preferences.jobs,false);addJob(env,'b');await dispatchNotifications(env);assert.equal(sent.length,1);
@@ -62,11 +62,11 @@ test('Unconfigured server never claims success and disabling notifications still
  assert.equal((await call(env,'/api/notifications/native',people.worker,'POST',device)).status,403);assert.equal((await call(env,'/api/notifications/native',people.worker,'DELETE',{deviceId:d.deviceId})).status,200);
 });
 
-test('Native delivery uses same explicit preview opt-in without raw job data',async()=>{
+test('Native delivery uses detailed preview by default without raw job data',async()=>{
  const env=await setup(),{config}=await keys(),original=globalThis.fetch,sent=[];Object.assign(env,config);
  try{
   globalThis.fetch=async(url,opts)=>{sent.push(JSON.parse(opts.body));return new Response(null,{status:200});};
-  await register(env);await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:true});addJob(env,'preview-qa');
+  await register(env);addJob(env,'preview-qa');
   env.sqlite.prepare("UPDATE jobs SET customer_name='Jan Novák' WHERE id='preview-qa'").run();
   await dispatchNotifications(env);assert.equal(sent.length,1);assert.match(sent[0].aps.alert.body,/Jan Novák/);assert.doesNotMatch(JSON.stringify(sent[0]),/PRIVATE|preview-qa|jobId|GPS/);
  }finally{globalThis.fetch=original;env.sqlite.close();}

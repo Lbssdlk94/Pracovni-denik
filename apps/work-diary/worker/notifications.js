@@ -54,7 +54,7 @@ export async function runScheduledBreakReminders(env){
  await runStockAlerts(env);
  for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await dispatchNotifications(context);}
 }
-// Lock-screen previews are deliberately opt-in per authenticated account. Never
+// Lock-screen previews are enabled by default; an explicit account opt-out stays in force. Never
 // forward free-form notification bodies, job titles, notes, financial values,
 // addresses, coordinates, telephone numbers, email addresses or resource IDs.
 const pushPreviewPreferenceKey=userId=>'push-preview:'+userId;
@@ -121,7 +121,7 @@ export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){co
    // Recheck the leased delivery and the CURRENT account preference just
    // before sending. Subjects are selected from specific existing fields.
    const current=await db.prepare(`SELECT n.kind,n.title,n.body,n.user_id,
-    EXISTS(SELECT 1 FROM settings pv WHERE pv.key='push-preview:'||n.user_id AND pv.value='1') AS preview_enabled,
+    COALESCE((SELECT pv.value FROM settings pv WHERE pv.key='push-preview:'||n.user_id),'1')='1' AS preview_enabled,
     CASE WHEN n.kind LIKE 'job_%' THEN (SELECT j.job_type FROM jobs j WHERE j.id=n.resource_id) END AS job_type,
     CASE
      WHEN n.kind LIKE 'job_%' THEN (SELECT COALESCE(NULLIF(j.customer_name,''),(SELECT c.name FROM customers c WHERE c.id=j.customer_id AND c.deleted=0)) FROM jobs j WHERE j.id=n.resource_id)
@@ -171,7 +171,7 @@ export async function handleNotifications(request,env,m,h){
  const notificationFeatureGate=notificationGate(h.features||normalizeFeatures({vehicles:false}))+(h.features?.dispatch===false?" AND n.kind<>'dispatch_message'":"");
  const {body,fail,json,one,all,execute}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(path.startsWith('/api/notifications/native'))return handleNativeNotifications(request,env,m,h);
- const preferences=async()=>{const p=await one(env.DB,'SELECT jobs,attendance FROM notification_preferences WHERE user_id=?',m.user_id);const detail=await one(env.DB,'SELECT value FROM settings WHERE key=?',pushPreviewPreferenceKey(m.user_id));return {jobs:p?.jobs!==0,attendance:p?.attendance!==0,detailedPreview:detail?.value==='1'};};
+ const preferences=async()=>{const p=await one(env.DB,'SELECT jobs,attendance FROM notification_preferences WHERE user_id=?',m.user_id);const detail=await one(env.DB,'SELECT value FROM settings WHERE key=?',pushPreviewPreferenceKey(m.user_id));return {jobs:p?.jobs!==0,attendance:p?.attendance!==0,detailedPreview:(detail?.value??'1')==='1'};};
  if(path==='/api/notifications'&&method==='GET'){
   const cursor=url.searchParams.get('before');if(cursor&&(!/^\d{1,16}:[a-f0-9]{32}$/.test(cursor)||!Number.isSafeInteger(Number(cursor.split(':')[0]))))fail(400,'Neplatná stránka upozornění.');
   const filter=cursor?' AND (n.created_at<? OR (n.created_at=? AND n.id<?))':'',args=cursor?[Number(cursor.split(':')[0]),Number(cursor.split(':')[0]),cursor.split(':')[1]]:[];
