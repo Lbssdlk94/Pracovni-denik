@@ -53,7 +53,7 @@ try{
  assert.ok(initial.size>0&&initial.size<20,'Bounded near-viewport initial photo requests: '+initial.size);
  assert.ok(!initial.has(photo('mc_i_qa-photo-39')),'Offscreen photo not requested');
  assert.equal(await visible('mc_i_qa-photo-39').locator('img').getAttribute('src'),null);
- assert.equal(await page.locator('.material-group [data-material-photo-detail="mc_i_qa-photo-00"] img').getAttribute('src'),null,'Hidden mobile markup must not request');
+ assert.equal(await page.locator('.material-group [data-material-photo-detail]').count(),0,'Mobile cards do not render thumbnails');
  await visible('mc_i_qa-photo-39').scrollIntoViewIfNeeded();
  await page.waitForFunction(()=>document.querySelector('.catalog-desktop [data-material-photo-detail="mc_i_qa-photo-39"]')?.classList.contains('loaded'));
  assert.ok(requestPaths.includes(photo('mc_i_qa-photo-39')));
@@ -66,18 +66,20 @@ try{
  await page.locator('#catalog-year').selectOption('2027');await page.locator('#material-filter-toggle').click();await page.locator('#catalog-company').selectOption('garden');
  assert.equal((await page.locator('[data-material-category=""]').innerText()).replace(/\s+/g,' '),'Vše 1');assert.equal(await visible('mc_g_qa-garden').count(),1);assert.equal(await visible('mc_i_qa-photo-00').count(),0);
  await page.locator('#materials-reset').click();assert.equal(await page.locator('#catalog-year').inputValue(),'2027');assert.equal(await page.locator('#catalog-company').inputValue(),'all');
- // New visits restore 2027. Mobile has real thumbnails but still never loads desktop duplicates.
+ // New visits restore 2027. Mobile does not create thumbnails or request any photos.
  await page.locator('#catalog-year').selectOption('2026');
  await page.locator('.nav [data-page="attendance"]').evaluate(e=>e.click());await page.locator('#materials').waitFor({state:'detached'});
  await page.setViewportSize({width:390,height:844});requestPaths.length=0;await openCatalog(page);
  assert.equal(await page.locator('#catalog-year').inputValue(),'2027');
- await page.waitForFunction(()=>document.querySelector('.material-group [data-material-photo-detail="mc_i_qa-photo-00"]')?.classList.contains('loaded'));
- assert.equal(await page.locator('.catalog-desktop [data-material-photo-detail="mc_i_qa-photo-00"] img').getAttribute('src'),null);
- assert.ok(!requestPaths.includes(photo('mc_i_qa-photo-39')));
+ await page.locator('.material-group [data-material-detail="mc_i_qa-photo-00"]').waitFor({state:'visible'});await page.waitForTimeout(250);
+ assert.equal(await page.locator('[data-material-photo-detail]').count(),0,'No thumbnail DOM on mobile, including hidden desktop table');
+ assert.equal(requestPaths.length,0,'Mobile catalog makes no photo requests');
+ await page.locator('#material-search').fill('SKU-00');assert.equal(await page.locator('.material-group [data-material-detail="mc_i_qa-photo-00"]:visible').count(),1);await page.locator('#material-search').fill('');
  for(const width of [320,390,430,1024,1440,1920]){
   await page.setViewportSize({width,height:900});await page.waitForTimeout(100);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);
+  if(width<1050)assert.equal(await page.locator('[data-material-photo-detail]').count(),0);else await page.waitForFunction(()=>document.querySelector('.catalog-desktop [data-material-photo-detail="mc_i_qa-photo-00"]')?.classList.contains('loaded'));
  }
  assert.deepEqual(errors,[]);
- console.log('PASS catalogue year default and new visits, scoped company counts, historical SKU, search and detail, no eager/hidden photo loads, failed and missing placeholders, near-viewport scroll, mobile and desktop six widths; synthetic only');
+ console.log('PASS catalogue year default and new visits, scoped company counts, historical SKU, search and detail, no eager/hidden photo loads, failed and missing placeholders, near-viewport desktop scroll, no mobile photo requests, six widths; synthetic only');
 }finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await mf?.dispose();}
