@@ -62,7 +62,7 @@ test('one query checks 100 defects, discipline, garden and existing links',async
  const ids=Array.from({length:100},(_,i)=>'d'+i);
  for(const id of ids)env.sql.prepare("INSERT INTO garden_defects VALUES(?,'g','garden','open')").run(id);
  const fn=Function('env','all','fail','validId','return async(b,m,gardenId,id,discipline)=>{'+
-  block('worker/jobs.js','const defectIds=b.defectIds','const linkOperation=')+'}')(env,all,fail,same);
+  block('worker/jobs.js','const defectIds=b.defectIds','const fieldPutDay=')+'}')(env,all,fail,same);
  const check=()=>fn({defectIds:ids},{_workspace:true},'g','j','garden');
  await check();
  assert.deepEqual(env.bindings,[3]);

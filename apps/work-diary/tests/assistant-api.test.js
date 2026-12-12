@@ -1395,3 +1395,107 @@ test('Approved personal aliases resolve generic reads only and are isolated by a
 
  }finally{env.sqlite.close();}
 });
+
+test('Protocol review wording is separate from the current, permission-scoped job title', async()=>{
+  const env=environment();
+  const make=(path, actor, method, value)=>call(env,path,actor,method,value).then(json);
+  const post=async (actor,text)=>{
+    const r=await make('/api/assistant',actor,'POST',{text});
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    assert.ok(!r.body.mutated,JSON.stringify(r.body));
+    return r.body;
+  };
+  await ready(env);
+  assert.equal((await make('/api/invitations',people.owner,'POST',{email:people.worker.email,role:'worker'})).status,200);
+  assert.equal((await make('/api/me',people.worker,'GET')).status,200);
+  const add=async (id,title,assignee,extra={})=>{
+    const r=await make('/api/jobs/'+id,people.owner,'PUT',{version:0,title,status:'planned',jobType:'service',dueDate:'2026-12-14',assignedTo:assignee.id,...extra});
+    assert.equal(r.status,200,JSON.stringify(r.body));
+  };
+  const draft=async (actor,text,id)=>{
+    const response=await post(actor,text);
+    assert.ok(response.confirm?.id,JSON.stringify(response));
+    const event=env.sqlite.prepare('SELECT payload FROM assistant_events WHERE id=?').get(response.confirm.id);
+    const action=JSON.parse(event.payload);
+    assert.equal(action.intent,'protocol.draft');
+    assert.equal(action.params.jobId,id);
+    assert.match(response.reply,/neodesílá/);
+  };
+  await add('qa-fresh-job','QA Výměna solenoidu',people.worker);
+  await add('qa-reference','QA Oprava vedení',people.worker,{description:'Navazuje na QA Výměna solenoidu'});
+  await add('qa-separate','QA Jiná směna',people.owner);
+  await draft(people.worker,'Vytvoř mi servisní protokol u zakázky QA Výměna solenoidu zatím jen k odsouhlasení','qa-fresh-job');
+  await draft(people.worker,'Připrav návrh servisního protokolu k zakázce „QA Výměna solenoidu“, pouze ke schválení','qa-fresh-job');
+  assert.equal((await post(people.worker,'Nachystej mi servisní protokol pro QA Jiná směna zatím jen na kontrolu')).confirm,null);
+  await draft(people.worker,'U práce QA Výměna solenoidu ještě potřebuju návrh servisního protokolu','qa-fresh-job');
+  await draft(people.worker,'Rozpracuj servisní protokol k práci QA Výměna solenoidu','qa-fresh-job');
+  await add('qa-duplicate','QA Výměna solenoidu',people.worker,{customerName:'Druhý testovací zákazník'});
+  const ambiguous=await post(people.worker,'U zakázky QA Výměna solenoidu vytvoř koncept servisního protokolu, jen na kontrolu');
+  assert.equal(ambiguous.confirm,null);
+  assert.match(ambiguous.reply,/víc zakázek/);
+  assert.deepEqual(ambiguous.cards.map(card=>card.id).sort(),['qa-duplicate','qa-fresh-job']);
+  const noWrite=await post(people.worker,'Nevytvářej servisní protokol u zakázky QA Výměna solenoidu');
+  assert.equal(noWrite.confirm,null);
+  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM service_reports').get().n,0);
+});
+
+test('Customer name and address match one saved address, with no silent fallback', async()=>{
+  const env=environment();
+  await ready(env);
+  const add=async (id,addresses)=>{
+    const created=await call(env,'/api/customers/'+id,people.owner,'PUT',{version:0,name:'Adam Mráz',addresses:addresses.map(([address,city],i)=>({id:id+'-'+i,address,city,position:{latitude:50,longitude:14}}))});
+    assert.equal(created.status,200,await created.clone().text());
+  };
+  await add('qa-adam-a',[['Lipová 17','Březnice'],['Dlouhá 42','Příbram']]);
+  await add('qa-adam-b',[['Lipová 42','Příbram'],['Krátká 32','Jince']]);
+  const ask=async text=>{
+    const r=await json(await call(env,'/api/assistant',people.owner,'POST',{text}));
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    assert.equal(r.body.confirm,null);
+    assert.equal(r.body.mutated,null);
+    return r.body;
+  };
+  const b=await ask('Otevři kartu Adama Mráze bydlícího na Lipová 42, Příbram');
+  assert.equal(b.customer?.id,'qa-adam-b',b.reply);
+  assert.equal(b.context?.customerId,'qa-adam-b');
+  assert.equal(b.focusCustomerId,'qa-adam-b');
+  const none=await ask('Otevři kartu Adama Mráze bydlícího na Lipová 42, Březnice');
+  assert.equal(none.focusCustomerId,undefined);
+  assert.equal(none.customer,null);
+  assert.deepEqual(none.cards,[]);
+  assert.match(none.reply,/Upřesněte/);
+  const same=await ask('Ukaž z kontaktů Adama Mráze vedeného na Lipová');
+  assert.equal(same.customer,null,same.reply);
+  assert.deepEqual(same.cards.map(row=>row.id).sort(),['qa-adam-a','qa-adam-b']);
+  const a=await ask('Najdi zákazníka Adama Mráze na adrese Dlouhá 42, Příbram');
+  assert.equal(a.customer?.id,'qa-adam-a',a.reply);
+  assert.match(a.cards[0].subtitle,/Dlouhá 42/);
+  assert.equal(a.focusCustomerId,undefined);
+});
+
+test('A unified-form job lookup names the exact job without claiming to draft its protocol',async()=>{
+  const env=environment();
+  await ready(env);
+  const apiJson=(path,method,value)=>call(env,path,people.owner,method,value).then(json);
+  const jobId='qa-modern-protocol';
+  const record=await apiJson('/api/jobs/'+jobId,'PUT',{version:0,title:'QA Oprava rozvaděče',jobType:'service',status:'planned',dueDate:'2026-12-14',assignedTo:people.owner.id});
+  assert.equal(record.status,200,JSON.stringify(record.body));
+  const created=await apiJson('/api/jobs/'+jobId+'/forms','POST',{id:'qa-internal',templateId:'internal',documentSystem:2,operationId:'qa-modern-test'});
+  assert.equal(created.status,200,JSON.stringify(created.body));
+  const before=await apiJson('/api/jobs/'+jobId+'/forms');
+  const reply=await apiJson('/api/assistant','POST',{text:'Nachystej servisní protokol u zakázky QA Oprava rozvaděče, zatím pouze ke kontrole'});
+  assert.equal(reply.status,200);
+  assert.match(reply.body.reply,/Nový protokol jsem nezaložil ani neodeslal/);
+  assert.equal(reply.body.cards[0].id,jobId);
+  assert.equal(reply.body.confirm,null);
+  assert.equal(reply.body.mutated,null);
+  const after=await apiJson('/api/jobs/'+jobId+'/forms');
+  assert.deepEqual(after.body.documents,before.body.documents);
+});
+
+test('A requested plan for tomorrow is a dated read, not a name search',async()=>{
+  const {assistantLanguageRead}=await import('../worker/assistant-language.js');
+  const answer=assistantLanguageRead('Harmonogram není potřeba měnit.','2026-12-11',null);
+  assert.notEqual(answer?.intent,'jobs.create');
+  assert.equal(assistantLanguageRead('Plán zítřka: zobraz všechny naplánované zakázky','2026-12-11',null)?.intent,'jobs.tomorrow');
+});

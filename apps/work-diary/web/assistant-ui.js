@@ -16,7 +16,7 @@ const STATUS = {planned:'Naplánováno', on_way:'Na cestě', in_progress:'Probí
 
 function scopeOf(session){
   const user = session?.user?.id || 'anonymous';
-  const company = [session?.installation?.id||'company',session?.workspace?.workspaceId||'workspace',session?.rolePreview?.active?session.rolePreview.role||'preview':'normal'].join(':');
+  const company = [session?.installation?.id||'company',session?.workspace?.workspaceId||'workspace',session?.rolePreview?.active?session.rolePreview.role||'preview':'normal',session?.user?.role||'',session?.workspace?.authorizationVersion??0,session?.workspace?.selectedDiscipline||''].join(':');
   return `${company}:${user}`;
 }
 function threadsKey(session){return `pd-assistant-threads-v1:${scopeOf(session)}`;}
@@ -27,7 +27,7 @@ function loadThreads(session){
   catch{return [];}
 }
 function saveThreads(session, threads){
-  try{localStorage.setItem(threadsKey(session), JSON.stringify(threads.slice(0,30)));}catch{/* soukromý režim */ }
+  try{localStorage.setItem(threadsKey(session), JSON.stringify(threads.slice(0,30).map(thread=>({...thread,items:(thread.items||[]).filter(item=>!item.transientRead)}))));}catch{/* soukromý režim */ }
 }
 function greeting(name){
   const hour = Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'numeric',hourCycle:'h23'}).format(new Date()));
@@ -504,6 +504,10 @@ function stage(thread){
   if(thread?.draftConcept?.kind==='protocol') return `<div class="assistant-empty-stage"><strong>Návrh je v rozhovoru</strong><p>${esc(protocolPlace(thread.draftConcept))}. Text, materiál a tlačítka Zahodit a Uložit jsou u poslední zprávy.</p><button type="button" data-back-chat>Zpět do rozhovoru</button></div>`;
   if(['defect','diary','followup','complete','photo','dictionary'].includes(thread?.draftConcept?.kind)) return noteStage(thread);
   if(thread?.draftConcept) return conceptStage(thread);
+  // Mobile automatically selects this tab after a card result. Render the
+  // latest result here too, rather than hiding it in the inactive chat panel.
+  const latest=[...(thread?.items||[])].reverse().find(item=>item.role==='assistant');
+  if(latest?.cards?.length)return '<div class="assistant-empty-stage"><strong>Výsledek</strong>'+latest.cards.map(cardView).join('')+'</div>';
   const opened = thread?.context?.jobTitle?`<p>Otevřeno ze zakázky „${esc(thread.context.jobTitle)}“${thread.context.customerName?' · '+esc(thread.context.customerName):''}. Protokol tím ještě nevznikl.</p>`:'<p>Po příkazu se tady otevře zákazník, zakázka, kalendář nebo koncept. Nic se neuloží bez potvrzení.</p>';
   return `<aside class="assistant-detail" hidden></aside><div class="assistant-empty-stage"><strong>Výsledek</strong>${opened}</div>`;
 }
@@ -886,10 +890,12 @@ async function loadDetail(card, api, paint){
       }
       runtime.detail = {card:{...card, title:item.name||card.title}, loading:false, record:{...item, categoryName:category?.name||'', priceLabel}, jobs:[], error:''};
     }else{
-      const customer = await api.db.request('/api/customers/'+encodeURIComponent(card.id));
+      // The assistant just resolved this ID against the server. When online,
+      // use the live single-record read instead of an older directory snapshot.
+      const customer = await api.db.request('/api/customers/'+encodeURIComponent(card.id),navigator.onLine?{headers:{}}:{});
       const jobs = await api.db.request('/api/jobs?state=active&q='+encodeURIComponent(String(card.title||'').slice(0,80)));
       if(runtime.detail?.card?.id!==card.id) return;
-      const list = (jobs.jobs||[]).filter(job=>job.customerId===card.id||(!job.customerId&&job.customerName===card.title));
+      const list = (jobs.jobs||[]).filter(job=>job.customerId===card.id);
       runtime.detail = {card:{...card, title:customer.customer?.name||card.title}, loading:false, record:customer.customer, jobs:list, error:''};
     }
   }catch(error){
@@ -966,11 +972,19 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     // The server explicitly identifies invalidated proposals after a revision.
     const invalidated=data.context?.invalidatedPendingId;
     if(invalidated)for(const item of thread.items||[])if(item.confirm?.id===invalidated)delete item.confirm;
-    push(session,'assistant', reply, {confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||(!confirmId&&!cancelId?data.context?.pendingId:null)||null}});
+    push(session,'assistant', reply, {transientRead:data.transientRead===true,confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||(!confirmId&&!cancelId?data.context?.pendingId:null)||null}});
     for(const part of data.parts||[])push(session,'assistant',part.reply||'',{confirm:part.confirm||null,cards:part.cards||[],context:thread.context});
     if(cancelId){discardConcept(current(),cancelId); persist(session);}
     else if(data.concept) adoptConcept(current(), data.concept);
-    if(!cancelId&&data.cards?.length&&!data.concept){runtime.mobileTab='result';runtime.resultFresh=true;}
+    if(!cancelId&&data.cards?.length&&!data.concept&&!thread.draftConcept){
+      runtime.detail=null;
+      runtime.mobileTab='result';runtime.resultFresh=true;
+      const one=data.cards.length===1?data.cards[0]:null;
+      if(one?.type==='customer'&&one.id===data.focusCustomerId&&!data.confirm)activate(one,false,api,paint);
+    }else if(data.customerLookup&&!data.concept&&!thread.draftConcept){
+      runtime.detail=null;
+      runtime.mobileTab='chat';runtime.resultFresh=false;
+    }
     if(data.mutated){clearConcept(current(),confirmId);if(data.importProgress&&data.confirm&&current()?.items?.length)current().items.at(-1).confirm=data.confirm;persist(session);api.onChanged?.(data.mutated);}
     if(confirmId&&data.continueImport===true&&data.importProgress&&!data.importProgress.done&&data.confirm?.id){
       // The first confirmation authorized this exact server-owned list. Stop

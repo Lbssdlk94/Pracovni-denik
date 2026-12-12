@@ -8,13 +8,14 @@ function setup(travel=false){
  const manager={user_id:'manager',role:'owner'},worker={user_id:'tech',role:'worker'};
  for(const m of [manager,worker])db.prepare('INSERT INTO members(user_id,email,name,role,created_at) VALUES(?,?,?,?,?)').run(m.user_id,m.user_id+'@example.test',m.user_id,m.role,now);
  db.prepare("INSERT INTO jobs(id,title,description,address,assigned_to,assigned_name,assigned_users,due_date,status,service_approval,discipline,created_at,updated_at,created_by,updated_by) VALUES('job','Test','','','tech','tech','[]','','planned','confirmed','garden',?,?,'manager','manager')").run(now,now);
- db.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES('s','tech','tech',?,?,'manual','manual',1,?,?)").run(base+8*hour,base+19*hour,now,now);
+ db.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES('s','tech','tech',?,?,'manual','manual',1,?,?)").run(base+8*hour,null,now,now);
  const interval=db.prepare("INSERT INTO job_time_intervals(id,job_id,user_id,user_name,kind,start_at,end_at,shift_id,created_by,created_at,updated_by,updated_at) VALUES(?,'job','tech','tech',?,?,?,'s','tech',?,'tech',?)");
- interval.run('w','work',base+8*hour,base+(travel?18.5:19)*hour,now,now);
- if(travel)interval.run('t','travel',base+18.5*hour,base+19*hour,now,now);
+ interval.run('w','work',base+8*hour,travel?base+18.5*hour:null,now,now);
+ if(travel)db.prepare("INSERT INTO job_time_intervals(id,job_id,user_id,user_name,kind,start_at,end_at,shift_id,created_by,created_at,updated_by,updated_at) VALUES('attendance-home-s',NULL,'tech','tech','other',?,?,'s','tech',?,'tech',?)").run(base+18.5*hour,base+19*hour,now,now);
+ db.prepare("UPDATE attendance_shifts SET end_at=?,end_mutation_id='end' WHERE id='s'").run(base+19*hour);
  const helpers={fail:(status,msg)=>{throw Object.assign(Error(msg),{status})},one:(d,q,...a)=>d.prepare(q).bind(...a).first(),json:x=>x,body:r=>r.json(),validId:v=>v,cleanText:v=>v};
  const call=(path='',body)=>handleAttendance(request('/api/attendance/corrections'+path,null,body?'POST':'GET',body),env,path?manager:worker,helpers,{});
- const propose=homeMinutes=>call('',{id:'fix',shiftId:'s',version:1,startAt:base+8*hour,endAt:base+17*hour,homeMinutes,reason:'Oprava'});
+ const propose=homeMinutes=>call('',{id:'fix',shiftId:'s',version:1,startAt:base+8*hour,endAt:base+17*hour,...(homeMinutes?{homeTripMinutes:homeMinutes}:{}),reason:'Oprava'});
  const rows=()=>db.prepare('SELECT kind,start_at,end_at FROM job_time_intervals ORDER BY start_at').all().map(r=>[r.kind,(r.start_at-base)/hour,(r.end_at-base)/hour]);
  return {call,propose,rows,db};
 }
@@ -26,7 +27,8 @@ for(const travel of [true,false])test('Oprava odchodu '+(travel?'přesune existu
  await assert.rejects(call('/fix/review',{decision:'approve',adjustActivities:true,repairToken:'stale'}),{status:409});
  assert.equal(rows().at(-1)[2],19);
  await call('/fix/review',{decision:'approve',adjustActivities:true,repairToken:preview.token});
- assert.deepEqual(rows(),[['work',8,16.5],['travel',16.5,17]]);
+ assert.deepEqual(rows(),[['work',8,16.5],['other',16.5,17]]);
+ assert.equal(db.prepare("SELECT job_id FROM job_time_intervals WHERE id='attendance-home-s'").get().job_id,null);
  assert.equal(db.prepare("SELECT status FROM attendance_corrections WHERE id='fix'").get().status,'approved');
 });
 test('Neplatné trvání a nulová cesta',async()=>{

@@ -69,7 +69,7 @@ test('A punch refreshes the overview even during a prior read and ignores its st
  const document={querySelector:key=>key==='#overview'?uiNode:null,addEventListener:()=>{},createElement:()=>({firstElementChild:{childNodes:[]}})};
  const blank=()=>'';
  const create=ui('overview-ui.js','createOverviewUI',{document,window,navigator:{onLine:true},URLSearchParams,
-  dashboardScope:()=> 'me',pragueToday:()=> '2026-12-01',compareWorkJobs:()=>0,
+  createFieldShiftUI:()=>({clear:()=>{},mount:()=>{}}),dashboardScope:()=> 'me',pragueToday:()=> '2026-12-01',compareWorkJobs:()=>0,
   navigationIcon:blank,icon:blank,workspaceFilterMarkup:blank,jobDayLabel:blank,
   dashboardMarkup:({data})=>data?.attendance?.label||''});
  const pending=[];
