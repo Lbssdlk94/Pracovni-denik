@@ -570,3 +570,27 @@ test('Google contacts browser callback needs no client header but retains owner 
   const preview=request('/api/google-contacts/oauth/callback?state=missing&code=invalid',people.owner);preview.headers.set('x-work-diary-preview-role','worker');assert.equal((await api(preview,e,context)).status,403);
  }finally{e.sqlite.close();}
 });
+
+test('assistant visible reads reapply the browser company and role access', async()=>{
+  const e=await setup();
+  const read=async(actor,discipline,phrase)=>{
+    const response=await api(request('/api/assistant',actor,'POST',{text:phrase},{'x-work-discipline':discipline}),e,context);
+    return {status:response.status,...await response.json()};
+  };
+  try{
+    e.sqlite.exec("UPDATE customers SET name='QA Irrigation Contact' WHERE id='irr'; UPDATE customers SET name='QA Garden Contact' WHERE id='green';");
+    const web=await api(request('/api/customers?discipline=irrigation',people.worker,'GET',undefined,{'x-work-discipline':'irrigation'}),e,context);
+    assert.equal(web.status,200);
+    const allowed=(await web.json()).customers.map(c=>c.name);
+    assert.ok(allowed.includes('QA Irrigation Contact'));
+    assert.ok(!allowed.includes('QA Garden Contact'));
+    const assistant=await read(people.worker,'irrigation','Ukaž adresář zákazníků');
+    assert.equal(assistant.status,200,JSON.stringify(assistant));
+    assert.match(assistant.reply,/QA Irrigation Contact/);
+    assert.doesNotMatch(assistant.reply,/QA Garden Contact/);
+    assert.equal(assistant.confirm,null);
+    assert.equal(assistant.mutated,null);
+    const denied=await read(people.worker,'garden','Ukaž adresář zákazníků');
+    assert.doesNotMatch(denied.reply||denied.error||'',/QA Garden Contact/);
+  }finally{e.sqlite.close();}
+});

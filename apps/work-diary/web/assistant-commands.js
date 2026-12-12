@@ -291,11 +291,12 @@ export function matchCatalogItem(name, items){
   if(matches.length>1) return {choices:matches.slice(0,4)};
   return {item:matches[0]};
 }
-export function planMaterialLines(lines, items){
+export function planMaterialLines(lines, items, resolveExisting){
   const resolved = [];
   for(const line of lines||[]){
     try{materialQuantity(line.quantity);}catch(error){return {error:error.message+' Nic jsem nepřidal.'};}
-    const found = matchCatalogItem(line.name, items);
+    const pinned=resolveExisting?.(line);
+    const found=pinned?{item:pinned}:matchCatalogItem(line.name,items);
     if(found.missing) return {error:`Položku „${line.name}“ v katalogu nevidím. Nic jsem nepřidal.`};
     if(found.choices) return {error:`„${line.name}“ sedí na víc položek: ${found.choices.map(item=>`${item.name} (${item.unit})`).join(', ')}. Upřesněte název. Nic jsem nepřidal.`};
     if(line.unit&&found.item.unit!==line.unit) return {error:`„${found.item.name}“ je v katalogu v jednotce ${found.item.unit}, ne ${line.unit}. Nic jsem nepřidal.`};

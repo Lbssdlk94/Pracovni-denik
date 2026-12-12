@@ -1,3 +1,4 @@
+import {visibleReadIntent,visibleRead} from './assistant-visible.js';
 import {flexibleDate, foldCzech, splitAssistantRequests, parseAssistantCommand, matchAssistantNames, interpretAssistant, assistantModeInfo, assistantSuggestions, ASSISTANT_PROVIDERS, KNOWLEDGE_KINDS, planMaterialLines, parseServiceDictation, reviseServiceDraft, annotateProtocolMaterials, serviceDraftQuestions, parseDictionaryCommand, applyAssistantDictionary, matchProtocolQuery} from '../web/assistant-commands.js';
 import {formatSelectionReply, selectionCards} from '../web/job-selection.js';
 import {readJobKinds} from './job-kinds.js';
@@ -22,7 +23,7 @@ import {handleSubscriptions} from './subscriptions.js';
 import {inquiryCommand} from './inquiries.js';
 import {assistantStock,assistantObligations} from './assistant-operations.js';
 import {officeScope} from './team-office.js';
-import {assistantLanguageRead,assistantLanguageDraft,assistantCreationFields,assistantLanguageModel} from './assistant-language.js';
+import {assistantLanguageRead,assistantLanguageDraft,assistantCreationFields,assistantLanguageModel,assistantCzechGuard,assistantCzechReadFocus,assistantCzechIntentGuard,assistantCzechReadAfterRefusal,assistantCsSpokenTimeSuffix} from './assistant-language.js';
 import {handleForms} from './forms.js';
 import {handleOfficeFinance} from './office-finance.js';
 import {handleMaterialCatalog} from './material-catalog.js';
@@ -173,13 +174,25 @@ async function assistantModernCatalog(env,m,h,company){
   return {error:'Katalog je příliš rozsáhlý. Použijte evidenci materiálu.'};
 }
 function assistantMaterialIdentity(query,items){
-  const year=String(query).match(/(?:katalog|rok|material)\s+(20\d{2})\b/i);
+  const year=String(query).match(/\b(?:(?:z|v)\s+)?(?:katalog(?:u|em)?|rok(?:u|em)?|materi[aá]l(?:u)?)\s+(20\d{2})\b/iu);
   const wanted=year?String(query).replace(year[0],'').trim():String(query).trim();
   const pool=items.filter(i=>i.active!==false&&(!year||i.catalogYear===Number(year[1])));
   const needle=foldCzech(wanted);
   const exact=pool.filter(i=>[i.name,i.sku,...(i.identifiers||[]).map(c=>c.value)].some(v=>v&&foldCzech(v)===needle));
   if(exact.length===1)return {item:exact[0]};
   if(exact.length>1)return {choices:exact.slice(0,8)};
+  if(/\d/.test(wanted)&&/^[\p{L}\d /_.-]{4,80}$/u.test(wanted)){
+   const compact=value=>foldCzech(value).replace(/[ /_.-]+/g,'');
+   const codes=pool.filter(i=>i.sku&&compact(i.sku)===compact(wanted));
+   if(codes.length===1)return {item:codes[0]};
+   if(codes.length>1)return {choices:codes.slice(0,8)};
+  }
+  // A partial product code can suggest variants, but must never choose
+  // a price (or consumable) from a partial code.
+  if(needle.length>=4){
+   const codeVariants=pool.filter(i=>i.sku&&foldCzech(i.sku).startsWith(needle+' '));
+   if(codeVariants.length)return {choices:codeVariants.slice(0,8)};
+  }
   const found=matchProtocolQuery(wanted,pool);
   if(found.choices?.length===1&&needle.split(' ').filter(t=>/^\d+$/.test(t)).every(t=>foldCzech(found.choices[0].name+' '+found.choices[0].sku).split(' ').includes(t)))return {item:found.choices[0]};
   return found;
@@ -202,7 +215,7 @@ function materialCards(items){
 }
 function reply(mode, text, extra={}){
   const info = assistantModeInfo(mode);
-  return {...(extra.parts?{parts:extra.parts}:{}),hasMore:extra.hasMore===true,job:extra.job||null,customer:extra.customer||null,mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], cards:extra.cards||[], concept:extra.concept||null, context:extra.context||null, confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:extra.unavailable===true||info.available!==true, ...(extra.importProgress?{importProgress:extra.importProgress,continueImport:extra.continueImport===true}: {})};
+  return {...(extra.parts?{parts:extra.parts}:{}),...(extra.focusCustomerId?{focusCustomerId:extra.focusCustomerId}:{}),...(extra.customerLookup?{customerLookup:true}:{}),...(extra.transientRead?{transientRead:true}:{}),hasMore:extra.hasMore===true,job:extra.job||null,customer:extra.customer||null,mode:info.id, modeLabel:info.label, modeNote:info.detail, available:info.available===true, reply:text, suggestions:extra.suggestions||[], cards:extra.cards||[], concept:extra.concept||null, context:extra.context||null, confirm:extra.confirm||null, mutated:extra.mutated||null, unavailable:extra.unavailable===true||info.available!==true, ...(extra.importProgress?{importProgress:extra.importProgress,continueImport:extra.continueImport===true}: {})};
 
 }
 async function assistantRate(env, m, h){
@@ -333,23 +346,41 @@ export async function handleAssistant(request, env, ctx, m, h){
   const today = pragueDate(new Date());
   const context = body.context&&typeof body.context==='object'&&!Array.isArray(body.context)?body.context:null;
   const rawText = typeof body.text==='string'?body.text:'';
+  // The explicit prohibition on sending is compatible with a draft-only
+  // protocol proposal. Strip only this exact suffix, and never broaden to
+  // other operations or accept a second action as part of the title.
+  const draftWithoutSend=rawText.match(/^((?:rozpracuj|vytvo[řr]|p[řr]iprav|zalo[žz]|nachystej)\s+(?:mi\s+)?(?:(?:n[aá]vrh|koncept)\s+)?servisn[ií](?:ho)?\s+protokol(?:u)?\s+(?:u|k|pro)\s+[^,;.!?]{2,100}),?\s+(?:ale\s+)?(?:nepos[ií]lej(?:\s+(?:ho|jej))?|bez odesl[aá]n[ií])[.!?]?$/iu);
+  const unsentProtocol=draftWithoutSend&&!context?.draftId&&!context?.plan&&!context?.protocol&&!assistantCzechGuard(draftWithoutSend[1])?assistantLanguageDraft(draftWithoutSend[1],today,context):null;
+  const draftOnly=unsentProtocol?.intent==='protocol.draft'?unsentProtocol:null;
+  const guard=draftOnly?null:assistantCzechGuard(rawText);
+  const readAfterRefusal=guard?.intent==='assistant.refuse'&&!context?.draftId?assistantCzechReadAfterRefusal(rawText,today,context):null;
+  if(guard&&!readAfterRefusal)return h.json(reply(mode,guard.params.reply,{context:{...context,readFocus:null}}));
+  const visible=!readAfterRefusal&&visibleReadIntent(rawText);
+  if(visible){
+    const answer=await visibleRead(visible,{context,features:h.features,read:h.readVisible,today});
+    return h.json(reply(mode,answer.reply,{context,transientRead:true}));
+  }
   const entries = await dictionaryEntries(env);
   const text = parseDictionaryCommand(rawText)?rawText:applyAssistantDictionary(rawText, entries);
   const kinds = await readJobKinds(env);
   let command = interpretAssistant(text,today,context,kinds);
   const operational=assistantOperationalCommand(rawText);
   if(operational&&['unknown','materials.stock','assistant.clarify'].includes(command.intent))command=operational;
-  const conversational=assistantLanguageDraft(rawText,today,context);
-  const natural=assistantLanguageRead(rawText,today,context);
+  const conversational=draftOnly||assistantLanguageDraft(rawText,today,context);
+  const readSynonym=assistantReadSynonym(rawText,today,context,kinds);
+  const natural=readSynonym||assistantLanguageRead(rawText,today,context);
   if(natural&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=natural;
-  if(conversational&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=conversational;
+  if(conversational&&(!['jobs.plan','jobs.multidayUnavailable'].includes(command.intent)||conversational.intent==='jobs.create'&&conversational.params.singleVisit===true&&conversational.params.startTime&&conversational.params.endTime||conversational.intent==='materials.add'&&conversational.params.explicitSingleLine===true)&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','jobs.visits','context.reset'].includes(command.intent))command=conversational;
   const learning=parseLearningCommand(typeof body.text==='string'?body.text:'',today);
   if(learning)command=learning;
   else if(command.intent==='unknown'&&!preview&&!body.context?.draftId){
     const learned=await lookupAlias(env,m,command.text);
     if(learned)command={...parseAssistantCommand(learned,today),text:command.text};
   }
-  const multiple=learning||conversational||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
+  if(readAfterRefusal)command=readAfterRefusal;
+  const intentGuard=assistantCzechIntentGuard(rawText,command);
+  if(intentGuard)return h.json(reply(mode,intentGuard.params.reply,{context:{...context,readFocus:null}}));
+  const multiple=readAfterRefusal||natural?.params?.compoundRead||learning||conversational||(context?.plan&&command.intent==='jobs.plan')||(context?.protocol&&command.intent==='protocol.report')?null:splitAssistantRequests(typeof body.text==='string'?body.text:'',today);
   if(multiple){
     if(context?.draftId)await resumeDraft(env,ctx,m,h,{intent:'clarify',params:{},text:''},context,today,preview);
     const answer=await runMultiple(env,ctx,m,h,multiple,today,preview);
@@ -370,7 +401,13 @@ export async function handleAssistant(request, env, ctx, m, h){
     answer.draftId=await storeDraft(env,m,kind,kind==='jobTitle'?{...params,dueDate:params.dueDate||(params.when==='tomorrow'?addDays(today,1):today)}:params);
   }
 
+  if(command.intent==='customers.search') answer.customerLookup=true;
+  const explicitCustomerOpen=/^(?:(?:prosim|rovnou) )?otevri(?: mi)? (?:zakaznickou )?(?:kartu|profil|detail|zakaznik[ay])\b/i.test(foldCzech(rawText));
+  if(explicitCustomerOpen&&command.intent==='customers.search'&&answer.customer?.id&&answer.cards?.length===1&&answer.cards[0].type==='customer'&&answer.cards[0].id===answer.customer.id&&!answer.confirm)
+    answer.focusCustomerId=answer.customer.id;
   if(!answer.context){if(answer.job?.id)answer.context={...context,jobId:answer.job.id,customerId:null};else if(answer.customer?.id)answer.context={...context,customerId:answer.customer.id,customerName:answer.customer.name,jobId:null};else if(command.intent==='context.reset'||command.intent==='clarify'||['jobs.search','customers.search'].includes(command.intent))answer.context={jobId:null,customerId:null};}
+  const readFocus=assistantCzechReadFocus(command);
+  if(readFocus||context?.readFocus&&command.intent!=='more')answer.context={...(answer.context||context),readFocus};
   if(answer.draftId)answer.context={...(answer.context||context),draftId:answer.draftId};
   else if(context?.draftId){
     const old=await ownEvent(env,context.draftId,m);
@@ -449,6 +486,20 @@ async function learningCommand(env,m,h,intent,params,today,options){
 // Explicit allowlists: no attendance punches, destructive requests, dependent
 // references or protocol writes are silently executed as part of a batch.
 const BATCH_READ=new Set(['jobs.today','jobs.tomorrow','jobs.upcoming','jobs.week','jobs.plannedServices','jobs.incomplete','jobs.search','jobs.history','jobs.hours','jobs.realizationHours','customers.waitingService','customers.search','customers.contact','customers.history','customers.tariffs','attendance.active','attendance.hours','attendance.report','attendance.check','attendance.corrections','materials.search','materials.quote','materials.shopping','materials.price','materials.readiness','jobs.materials','finance.job','finance.period','finance.fleet','finance.subscriptions']);
+// Both words are the same read instruction; keep the original spelling of
+// the subject. Consider only known read intents, never a legacy write parser.
+const SYNONYM_READ=new Set([...BATCH_READ,'jobs.selection','jobs.next','jobs.nextWeek','jobs.unplanned','jobs.personDay','jobs.crew','jobs.route','jobs.map','customers.serviceHistory','attendance.mine','materials.stock','obligations.list','inquiries.open','inquiries.count','inquiries.detail','inquiries.list','finance.cashflow','finance.receivables','finance.unbilled']);
+function assistantReadSynonym(raw,today,context,kinds){
+ const match=String(raw||'').trim().match(/^(?:pros[ií]m[, :]\s*)?(?:uka[žz]|najdi)\s+(.+)$/iu);
+ if(!match||splitAssistantRequests(raw,today)||/\b(?:a pak|potom|zaroven|a jeste (?:zaloz|vytvor|zapis|pridej|ukonci)|pokud|jestli|kdyby)\b/.test(foldCzech(match[1])))return null;
+ const subjects=['Ukaž '+match[1],'Najdi '+match[1]];
+ const readers=[value=>assistantLanguageRead(value,today,context),assistantOperationalCommand,value=>interpretAssistant(value,today,context,kinds)];
+ for(const read of readers)for(const value of subjects){
+   const command=read(value);
+   if(command&&SYNONYM_READ.has(command.intent))return {...command,text:raw,params:{...command.params,compoundRead:true}};
+ }
+ return null;
+}
 const BATCH_WRITE=new Set(['jobs.create','customers.create','jobs.reschedule','jobs.assign','jobs.update','customers.update','jobs.status','materials.add']);
 async function runMultiple(env,ctx,m,h,batch,today,preview){
  const invalid=reason=>({reply:reason+' Nic jsem nezměnil. Upřesněte požadavky samostatnými příkazy.'});
@@ -495,7 +546,7 @@ async function resumeDraft(env,ctx,m,h,command,context,today,preview){
   }
   if(row.action==='jobNatural'){
     const params=JSON.parse(row.payload);
-    let end=raw.match(/^(?:do |konec (?:v )?|skonci (?:v )?)?(\d{1,2})(?::(\d{2}))?\s*(?:hodin|hod|h)?$/iu);
+    let end=assistantCsSpokenTimeSuffix(raw).match(/^(?:do |konec (?:v )?|skonci (?:v )?)?(\d{1,2})(?::(\d{2}))?\s*(?:hodin|hod|h)?$/iu);
     const fields=assistantCreationFields(raw,today);
     const declarative=assistantLanguageDraft(raw,today,context);
     if(!fields&&!end&&declarative?.intent!=='jobs.create'&&['customers.search','customers.contact','customers.history','jobs.today','jobs.tomorrow','jobs.search','materials.search','materials.price','materials.stock','obligations.list'].includes(command.intent))return null;
@@ -560,6 +611,30 @@ async function correctDate(env,m,h,command,context,today,preview){
   return {reply:summary,job:{id:job.id,title:job.title},confirm:await propose(env,m,{intent:'jobs.reschedule',params:{jobId:job.id,dueDate}},summary)};
 }
 
+function assistantNameParts(value){
+ return foldCzech(value).split(' ').filter(Boolean).map(token=>{
+  const stem=nameStem(token);
+  return new Set([token,stem,
+   ...(/^jiri(?:ho|mu)$/.test(token)?['jiri']:[]),
+   ...(token.length>=4&&/[bcdfghjklmnpqrstvwxz][auy]$/.test(token)?[token.slice(0,-1)]:[]),
+   ...(Object.hasOwn({pavla:'pavel',pavlovi:'pavel',pavlem:'pavel'},token)?[{pavla:'pavel',pavlovi:'pavel',pavlem:'pavel'}[token]]:[]),
+   ...(/^[a-z]{3,}(?:eho|emu)$/.test(token)?[token.slice(0,-3)+'y']:[]),
+   ...(stem.length>=4&&/[bcdfghjklmnpqrstvwxz]e$/.test(stem)?[stem.slice(0,-1)]:[]),
+   ...(/^[a-z]{4,}(?:ovi|emu)$/.test(token)?[token.slice(0,-3)]:[]),
+   ...(/^[a-z]{4,}[bcdfghjklmnpqrstvwxz]u$/.test(token)?[token.slice(0,-1)]:[]),
+   ...(/e[kl]$/.test(stem)?[stem.replace(/e([kl])$/,'$1')]:[]),
+   ...(stem.length>=4&&/[bcdfghjklmnpqrstvwxz][ay]$/.test(stem)?[stem.slice(0,-1)]:[]),
+  ]);
+ });
+}
+function assistantGrammaticalNames(query,rows){
+ const wanted=assistantNameParts(query);
+ if(!wanted.length)return [];
+ return rows.filter(row=>{
+  const known=assistantNameParts(row.name);
+  return wanted.length<=known.length&&wanted.every((aliases,index)=>known.some(tokens=>[...aliases].some(alias=>tokens.has(alias))));
+ });
+}
 function assistantPersonMatches(query,people){
   const exact=people.filter(p=>foldCzech(p.name)===foldCzech(query));if(exact.length)return exact;
   const normal=foldCzech(query).split(' ').map(nameStem).join(' ');
@@ -567,7 +642,8 @@ function assistantPersonMatches(query,people){
   if(direct.length)return direct;
   const contracted=value=>foldCzech(value).replace(/e([kl])$/,'$1');
   const needle=contracted(normal);
-  return people.filter(p=>foldCzech(p.name).split(' ').some(token=>contracted(token)===needle));
+  const short=people.filter(p=>foldCzech(p.name).split(' ').some(token=>contracted(token)===needle));
+  return short.length?short:assistantGrammaticalNames(query,people);
 }
 async function assistantReviseCreation(env,m,h,row,params,today,preview){
   const answer=await createJob(env,m,h,params,today,addDays(today,1),{propose:true,preview,context:{}});
@@ -769,13 +845,14 @@ async function run(env, ctx, m, h, command, today, options){
   }
   if(intent==='jobs.next') return nextWork(env, m, h, params, today, options);
   if(intent==='navigation.address') return navigationAddress(env, m, h, params, today, options);
-  if(intent==='materials.stock') return assistantStock(env,m,h,params.query||'',options.preview);
+  if(intent==='materials.stock') return assistantStock(env,m,h,params.query||'',options.preview,params.vehicle);
   if(intent==='obligations.list') return assistantObligations(env,m,h,params.mode||'personal',options.preview);
   if(!options.propose&&intent==='import.customers') return applyCustomerImport(env, m, h, params);
   if(!options.propose&&intent==='import.materials') return applyMaterialImport(env, m, h, params);
   if(intent==='unknown') return {reply:'Tomuhle příkazu nerozumím. Můžete zkusit některou z dostupných akcí.', suggestions:assistantSuggestions()};
   if(intent==='more'){
-    let base = typeof options.context?.lastText==='string'?parseAssistantCommand(options.context.lastText, today):null;
+    const last=options.context?.lastText;
+    let base=typeof last==='string'?(assistantLanguageRead(last,today,null)||parseAssistantCommand(last,today)):null;
     if(base?.intent==='unknown'&&!options.preview){const learned=await lookupAlias(env,m,base.text);if(learned)base=parseAssistantCommand(learned,today);}
     if(!base||!LIST_INTENTS.has(base.intent)) return {reply:'Není nad čím pokračovat. Zadejte nejdřív příkaz, například „Co máme dnes za práci?".', suggestions:assistantSuggestions()};
     return run(env, ctx, m, h, base, today, {...options, context:{...(options.context||{}), page:pageOf(options)}});
@@ -848,7 +925,7 @@ async function run(env, ctx, m, h, command, today, options){
   if(intent==='customers.contact' && !params.query && options.context?.customerName) params.query = String(options.context.customerName).slice(0,160);
   if(intent==='customers.search'||intent==='customers.contact'||intent==='customers.history'||intent==='customers.tariffs') return customerIntent(env, m, h, intent, params, options);
   if(intent==='materials.quote'){
-    const catalog=await allAssistantMaterials(env,m,h);
+    const catalog=await assistantModernCatalog(env,m,h);
     if(catalog.error)return {reply:catalog.error};
     const plan=planMaterialLines(params.lines,catalog.items);
     if(plan.error)return {reply:plan.error};
@@ -888,7 +965,7 @@ async function findJobs(env, m, h, query){
   const result = await jobsGet(env,m,h,`/api/jobs?state=all${q}`);
   const error = blocked(result);
   if(error) return {error};
-  return {jobs:result.data.jobs||[]};
+  return {jobs:result.data.jobs||[], more:!!result.data.nextCursor};
 }
 
 function jobBody(job, patch){
@@ -1142,6 +1219,18 @@ async function unplannedJobs(env, m, h, params, today){
   const jobs=result.data.jobs||[],selection=result.data.selection||{total:jobs.length,customers:0,counts:{waiting:jobs.length}};
   return {reply:formatSelectionReply(jobs,{...selection,phase:'waiting',kindLabel:kind?.label||'zakázky',kinds}),cards:selectionCards(jobs,kinds)};
 }
+// Czech names used as read filters. Full exact name first, then only
+// inflected equivalents. Ambiguous names must still be disambiguated.
+function assistantReadPerson(query,people){
+ const direct=assistantPersonMatches(query,people);
+ if(direct.length)return direct;
+ const key=value=>nameStem(value).replace(/e([kl])$/,'$1').replace(/([a-z]{3,})[ay]$/,'$1');
+ const needle=foldCzech(query).split(' ').map(key);
+ return people.filter(person=>{
+  const candidate=foldCzech(person.name).split(' ').map(key);
+  return needle.length===candidate.length&&needle.every((part,index)=>part===candidate[index]);
+ });
+}
 async function personDay(env, m, h, params, today){
   const when = params.when==='tomorrow'?addDays(today,1):today;
   const person = String(params.person||'').trim();
@@ -1150,12 +1239,12 @@ async function personDay(env, m, h, params, today){
   if(manager(m)){
     const people = await attendanceGet(env, m, h, `/api/attendance?month=${when.slice(0,7)}&userId=all`);
     if(!people.ok) return {reply:blocked(people)||'Tým se nepodařilo načíst. Den jsem nevypsal.'};
-    const hits = (people.data.employees||[]).filter(item=>nearName(person, item.name));
+    const hits = assistantReadPerson(person,people.data.employees||[]);
     if(!hits.length) return {reply:`Pracovníka „${person}“ v týmu nevidím. Den jsem si nevymyslel.`};
     if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(item=>item.name).join(', ')+'. Upřesněte jméno.'};
     assignee = hits[0].id;
     who = hits[0].name;
-  }else if(nearName(person, m.name)){
+  }else if(assistantPersonMatches(person,[{name:m.name}]).length){
     assignee = m.user_id;
     who = m.name;
   }else return {reply:'Den kolegy vidí správce. Vám ukážu jen vlastní zakázky, když řeknete své jméno. Nic jsem si nevymyslel.'};
@@ -1230,9 +1319,17 @@ async function jobIntent(env, ctx, m, h, intent, params, today, tomorrow, option
     if(!params.query&&!params.from&&!params.dueDate&&!params.mine&&!params.person) return {reply:'Napište, jakou zakázku mám hledat.'};
     return {cards:jobCards(found.jobs.slice(page*8,page*8+8)),...listAnswer(`Zakázky pro „${params.query}“:\n`+lines(found.jobs, jobLine, 'Nic jsem nenašel.', page*8), found.jobs, page*8), ...(found.jobs.length===1&&page===0?{job:{id:found.jobs[0].id,title:found.jobs[0].title}}:{})};
   }
-  const picked = oneJob(found.jobs, params.query);
+  let candidates = found.jobs;
+  if(intent==='protocol.draft'){
+    const query = String(params.query||'').trim();
+    if(!query || query.length>100 || found.more) return {reply:'Napište přesný název zakázky. Nic jsem neuložil.'};
+    const normalized = value=>String(value||'').normalize('NFC').trim().toLocaleLowerCase('cs');
+    const exactTitles = candidates.filter(job=>normalized(job.title)===normalized(query));
+    if(exactTitles.length) candidates=exactTitles;
+  }
+  const picked = oneJob(candidates, params.query);
   if(picked.error) return {reply:picked.error};
-  if(picked.choices) return {reply:`Našel jsem víc zakázek. Upřesněte název:\n`+lines(picked.choices, jobLine, '')};
+  if(picked.choices) return {reply:`Našel jsem víc zakázek. Upřesněte název, zákazníka nebo termín:\n`+lines(picked.choices, jobLine, ''),cards:jobCards(picked.choices.slice(0,8))};
   const job = picked.job;
   if(intent==='jobs.history') return jobHistory(env, ctx, m, h, job);
   if(intent==='jobs.hours') return recordedJobHours(env, m, h, job, params.person);
@@ -1754,7 +1851,7 @@ async function commitComplete(env, m, h, params){
 
 async function protocolDraft(env, ctx, m, h, job, options){
   const modern=await assistantFormMaterials(env,m,h,job.id);
-  if(modern.modern)return {reply:'Tato zakázka používá společné výkazy a protokoly. Otevřete zakázku; podklady a fotografie jsou již předvyplněné.',cards:jobCards([job]),context:{jobId:job.id}};
+  if(modern.modern)return {reply:`Našel jsem zakázku „${job.title}“. Otevřete ji a přejděte na společný výkaz a protokol, kde jsou připravené podklady ze zakázky. Nový protokol jsem nezaložil ani neodeslal.`,cards:jobCards([job]),context:{jobId:job.id}};
   if(!writer(m)) return {reply:'Protokol může připravit pracovník nebo správce. Máte přístup jen ke čtení.'};
   if(options.preview) return {reply:'V náhledu role protokol neukládám.'};
   const summary = `Připravit rozpracovaný servisní protokol pro „${job.title}“? Údaje se doplní ze zakázky a protokol zůstane ke schválení, neodesílá se.`;
@@ -1946,7 +2043,9 @@ async function createJob(env, m, h, params, today, tomorrow, options){
     else {
       const existing=await allAssistantCustomers(env,m,h);
       if(existing.error) return {reply:existing.error};
-      const {matches}=matchAssistantNames(nameStem(params.customer||params.customerQuery),existing.rows);
+      const name=params.customer||params.customerQuery;
+      const checked=matchAssistantNames(foldCzech(name).split(' ').map(nameStem).join(' '),existing.rows);
+      const matches=checked.matches.length?checked.matches:assistantGrammaticalNames(name,existing.rows);
       if(matches.length!==1){
         if(matches.length>1&&options.propose&&!options.batch){
           const choices=matches.slice(0,10).map(c=>({id:c.id,name:c.name}));
@@ -2031,7 +2130,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
   let userId = m.user_id, userName = m.name;
   if(params.person){
     const employees = people.data.employees||[{id:m.user_id, name:m.name}];
-    const hits = employees.filter(person=>nearName(params.person, person.name));
+    const hits=assistantReadPerson(params.person,employees);
     if(!hits.length) return {reply:manager(m)?`Pracovníka „${params.person}“ v docházce nevidím.`:'Můžete zobrazit jen vlastní docházku.'};
     if(hits.length>1) return {reply:'Vyhovuje víc lidí: '+hits.map(person=>person.name).join(', ')+'.'};
     userId = hits[0].id; userName = hits[0].name;
@@ -2061,6 +2160,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
   }
   const label = period==='week'?'tento týden':period==='today'?'dnes':month;
   const caution = attendanceCaution(own, range, total);
+  const reviewNote=!range&&own.some(shift=>shift.endAt!=null&&shift.reviewState&&shift.reviewState!=='approved')?' Neschválené směny se do součtu nezapočítaly.':'';
   const sentence = `${userName}: ${attendanceHours(total)} (${label}).${caution}`;
   if(intent==='attendance.report'){
     if(range){
@@ -2091,15 +2191,15 @@ function customerCard(customer, contact){
   const base = `${customer.name}${cities?' · '+cities:''}${customer.email?' · '+customer.email:''}`;
   return contact?`${base}\n${phones}${addresses?'\n'+addresses:''}`:base;
 }
-async function customerResultCards(env, m, h, list){
+async function customerResultCards(env, m, h, list, matchedAddresses){
   const cards = [];
   for(const customer of list.slice(0,4)){
-    const address = (customer.addresses||[])[0]||{};
+    const address = matchedAddresses?.get(customer.id)||(customer.addresses||[])[0]||{};
     const place = [address.city, address.address].filter(Boolean).join(' · ');
     let active = null;
     if(on(h.features,'jobs')){
       const visits = await jobsGet(env, m, h, '/api/jobs?state=active&q='+encodeURIComponent(String(customer.name||'').slice(0,80)));
-      if(visits.ok) active = (visits.data.jobs||[]).filter(job=>job.customerId===customer.id||(!job.customerId && job.customerName===customer.name)).length;
+      if(visits.ok) active = (visits.data.jobs||[]).filter(job=>job.customerId===customer.id).length;
     }
     cards.push({type:'customer', id:customer.id, title:customer.name, subtitle:place, meta:(customer.disciplines||[]).filter(Boolean).join(', '), count:active, countLabel:jobCountLabel(active), openLabel:'Otevřít zákazníka'});
   }
@@ -2114,7 +2214,9 @@ async function customerIntent(env, m, h, intent, params, options={}){
   const error = blocked(result);
   if(error) return {reply:error};
   let list = params.current?(result.data.customer?[result.data.customer]:[]):result.data.customers||[];
-  if(query&&intent!=='customers.tariffs'&&(!/[@0-9]/.test(query)||result.data.nextCursor||!list.length)){
+  const wantedPlace = params.placeQuery ? foldCzech(params.placeQuery).split(' ').filter(token=>!['v','ve','ulice','ulici','ul'].includes(token)).join(' ') : '';
+  const matchedAddresses=new Map();
+  if(query&&intent!=='customers.tariffs'&&(params.placeQuery||!/[@0-9]/.test(query)||result.data.nextCursor||!list.length)){
     // Search only records returned by the normal permission-scoped API.
     let cursor = null, pageCount = 0, candidates = [];
     do {
@@ -2125,13 +2227,35 @@ async function customerIntent(env, m, h, intent, params, options={}){
       pageCount++;
     } while(cursor&&pageCount<20);
     if(cursor) return {reply:'Seznam zákazníků je příliš rozsáhlý. Zadejte přesnější jméno nebo kontakt.'};
-    const matched = matchAssistantNames(/^[\p{L} ]+$/u.test(query)?nameStem(query):query,candidates,customer=>[customer.name,customer.email,...(customer.phones||[]).map(x=>x.number),...(customer.addresses||[]).map(x=>[x.address,x.city].filter(Boolean).join(' '))]);
-    list = matched.matches;
-    if(!list.length&&matched.suggestions.length) return {reply:'Myslíte některého z těchto zákazníků?\n'+lines(matched.suggestions,c=>`• ${c.name}`,'')+'\nZadejte přesné jméno.'};
+    const normal=/^[p{L} '’-]+$/u.test(query)?foldCzech(query).split(' ').map(nameStem).join(' '):query;
+    const exact=candidates.filter(customer=>foldCzech(customer.name)===foldCzech(query));
+    if(params.placeQuery){
+      // A street can only narrow an independently matched name. Match all
+      // address evidence together, never across two addresses or contacts.
+      const names=exact.length?exact:assistantGrammaticalNames(query,candidates);
+      list=names.filter(customer=>{
+        const found=(customer.addresses||[]).find(a=>wantedPlace&&(' '+foldCzech([a.address,a.city].filter(Boolean).join(' '))+' ').includes(' '+wantedPlace+' '));
+        if(found)matchedAddresses.set(customer.id,found);
+        return !!found;
+      });
+      if(!list.length)return {reply:'Jméno a adresu jsem v dostupných záznamech nedokázal spojit. Upřesněte ulici, číslo domu nebo obec.'};
+    }else{
+      // Legacy free-text lookup may contain a name and a street without an
+      // explicit separator. Evaluate each saved address as a separate unit.
+      const variants=candidates.flatMap(customer=>{
+        const fields=[customer.name,customer.email,...(customer.phones||[]).map(x=>x.number)];
+        const addresses=customer.addresses||[];
+        return addresses.length?addresses.map(a=>({customer,fields:[...fields,[a.address,a.city].filter(Boolean).join(' ')]})):[{customer,fields}];
+      });
+      const matched=matchAssistantNames(normal,variants,item=>item.fields);
+      const unique=rows=>[...new Map(rows.map(({customer})=>[customer.id,customer])).values()];
+      list=exact.length?exact:matched.matches.length?unique(matched.matches):assistantGrammaticalNames(query,candidates);
+      if(!list.length&&matched.suggestions.length) return {reply:'Myslíte některého z těchto zákazníků?\n'+lines(unique(matched.suggestions),c=>`• ${c.name}`,'')+'\nZadejte přesné jméno.'};
+    }
   }
   if(!list.length) return {reply:`Zákazníka „${query}“ nevidím, nebo k němu nemáte přístup.`};
-  if(intent==='customers.search'){const page = pageOf(options);return {cards:await customerResultCards(env,m,h,list.slice(page*8,page*8+8)),...listAnswer((list.length===1?'Našel jsem 1 zákazníka.\n':'Zákazníci:\n')+lines(list, customer=>`• ${customerCard(customer,false)}`, '', page*8), list, page*8),...(list.length===1&&page===0?{customer:{id:list[0].id,name:list[0].name}}:{})};}
-  if(list.length>1&&intent!=='customers.tariffs') return {reply:'Vyhovuje víc zákazníků:\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '')};
+  if(intent==='customers.search'){const page = pageOf(options);return {cards:await customerResultCards(env,m,h,list.slice(page*8,page*8+8),matchedAddresses),...listAnswer((list.length===1?'Našel jsem 1 zákazníka.\n':'Našel jsem víc zákazníků. Kterého máte na mysli?\n')+lines(list, customer=>`• ${customerCard(customer,false)}`, '', page*8), list, page*8),...(list.length===1&&page===0?{customer:{id:list[0].id,name:list[0].name}}:{})};}
+  if(list.length>1&&intent!=='customers.tariffs') return {reply:'Vyhovuje víc zákazníků. Kterého máte na mysli?\n'+lines(list, customer=>`• ${customerCard(customer,false)}`, '')};
   const customer = list[0];
   if(intent==='customers.contact') return {reply:customerCard(customer, true),customer:{id:customer.id,name:customer.name},context:{customerId:customer.id,customerName:customer.name},cards:await customerResultCards(env,m,h,[customer])};
   if(intent==='customers.history'){
@@ -2237,9 +2361,15 @@ async function materialCommand(env, ctx, m, h, intent, params, today, tomorrow, 
   if(modern.modern&&!internal)return {reply:'Společný výkaz není rozepsaný nebo má potvrzenou spotřebu. Materiál upravte přímo ve výkazu. Nic jsem nezměnil.'};
   const catalog = modern.modern?await assistantModernCatalog(env,m,h,picked.job.discipline):await allAssistantMaterials(env,m,h);
   if(catalog.error) return {reply:catalog.error};
-  const plan = planMaterialLines(params.lines, catalog.items);
-  if(plan.error) return {reply:plan.error};
-  const existing = existingMaterials;
+  const existing=existingMaterials;
+  const reportLines=params.lines.map(line=>({...line,name:line.name.replace(/\s+(?:o prumeru|s prumerem|o velikosti|v rozmeru)\s+(?=\d)/g,' ')}));
+  const plan=planMaterialLines(reportLines,catalog.items,line=>{
+    const query=foldCzech(line.name);
+    const exactExisting=catalog.items.filter(i=>i.active!==false&&(foldCzech(i.sku)===query||foldCzech(i.name)===query)&&existing.some(r=>r.itemId===i.id));
+    if(exactExisting.length===1)return exactExisting[0];
+    return null;
+  });
+  if(plan.error)return {reply:plan.error};
   const preview = plan.lines.map(line=>{
     const previous = existing.find(item=>item.itemId===line.itemId);
     const quantity = previous?Math.round((previous.quantity+line.quantity)*1000)/1000:line.quantity;

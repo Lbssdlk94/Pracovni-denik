@@ -32,14 +32,14 @@ async function assistantOpsCatalogLookup(env,m,h,query,company){
   items.push(...(response.data.items||[]));
   cursor=response.data.nextCursor;
   if(!cursor){
-   const exact=items.filter(i=>i.active!==false&&(foldCzech(i.name)===foldCzech(query)||i.sku&&foldCzech(i.sku)===foldCzech(query)));
+   const key=foldCzech(query),exact=items.filter(i=>i.active!==false&&(foldCzech(i.name)===key||i.sku&&foldCzech(i.sku)===key||/^r van \d+$/.test(key)&&foldCzech(i.name).endsWith(' '+key)));
    return exact.length===1?{item:exact[0]}:exact.length>1?{choices:exact.slice(0,6)}:matchProtocolQuery(query,items);
   }
  }
  return {error:'Katalog je příliš rozsáhlý. Použijte evidenci materiálu.'};
 }
 const assistantOpsNumber=n=>Number(n).toLocaleString('cs-CZ',{maximumFractionDigits:3});
-export async function assistantStock(env,m,h,query,preview){
+export async function assistantStock(env,m,h,query,preview,vehicle){
  if(preview||!['owner','administrator','admin','worker'].includes(m.role))return {reply:'Skladový přehled není v této roli dostupný.'};
  if(!featureEnabled('materials',h.features))return {reply:'Materiál je v nastavení firmy vypnutý.'};
  if(!String(query||'').trim())return {reply:'O kterou položku jde? Název ani množství jsem si nevymyslel.'};
@@ -49,6 +49,22 @@ export async function assistantStock(env,m,h,query,preview){
  if(found.choices)return {reply:'Název odpovídá více položkám. Vyberte přesný název nebo kód SKU.\n'+found.choices.map(i=>'• '+i.name+(i.sku?' ('+i.sku+')':'')).join('\n')};
  if(!found.item)return {reply:'Položku v dostupném katalogu nevidím. Množství si nevymýšlím.'};
  const item=found.item,db=stockDB(env);
+ if(vehicle==='assigned'){
+  const own=await stockRows(db,`SELECT w.name,v.name vehicle_name,b.quantity_milli,b.unit balance_unit,p.unlimited,p.unit setting_unit
+    FROM stock_warehouses w JOIN vehicles v ON v.id=w.vehicle_id AND v.archived_at IS NULL
+    JOIN vehicle_drivers d ON d.vehicle_id=v.id AND d.user_id=? AND d.enabled=1
+    LEFT JOIN stock_balances b ON b.warehouse_id=w.id AND b.item_id=?
+    LEFT JOIN stock_item_settings p ON p.warehouse_id=w.id AND p.item_id=?
+    WHERE w.active=1 AND w.kind='vehicle' AND (?='all' OR w.discipline IN (?,'both'))
+    AND EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND ${stockScopeSQL()})
+    ORDER BY w.id LIMIT 2`,m.user_id,item.id,item.id,company,company,m.user_id);
+  if(!await assistantOpsSameActor(env,m))return {reply:'Oprávnění se změnila. Obnovte přihlášení.'};
+  if(own.length!==1)return {reply:'Nevidím jednoznačný dostupný sklad vašeho přiřazeného vozidla. Ukažte prosím konkrétní sklad v aplikaci; množství z jiného skladu nepoužiju.'};
+  const row=own[0],unit=row.balance_unit||row.setting_unit||item.unit||'';
+  const amount=row.unlimited?'neomezený stav':row.quantity_milli==null?'množství není evidováno':assistantOpsNumber(row.quantity_milli/1000)+' '+unit;
+  return {reply:'Sklad vozidla '+row.vehicle_name+' ('+row.name+'): '+item.name+' — '+amount+'. Jde o evidovaný stav.'};
+ }
+
  // The existing warehouse scope is evaluated in the database against the live
  // actor. No stock GET handler is invoked because it can refresh stock alerts.
  const rows=await stockRows(db,`SELECT w.name,b.quantity_milli,b.unit balance_unit,p.unlimited,p.unit setting_unit
