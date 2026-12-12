@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const workerPath=process.argv[2]||'dist/server/index.js',installation='inst-field-crews-test';
 const people={
  owner:{id:'field-owner',role:'owner'},a:{id:'field-driver-a',role:'worker'},b:{id:'field-passenger',role:'worker'},
- c:{id:'field-driver-b',role:'worker'},absent:{id:'field-absent',role:'worker'},reader:{id:'field-reader',role:'reader'}
+ c:{id:'field-administrator',role:'administrator'},absent:{id:'field-admin',role:'admin'},reader:{id:'field-reader',role:'reader'}
 };
 for(const p of Object.values(people))p.email=p.id+'@example.invalid';
 const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
@@ -85,6 +85,24 @@ try{
    assert.equal(updated.record.status,'approved');
    const available=await call(owner,'/api/team-office/availability?from='+otherDay+'&to='+otherDay);
    assert.equal(available.absences.find(r=>r.id===doc.id).label,'Nepřítomnost');
+   // Every real role can submit its own leave. The worker did so above.
+   for(const [person,page] of [[owner,manager],[c,await phone(c,1280)],[absent,await phone(absent,360)],[reader,await phone(reader,360)]]){
+    if(!(await page.locator('#attendance').count())){
+     const nav=page.getByRole('button',{name:'Docházka',exact:true}).filter({visible:true}).first();
+     if(!await nav.isVisible()&&await page.locator('[data-mobile-more]').isVisible())await page.locator('[data-mobile-more]').click();
+     await nav.click({timeout:8000});
+    }
+    await page.getByRole('button',{name:'Požádat o volno',exact:true}).click();
+    const ownForm=page.locator('[data-office-dialog]');
+    await ownForm.locator('[name=type]').selectOption('unpaid');
+    await ownForm.getByRole('button',{name:'Odeslat',exact:true}).click();
+    await ownForm.waitFor({state:'hidden',timeout:10000});
+    const rows=(await call(person,'/api/team-office?kind=leave')).records;
+    const own=rows.find(r=>r.ownerId===person.id&&r.data.type==='unpaid');
+    assert.ok(own,person.role+' own request missing');
+    assert.equal(own.status,'pending');
+   }
+   console.log('PASS all five actual roles: own leave form submits pending records.');
    assert.deepEqual(errors,[]);
    console.log('PASS 360 px worker form and manager approval in isolated Worker/D1. Sickness uses dates, doctor time interval; shared planner keeps the reason private.');
   }finally{await Promise.all(contexts.map(c=>c.close()));await browser.close();await new Promise(r=>server.close(r));}

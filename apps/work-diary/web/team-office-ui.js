@@ -114,7 +114,7 @@ export function createTeamOfficeUI({db,getSession,esc,showModal,modal,toast,onJo
  }
  window.addEventListener('offline',()=>{clear(false);if(document.querySelector('#'+rootId))paint();});window.addEventListener('online',()=>{if(document.querySelector('#'+rootId))refresh();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){clear(false);paint();}else if(document.querySelector('#'+rootId))refresh();});
- async function requestLeave(){safe();if(context!=='attendance'||manager()||preview())return;const who=scope();if(!navigator.onLine)throw Error('Žádost o volno odešlete s připojením k internetu.');if(!options)await refresh();if(who!==scope())return;if(!options)throw Error(error||'Žádosti se nepodařilo načíst. Obnovte přehled.');if(document.querySelector('#'+rootId))editor();}
+ async function requestLeave(){safe();if(context!=='attendance'||!getSession()?.user||preview())return;const who=scope();if(!navigator.onLine)throw Error('Žádost o volno odešlete s připojením k internetu.');if(!options)await refresh();if(who!==scope())return;if(!options)throw Error(error||'Žádosti se nepodařilo načíst. Obnovte přehled.');if(document.querySelector('#'+rootId))editor();}
  async function openReceiptForJob(jobId,{onReturn=null}={}){
   safe();if(context!=='office'||preview()||!writer())throw Error('Účtenky zakázky nejsou v této roli dostupné.');
   if(!navigator.onLine)throw Error('Účtenky zakázky otevřete s internetem.');
