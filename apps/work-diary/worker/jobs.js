@@ -252,7 +252,20 @@ export async function handleJobs(request,env,m,h){
   if(m._workspace&&linked.some(d=>d.discipline!==discipline))fail(400,'Zakázka a závada musí patřit stejnému oboru.');
   if(linked.some(d=>d.garden_id!==gardenId))fail(400,'Zakázka už řeší závady jiné zahrady. Zahradu nelze změnit.');
   const defectIds=b.defectIds===undefined?[]:b.defectIds;if(!Array.isArray(defectIds)||defectIds.length>100||new Set(defectIds).size!==defectIds.length)fail(400,'Vyberte nejvýše 100 závad.');
-  for(const did of defectIds){validId(did);if(m._workspace&&!await one(env.DB,'SELECT id FROM garden_defects WHERE id=? AND discipline=?',did,discipline))fail(400,'Závada musí patřit oboru zakázky.');if(!await one(env.DB,"SELECT id FROM garden_defects WHERE id=? AND garden_id=? AND (status<>'resolved' OR EXISTS(SELECT 1 FROM garden_defect_jobs WHERE defect_id=? AND job_id=?))",did,gardenId,did,id))fail(400,'Závada musí patřit vybrané zahradě a být otevřená.');}
+  if(defectIds.length){
+   for(const did of defectIds)validId(did);
+   const defects=await all(env.DB,`SELECT d.id,d.discipline,
+    (d.garden_id=? AND (d.status<>'resolved' OR EXISTS(
+      SELECT 1 FROM garden_defect_jobs l WHERE l.defect_id=d.id AND l.job_id=?
+    ))) AS eligible
+    FROM garden_defects d WHERE d.id IN (SELECT value FROM json_each(?))`,gardenId,id,JSON.stringify(defectIds));
+   const byId=new Map(defects.map(d=>[d.id,d]));
+   for(const did of defectIds){
+    const defect=byId.get(did);
+    if(m._workspace&&(!defect||defect.discipline!==discipline))fail(400,'Závada musí patřit oboru zakázky.');
+    if(!defect?.eligible)fail(400,'Závada musí patřit vybrané zahradě a být otevřená.');
+   }
+  }
   const linkOperation=crypto.randomUUID(),jobStatements=[],queue=(db,sql,...args)=>{const stmt=db.prepare(sql).bind(...args);jobStatements.push(stmt);return null;};
   const targets="(?='' OR EXISTS(SELECT 1 FROM members target WHERE target.user_id=?)) AND (? IS NULL OR EXISTS(SELECT 1 FROM gardens g WHERE g.id=? AND g.deleted=0)) AND (? IS NULL OR EXISTS(SELECT 1 FROM customers c WHERE c.id=? AND (c.deleted=0 OR c.id=?)))";
   const planGate=inspection?' AND EXISTS(SELECT 1 FROM settings WHERE key=\'job-planner-revision\' AND version=?)':'',planArgs=inspection?[inspection.revision]:[];let result;

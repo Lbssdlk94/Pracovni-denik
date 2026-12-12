@@ -428,7 +428,19 @@ async function workspaceRawApi(request,env,ctx){
       if(!result.meta.changes)fail(409,'Zahradu nebo zákazníka mezitím změnil kolega. Obnovte přehled a ověřte oprávnění.');return json({garden:garden(await one(env.DB,'SELECT * FROM gardens WHERE id=?',id))});
     }
     if(path==='/api/gardens/address-from-position'&&method==='POST'){checkWrite(m);return await addressFromPosition(request,env);}
-    if(path==='/api/gardens'&&method==='GET'){const {features}=await featureSettingsOnce(),rows=await all(env.DB,'SELECT gardens.*,garden_geocodes.address AS geocode_address,garden_geocodes.candidates AS geocode_candidates,garden_geocodes.checked_at AS geocode_checked_at FROM gardens LEFT JOIN garden_geocodes ON garden_geocodes.garden_id=gardens.id WHERE gardens.deleted=0 AND '+workspaceGardenScope('gardens')+' ORDER BY gardens.name COLLATE NOCASE',m.user_id);const selected=m._workspace&&url.searchParams.get('discipline');let visible=rows;if(selected&&selected!=='all'){const ids=new Set((await all(env.DB,'SELECT g.id FROM gardens g WHERE (g.customer_id IS NOT NULL AND EXISTS(SELECT 1 FROM customer_disciplines c WHERE c.customer_id=g.customer_id AND c.discipline=?)) OR (g.customer_id IS NULL AND EXISTS(SELECT 1 FROM garden_disciplines d WHERE d.garden_id=g.id AND d.discipline=?))',selected,selected)).map(g=>g.id));visible=rows.filter(g=>ids.has(g.id));}return json({gardens:(await gardenAddressLinks(env,m,visible,{all,features})).map(garden)});}
+    if(path==='/api/gardens'&&method==='GET'){
+      const {features}=await featureSettingsOnce(),selected=m._workspace&&url.searchParams.get('discipline');
+      const filter=selected&&selected!=='all';
+      const disciplineSql=filter?` AND (
+        (gardens.customer_id IS NOT NULL AND EXISTS(SELECT 1 FROM customer_disciplines c WHERE c.customer_id=gardens.customer_id AND c.discipline=?))
+        OR (gardens.customer_id IS NULL AND EXISTS(SELECT 1 FROM garden_disciplines d WHERE d.garden_id=gardens.id AND d.discipline=?))
+      )`:'';
+      const rows=await all(env.DB,`SELECT gardens.*,garden_geocodes.address AS geocode_address,garden_geocodes.candidates AS geocode_candidates,garden_geocodes.checked_at AS geocode_checked_at
+        FROM gardens LEFT JOIN garden_geocodes ON garden_geocodes.garden_id=gardens.id
+        WHERE gardens.deleted=0 AND ${workspaceGardenScope('gardens')}${disciplineSql}
+        ORDER BY gardens.name COLLATE NOCASE`,m.user_id,...(filter?[selected,selected]:[]));
+      return json({gardens:(await gardenAddressLinks(env,m,rows,{all,features})).map(garden)});
+    }
     if(path==='/api/gardens'&&method==='POST'){
       checkWrite(m);const b=await body(request,10_000),id=validId(b.id),name=cleanText(b.name,100,true),address=cleanText(b.address,500),notes=cleanText(b.notes,2000),pumpType=cleanText(b.pumpType??'',160),now=Date.now(),old=await one(env.DB,'SELECT * FROM gardens WHERE id=?',id),{features}=await featureSettingsOnce();
       const creationDiscipline=workspaceWriteDiscipline(m,b,null,fail),storedNotes=m._workspace&&creationDiscipline==='garden'?'':notes;

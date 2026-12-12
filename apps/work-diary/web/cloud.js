@@ -167,10 +167,31 @@ export async function gardenDeletionPreview(id){if(!navigator.onLine)throw new E
 export async function deleteGarden(preview,mode){if(!navigator.onLine)throw new Error('Zahradu mažte s připojením k internetu.');const id=preview.garden.id;await gardenDeletionPreview(id);const result=await request('/api/gardens/'+encodeURIComponent(id),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({version:preview.garden.version,shafts:preview.shafts,services:preview.services,mode})});for(const s of await cachedServices(id))if(!s._pending)await changeService(s.id,()=>null);await store('settings','readwrite',s=>{s.delete('plan:'+id);s.delete('blowout:'+id);const cursor=s.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;if(String(c.key).startsWith('blowout-photo:'+id+':'))c.delete();c.continue();};});await setting('gardens',(await cachedGardens()).filter(g=>g.id!==id));for(const r of await getRecords())if(r.gardenId===id&&!r._pending){if(mode==='keep-shafts')await put({...r,gardenId:null,version:r.version+1,_needsRefresh:true});else await remove(r.id);}try{await getGardens();await refreshRecords();}catch{}return result;}
 export const pendingServices=async()=>(await allServices()).filter(s=>s._pending);
 export async function movePendingService(id,gardenId,newId){const value=await serviceGet(id);if(!value?._pending)throw new Error('Tento záznam už nečeká na sdílení.');const saved=await saveService(gardenId,{...value,id:newId,version:0});await changeService(id,()=>null);return saved;}
-export async function saveGarden(value){const data=await request('/api/gardens'+(value.version?'/'+encodeURIComponent(value.id):''),{method:value.version?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(value)});await getGardens();return data.garden;}
-export async function uploadPlan(garden,file){const form=new FormData();form.append('version',String(garden.version));form.append('plan',file,file.name||garden.plan?.name||'plan.pdf');const data=await request('/api/gardens/'+encodeURIComponent(garden.id)+'/plan',{method:'PUT',body:form});await setting('plan:'+garden.id,{version:data.garden.plan.version,blob:new Blob([file],{type:data.garden.plan.type})});await getGardens();return data.garden;}
-export async function savePlanMarkers(garden,markers){if(!navigator.onLine)throw new Error('Uložení značek v plánu vyžaduje internet.');const data=await request('/api/gardens/'+encodeURIComponent(garden.id)+'/plan-markers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({version:garden.version,planVersion:garden.plan.version,markers})});await getGardens();return data.garden;}
-export async function restorePlanMarkers(gardens){requireLiveRole();for(const g of gardens){if(!g.plan?.markers?.length)continue;const current=(await getGardens()).find(v=>v.id===g.id);if(current?.plan?.type.startsWith('image/'))await savePlanMarkers(current,g.plan.markers);}}
+export async function saveGarden(value,{refresh=true}={}){const data=await request('/api/gardens'+(value.version?'/'+encodeURIComponent(value.id):''),{method:value.version?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(value)});if(refresh)await getGardens();return data.garden;}
+export async function uploadPlan(garden,file,{refresh=true}={}){const form=new FormData();form.append('version',String(garden.version));form.append('plan',file,file.name||garden.plan?.name||'plan.pdf');const data=await request('/api/gardens/'+encodeURIComponent(garden.id)+'/plan',{method:'PUT',body:form});await setting('plan:'+garden.id,{version:data.garden.plan.version,blob:new Blob([file],{type:data.garden.plan.type})});if(refresh)await getGardens();return data.garden;}
+export async function savePlanMarkers(garden,markers,{refresh=true}={}){if(!navigator.onLine)throw new Error('Uložení značek v plánu vyžaduje internet.');const data=await request('/api/gardens/'+encodeURIComponent(garden.id)+'/plan-markers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({version:garden.version,planVersion:garden.plan.version,markers})});if(refresh)await getGardens();return data.garden;}
+// Keep version checks on every write. Avoid rereading the full directory per row.
+async function restoreGardenBatch(gardens,write){
+ requireLiveRole();
+ if(!gardens.length)return;
+ const current=new Map((await getGardens({direct:true})).map(g=>[g.id,g]));
+ try{
+  for(const g of gardens){
+   const saved=await write(g,current.get(g.id));
+   if(saved)current.set(saved.id,saved);
+  }
+ }catch(error){
+  // A plan may fail after its garden has already been saved.
+  await getGardens({direct:true}).catch(()=>{});
+  throw error;
+ }
+ await getGardens({direct:true});
+}
+export async function restorePlanMarkers(gardens){
+ return restoreGardenBatch(gardens.filter(g=>g.plan?.markers?.length),async(g,current)=>{
+  if(current?.plan?.type.startsWith('image/'))return savePlanMarkers(current,g.plan.markers,{refresh:false});
+ });
+}
 export async function getPlan(garden){const cached=await getSetting('plan:'+garden.id);if(cached?.version===garden.plan?.version)return cached.blob;const response=await fetch('/api/gardens/'+encodeURIComponent(garden.id)+'/plan',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new Error('Plán nelze načíst. Připojte se k internetu a ověřte svůj přístup.');const blob=await response.blob();await setting('plan:'+garden.id,{version:garden.plan.version,blob});return blob;}
 
 const servicePath=gardenId=>'/api/gardens/'+encodeURIComponent(gardenId)+'/services';
@@ -195,7 +216,14 @@ export async function discardService(gardenId,id){requireLiveRole();let remote;i
 export async function deleteService(gardenId,value){if(!navigator.onLine)throw new Error('Servisní záznamy mažte po připojení k internetu.');const local=await serviceGet(value.id);if(local?._pending)throw new Error('Nejdříve sdílejte nebo vyřešte místní změny tohoto servisu.');await request(servicePath(gardenId)+'/'+encodeURIComponent(value.id),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({version:value.version})});await changeService(value.id,()=>null);}
 export async function restoreServices(gardens){requireLiveRole();for(const g of gardens){const existing=await getServices(g.id);for(const s of g.services||[]){const old=existing.find(r=>r.id===s.id);if(old?._pending)throw new Error('Nejdříve sdílejte nebo vyřešte místní servisní změny, potom obnovte zálohu.');await saveService(g.id,{...s,version:old?.version||0});}}}
 export async function servicesForBackup(gardenId){if(navigator.onLine)return getServices(gardenId);if(!await getSetting('serviceLoaded:'+gardenId)&&!await getSetting('services:'+gardenId))throw new Error('Pro úplnou zálohu připojte internet. Servis této zahrady ještě nebyl načten.');return cachedServices(gardenId);}
-export async function restoreGardens(gardens){requireLiveRole();for(const g of gardens){const existing=(await getGardens()).find(v=>v.id===g.id);let saved=await saveGarden({id:g.id,name:g.name,address:g.address,notes:g.notes,...(Object.hasOwn(g,'pumpType')?{pumpType:g.pumpType}:{}),version:existing?.version});if(g.plan?.data){const file=new File([await(await fetch(g.plan.data)).blob()],g.plan.name,{type:g.plan.type});await uploadPlan(saved,file);}}}
+export async function restoreGardens(gardens){
+ return restoreGardenBatch(gardens,async(g,existing)=>{
+  const saved=await saveGarden({id:g.id,name:g.name,address:g.address,notes:g.notes,...(Object.hasOwn(g,'pumpType')?{pumpType:g.pumpType}:{}),version:existing?.version},{refresh:false});
+  if(!g.plan?.data)return saved;
+  const file=new File([await(await fetch(g.plan.data)).blob()],g.plan.name,{type:g.plan.type});
+  return uploadPlan(saved,file,{refresh:false});
+ });
+}
 export async function restoreBackup(records,zones){requireLiveRole();await saveZones(zones);for(const r of records){const existing=await get(r.id);await saveRecord({...r,version:existing?.version||0,imageVersion:undefined});}}
 
 const blowoutPath=id=>'/api/gardens/'+encodeURIComponent(id)+'/blowout';
