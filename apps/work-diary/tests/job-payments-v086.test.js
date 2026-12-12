@@ -98,10 +98,17 @@ test('Actual authenticated worker route records payments without permitting anon
  try{
   const good=async p=>{const r=await p;assert.equal(r.status,200,await r.clone().text());return r.json();};
   await good(call('/api/me'));for(const role of ['worker','reader']){await good(call('/api/invitations',people.owner,'POST',{email:people[role].email,role}));await good(call('/api/me',people[role]));}
-  await good(call('/api/jobs/pay-job',people.owner,'PUT',{version:0,title:'Test evidence',assignedTo:people.worker.id,status:'planned'}));
+  await good(call('/api/jobs/pay-job',people.owner,'PUT',{version:0,title:'Test evidence',assignedTo:people.worker.id,assignedTos:[people.worker.id,people.reader.id],status:'planned'}));
+  await good(call('/api/jobs/pay-job',people.reader));
   const p={operationId:'route-payment',jobId:'pay-job',payments:[{method:'cash',amountMinor:15000,date}]};
   const r=await good(call('/api/job-payments',people.worker,'POST',p));assert.equal(r.summary.paidMinor,15000);assert.equal(r.items[0].method,'cash');
   assert.equal((await call('/api/job-payments?jobId=pay-job',people.reader)).status,403);
+  const denied=await call('/api/job-payments',people.reader,'POST',{...p,operationId:'reader-payment'});
+  assert.equal(denied.status,403);
+  const after=await good(call('/api/job-payments?jobId=pay-job'));
+  assert.equal(after.summary.paidMinor,15000);
+  assert.equal(after.items.length,1);
+  assert.equal(after.items[0].id,r.items[0].id);
   assert.equal((await call('/api/job-payments?jobId=pay-job',null)).status,401);
  }finally{env.sqlite.close();globalThis.fetch=fetchOriginal;}
 });
