@@ -8,7 +8,16 @@ function assistantLanguageMonth(text,today){
   const existing=parseAssistantCommand('Ukaž finanční přehled '+text,today).params?.month;
   return /^20\d{2}-\d{2}$/.test(existing||'')?existing:today.slice(0,7);
 }
-function assistantLanguageRead(raw,today,context){
+function assistantHoursRange(s,today,parsed){
+  const known=parsed?.intent==='attendance.hours'?parsed.params:null;
+  if(/\b(?:minul|predchoz)\w* tyd(?:en|n\w*)\b/.test(s))return {period:'lastWeek'};
+  if(/\b(?:tento tyden|tenhle tyden|tomto tydnu|tomto tydne|za tyden)\b/.test(s))return {period:'week'};
+  if(/\bvcera\b/.test(s))return {period:'yesterday'};
+  if(/\bdnes\w*\b/.test(s))return {period:'today'};
+  if(known?.period&&known.period!=='month')return {period:known.period};
+  return {period:'month',month:known?.month||assistantLanguageMonth(s,today)};
+}
+function assistantLanguageRead(raw,today,context,parsed){
   const s=assistantLanguageFold(raw),ret=(id,params={})=>assistantLanguageCommand(id,params,raw);
   // Do not reinterpret mixed/negated/hypothetical commands as a read or write.
   if(!s||s.length>500||/\b(?:nechci|nepridavej|nevytvarej|smaz|vymaz|zrus|odstran|pokud|kdyby|kdyz|a pak|potom pridej|a pridej|a vytvor|a zaloz|odesli|zavolej)\b/.test(s))return null;
@@ -26,17 +35,23 @@ function assistantLanguageRead(raw,today,context){
   }
   if(date&&/^(?:co|jak|kam|kde)\b/.test(s)&&/\b(program\w*|plan\w*|stihne\w*|jed\w*|jet|praci|dnesek|zitrejsek)\b/.test(s)&&!/\b(zaloz|vytvor|naplanuj|pridej|odprac\w*|smen\w*|docha\w*)\b/.test(s))return ret(date==='tomorrow'?'jobs.tomorrow':'jobs.today');
   if(/^(?:kdo|kolik lidi)\b/.test(s)&&/\b(?:smen\w*|dochaz\w*|v praci|prisel|prichod\w*)\b/.test(s)&&!/\b(hodin|vcera|minul\w*)\b/.test(s)){
+    if(date==='tomorrow')return ret('jobs.tomorrow');
     return ret(/\bneprisel|neprisli|chybi\b/.test(s)?'attendance.check':'attendance.active');
   }
   if(/\b(?:chybu|chyby|nesrovnalosti)\b/.test(s)&&/\bdochaz\w*\b/.test(s)&&/^(?:co|kde|jak|ukaz|zobraz)/.test(s))return ret('attendance.check');
-  if(/^(?:kolik|jak dlouho)\b/.test(s)&&/\b(?:jsem|mam)\b/.test(s)&&/\b(?:delal\w*|pracoval\w*|odpracoval\w*|hodin\w*)\b/.test(s)&&!s.includes('zakaz'))return ret('attendance.hours',{self:true,person:'',month:assistantLanguageMonth(s,today),period:date==='today'?'today':s.includes('vcera')?'yesterday':'month'});
-  if((match=s.match(/^kolik (?:ma|odpracoval) (.+?) za (.+?) hodin$/)))return ret('attendance.hours',{person:match[1],month:assistantLanguageMonth('za '+match[2],today),period:'month'});
+  if(/^(?:kolik|jak dlouho)\b/.test(s)&&/\b(?:jsem|mam)\b/.test(s)&&/\b(?:delal\w*|pracoval\w*|odpracoval\w*|hodin\w*)\b/.test(s)&&!s.includes('zakaz'))return ret('attendance.hours',{self:true,person:'',...assistantHoursRange(s,today,parsed)});
+  if((match=s.match(/^kolik (?:ma|odpracoval) (.+?) za (.+?) hodin$/)))return ret('attendance.hours',{person:match[1],...assistantHoursRange('za '+match[2],today,parsed)});
   if((match=s.match(/^(?:za kolik (?:prodavame|prodavate|prodavam)|kolik stoji|cena materialu|cena) (.+)$/))&&!/\bzakaz[kc]\w*\b/.test(match[1]))return ret('materials.price',{catalog:true,query:clean(match[1]).replace(/^(?:jeden|jedna|jedno|ten|ta|to) /,'')});
   if((match=s.match(/^(?:kolik (?:nam |mi )?(?:zbylo|zbyva|mame|mam)|mame jeste) (.+?) (?:ve skladu|na sklade|skladem)$/)))return ret('materials.stock',{query:clean(match[1]).replace(/^nejakou /,'')});
   if((match=s.match(/^(?:potrebuji|potrebuju|chci)?\s*(?:najit|najdi|vyhledej) (?:material |polozku )?(.+)$/))&&(/\b(?:material|polozk\w*|hadic\w*|trub\w*|potrub\w*|ventil\w*|postrik\w*|spojk\w*|mm|rain bird|hunter)\b/.test(s)))return ret('materials.search',{query:clean(match[1])});
   if((match=s.match(/^(?:jak se dovolam|jak zavolat|mas (?:u nas )?kontakt na (?:pana )?) (.+)$/)))return ret('customers.contact',{query:clean(match[1])});
   if((match=s.match(/^(?:co jsme kdy u|co jsme u|jake prace jsme delali u) (.+?)(?: delali)?$/)))return ret('customers.history',{query:clean(match[1])});
-  if(/^(?:co|jake|kolik)\b/.test(s)&&/\b(?:poptavk\w*|ozval\w*|z webu)\b/.test(s)&&!/\b(?:vytvor|zaloz|preved|pridej)\b/.test(s))return ret(s.startsWith('kolik')?'inquiries.count':'inquiries.open',{});
+  if(/^(?:co|jake|kolik)\b/.test(s)&&/\b(?:poptavk\w*|ozval\w*|z webu)\b/.test(s)&&!/\b(?:vytvor|zaloz|preved|pridej)\b/.test(s)){
+    // Keep filters already extracted by the structured inquiry parser.
+    const inquiry=parsed??parseAssistantCommand(raw,today);
+    if(inquiry.intent==='inquiries.open'||inquiry.intent==='inquiries.count')return inquiry;
+    return ret(s.startsWith('kolik')?'inquiries.count':'inquiries.open',{});
+  }
   if(/^(?:co|jake|kolik)\b/.test(s)&&/\b(?:zbyva|zbylo|musim|mame|mam)\b/.test(s)&&/\b(?:udelat|vyplnit|splnit|doplnit|povinnost\w*)\b/.test(s))return ret('obligations.list',{mode:'personal'});
   if(/^(?:kdo|kolik|jake|co)\b/.test(s)&&/\b(?:nezaplatil\w*|pohledavk\w*|neuhrazen\w*)\b/.test(s)&&!/predplat/.test(s))return ret('finance.receivables');
   if(/^(?:kdo|kolik|jake|co)\b/.test(s)&&/\b(?:nevyfakturov\w*|fakturac\w*)\b/.test(s)&&!/\b(?:vytvor|zaloz|vystav|odesli)\b/.test(s))return ret('finance.unbilled');

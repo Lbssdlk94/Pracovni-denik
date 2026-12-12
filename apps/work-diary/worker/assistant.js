@@ -340,7 +340,7 @@ export async function handleAssistant(request, env, ctx, m, h){
   const operational=assistantOperationalCommand(rawText);
   if(operational&&['unknown','materials.stock','assistant.clarify'].includes(command.intent))command=operational;
   const conversational=assistantLanguageDraft(rawText,today,context);
-  const natural=assistantLanguageRead(rawText,today,context);
+  const natural=assistantLanguageRead(rawText,today,context,command);
   if(natural&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=natural;
   if(conversational&&!context?.draftId&&!context?.plan&&!context?.protocol&&!['refused.destructive','assistant.refuse','assistant.explain','assistant.batch','context.reset'].includes(command.intent))command=conversational;
   const learning=parseLearningCommand(typeof body.text==='string'?body.text:'',today);
