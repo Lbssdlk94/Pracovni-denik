@@ -1,3 +1,4 @@
+import {homeTripIntervalId} from './attendance-repair.js';
 import {assertAttendanceMonthOpen} from './attendance-month-control.js';
 import {attendanceDayBounds,attendanceMonthBounds,attendanceInstant,attendanceLocal} from '../web/attendance-model.js';
 import {timeIntervalDTO,timeState,timeBatch,timeJob} from './job-time.js';
@@ -22,7 +23,7 @@ export async function attendanceDetail(env,m,month,userId,discipline,fail){
  const ownRows=await attendanceAll(env,'SELECT * FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND start_at<? AND (COALESCE(end_at,suspended_at) IS NULL OR COALESCE(end_at,suspended_at)>?)',m.user_id,today.end,recent.start);
  const raw=await attendanceAll(env,'SELECT * FROM job_time_intervals WHERE shift_id IN(SELECT value FROM json_each(?)) ORDER BY start_at,id',JSON.stringify([...new Set([...rows,...ownRows].map(s=>s.id))]));
  const jobs=await attendanceAll(env,`SELECT j.id,j.title,j.customer_name AS customerName,j.status,j.discipline,j.version FROM jobs j WHERE j.id IN(SELECT value FROM json_each(?)) AND j.deleted=0 AND ${workspaceJobScope()}`,JSON.stringify([...new Set(raw.map(i=>i.job_id).filter(Boolean))]),m.user_id),byJob=new Map(jobs.map(j=>[j.id,j]));
- const intervals=raw.map(r=>{const j=byJob.get(r.job_id);return {...timeIntervalDTO(r),jobId:j?r.job_id:null,recordedJob:r.job_id!==null,job:j||null};});
+ const intervals=raw.map(r=>{const j=byJob.get(r.job_id);return {...timeIntervalDTO(r),homeTrip:r.job_id===null&&r.id===homeTripIntervalId(r.shift_id),jobId:j?r.job_id:null,recordedJob:r.job_id!==null,job:j||null};});
  const shift=r=>({id:r.id,userId:r.user_id,userName:r.user_name,startAt:r.start_at,endAt:r.end_at,suspendedAt:r.suspended_at,reviewState:r.review_state,version:r.version,corrected:!!r.last_correction_id,startGpsStatus:r.start_gps_status,endGpsStatus:r.end_gps_status});
  const versions=await attendanceAll(env,'SELECT user_id,version FROM job_time_states WHERE user_id IN(SELECT value FROM json_each(?))',JSON.stringify([...new Set([...ids,m.user_id])]));
  const stateFor=id=>{const row=raw.find(r=>r.user_id===id&&r.end_at===null&&r.suspended_at==null);let active=row?timeIntervalDTO(row):null;if(active?.jobId&&!byJob.has(active.jobId))active=id===m.user_id?{...active,jobId:null,recordedJob:true}:{jobId:'unavailable',kind:'other'};return {userId:id,version:versions.find(v=>v.user_id===id)?.version||0,active};};
@@ -36,7 +37,7 @@ export async function attendanceDetail(env,m,month,userId,discipline,fail){
 export async function attendancePublicIntervals(env,m,rows){
  const ids=[...new Set(rows.map(r=>r.job_id).filter(Boolean))];
  const allowed=new Set(ids.length?(await attendanceAll(env,`SELECT j.id FROM jobs j WHERE j.id IN(SELECT value FROM json_each(?)) AND j.deleted=0 AND ${workspaceJobScope()}`,JSON.stringify(ids),m.user_id)).map(j=>j.id):[]);
- return rows.map(r=>({...timeIntervalDTO(r),jobId:allowed.has(r.job_id)?r.job_id:null,recordedJob:r.job_id!==null}));
+ return rows.map(r=>({...timeIntervalDTO(r),homeTrip:r.job_id===null&&r.id===homeTripIntervalId(r.shift_id),jobId:allowed.has(r.job_id)?r.job_id:null,recordedJob:r.job_id!==null}));
 }
 export async function attendanceOwnState(env,m){
  const state=await timeState(env,m.user_id);

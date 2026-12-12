@@ -2,7 +2,13 @@
 
 Technická role: `reader`.
 
-Prohlížíte pouze údaje povolené vašemu účtu a oboru. Zobrazený detail není oprávnění měnit zakázky nebo firemní finance. Existující osobní akce, například žádost v Docházce, zůstávají dostupné podle stávajících pravidel; role není nově rozšiřována. Pokud potřebujete úpravy, obraťte se na správce.
+Vidíte údaje povolené vašemu účtu a oboru. U přidělené zakázky můžete změnit stav práce. Pokud potřebujete upravit zadání nebo přiřazení, obraťte se na správce. V Docházce můžete podle svých oprávnění podat žádost.
+
+## Deník realizace
+
+U realizace, ke které máte přístup, otevřete **Deník realizace**, přidejte denní zápis a přiložte alespoň jednu fotografii. Zápis vyžaduje zapnutý modul a povolené nahrávání fotografií. V režimu pouze pro čtení zápis neuložíte.
+
+Opravit můžete jen vlastní zápisy. Žádný zápis nemůžete smazat. Pokud potřebujete zápis odstranit, obraťte se na vlastníka nebo vedoucího provozu.
 
 ## Firma a obor
 

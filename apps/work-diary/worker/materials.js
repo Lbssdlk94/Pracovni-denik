@@ -37,16 +37,32 @@ export async function handleMaterials(request,env,m,h){
  if(!['owner','administrator','admin'].includes(m.role))fail(403,'Katalog a ceny může upravovat pouze správce.');
  if(path==='/api/materials/preferred'&&method==='POST'){
   const b=await body(request,15000),primaryId=validId(b.primaryId);if(!Array.isArray(b.items)||b.items.length<2||b.items.length>50)fail(400,'Vyberte 2 až 50 položek ke kontrole.');
-  const ids=new Set(),rows=[];for(const entry of b.items){const id=validId(entry.id),version=expectedVersion(entry.version);if(ids.has(id))fail(400,'Položky se nesmí opakovat.');ids.add(id);const row=await matOne(env.DB,'SELECT * FROM material_items WHERE id=? AND deleted=0 AND active=1',id);if(!row||row.version!==version)fail(409,'Katalog se změnil. Obnovte kontrolu položek.');rows.push(row);}
-  if(!ids.has(primaryId))fail(400,'Vyberte hlavní položku z kontrolované skupiny.');const key=r=>JSON.stringify([r.name.normalize('NFC').trim().toLocaleLowerCase('cs'),r.price_minor,r.currency,r.unit]);if(rows.some(r=>key(r)!==key(rows[0])))fail(400,'Položky nemají shodný název, cenu, měnu a jednotku.');
-  const condition=rows.map(()=>'(id=? AND version=? AND active=1 AND deleted=0)').join(' OR '),args=rows.flatMap(r=>[r.id,r.version]),placeholders=rows.map(()=>'?').join(',');
-  // One compare-and-set updates the exact reviewed group, never historical snapshots.
-  const now=Date.now(),r=await env.DB.prepare(`UPDATE material_items SET active=0,version=version+1,updated_at=?,updated_by=? WHERE id IN (${placeholders}) AND id<>? AND ${matManager} AND (SELECT COUNT(*) FROM material_items WHERE ${condition})=?`).bind(now,m.user_id,...rows.map(r=>r.id),primaryId,m.user_id,...args,rows.length).run();
+  const versions=new Map();
+  for(const entry of b.items){
+   const id=validId(entry?.id),version=expectedVersion(entry.version);
+   if(versions.has(id))fail(400,'Položky se nesmí opakovat.');
+   versions.set(id,version);
+  }
+  if(!versions.has(primaryId))fail(400,'Vyberte hlavní položku z kontrolované skupiny.');
+  // Pass the reviewed [id, version] pairs as one parameter, even for 50 rows.
+  const pairs=JSON.stringify([...versions]);
+  const reviewed=`SELECT i.id,i.name,i.price_minor,i.currency,i.unit FROM json_each(?) p
+   JOIN material_items i ON i.id=json_extract(p.value,'$[0]') AND i.version=json_extract(p.value,'$[1]')
+   WHERE i.deleted=0 AND i.active=1`;
+  const rows=await matAll(env.DB,reviewed,pairs);
+  if(rows.length!==versions.size)fail(409,'Katalog se změnil. Obnovte kontrolu položek.');
+  const key=r=>JSON.stringify([r.name.normalize('NFC').trim().toLocaleLowerCase('cs'),r.price_minor,r.currency,r.unit]);
+  if(rows.some(r=>key(r)!==key(rows[0])))fail(400,'Položky nemají shodný název, cenu, měnu a jednotku.');
+  const placeholders=rows.map(()=>'?').join(',');
+  // Recheck the whole group and manager role atomically, including the primary row.
+  const now=Date.now(),r=await env.DB.prepare(`UPDATE material_items SET active=0,version=version+1,updated_at=?,updated_by=?
+   WHERE id IN (${placeholders}) AND id<>? AND ${matManager}
+   AND (SELECT COUNT(*) FROM (${reviewed}))=?`).bind(now,m.user_id,...rows.map(r=>r.id),primaryId,m.user_id,pairs,versions.size).run();
   // D1 changes can include the transfer-generation triggers. Check the reviewed
   // rows themselves rather than equating that counter with the business rows.
   if(!r.meta.changes)fail(409,'Katalog nebo oprávnění se změnily. Obnovte kontrolu.');
   const hidden=await matAll(env.DB,`SELECT id,version,active,updated_at,updated_by FROM material_items WHERE id IN (${placeholders}) AND id<>?`,...rows.map(row=>row.id),primaryId);
-  if(hidden.length!==rows.length-1||hidden.some(row=>row.active!==0||row.version!==rows.find(old=>old.id===row.id).version+1||row.updated_at!==now||row.updated_by!==m.user_id))fail(409,'Katalog nebo oprávnění se změnily. Obnovte kontrolu.');
+  if(hidden.length!==rows.length-1||hidden.some(row=>row.active!==0||row.version!==versions.get(row.id)+1||row.updated_at!==now||row.updated_by!==m.user_id))fail(409,'Katalog nebo oprávnění se změnily. Obnovte kontrolu.');
   return json({ok:true,primaryId,hidden:hidden.length});
  }
  const match=path.match(/^\/api\/materials\/(categories|items)\/([-\w]{1,100})$/);if(!match)fail(404,'Položka nebyla nalezena.');

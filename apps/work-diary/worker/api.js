@@ -63,6 +63,7 @@ import {handleDrive,nativeDriveMember} from './drive.js';
 import {handleJobPhotos} from './job-photos.js';
 import {handleJobs} from './jobs.js';
 import {handleJobTime} from './job-time.js';
+import {handleFieldCrews} from './field-crews.js';
 import {handleAssistant} from './assistant.js';
 import {handlePublicInquiry,handleInquiries,handleInquiryIngress} from './inquiries.js';
 import {handleBlowout} from './blowout.js';
@@ -207,16 +208,16 @@ function mutationAllowed(request){
   if(request.headers.get('x-zavlahy-request')!=='1')fail(403,'Neplatný požadavek.');
 }
 async function featureSettings(env){const row=await one(env.DB,"SELECT * FROM settings WHERE key=?",workspacePreferenceKey(env,'features'));return {...await tenantFeaturePolicy(env,normalizeFeatures(row?JSON.parse(row.value):null)),featuresVersion:row?.version||0};}
-export async function api(request,env,ctx){
+export async function api(request,env,ctx,{observation=false}={}){
  const started=performance.now(),requestId=crypto.randomUUID(),route='/api/'+(new URL(request.url).pathname.split('/')[2]||'');
  let response;
- try{response=await workspaceAPI(request,env,ctx);}
+ try{response=await workspaceAPI(request,env,ctx,observation);}
  catch(error){console.error('API communication failure',{requestId,route,code:'api_unavailable',name:error?.name});response=json({error:'Server nyní neodpovídá. Neodeslané změny ponechte v zařízení a zkuste to znovu.',code:'api_unavailable'},503);}
  const duration=Math.round((performance.now()-started)*10)/10;
  if(duration>=3000||response.status>=500)console.warn('API communication diagnostic',{requestId,route,method:request.method,status:response.status,durationMs:duration});
  const result=new Response(response.body,response);result.headers.append('server-timing','app;dur='+duration);result.headers.set('x-request-id',requestId);return result;
 }
-async function workspaceAPI(request,env,ctx){
+async function workspaceAPI(request,env,ctx,observation){
  try{denyRolePreviewMutation(request,fail);}catch(error){if(error instanceof HttpError)return json({error:error.message,...error.extra},error.status);throw error;}
  if(new URL(request.url).pathname==='/api/connection-health'&&request.method==='GET'){
   const started=performance.now();
@@ -230,10 +231,10 @@ async function workspaceAPI(request,env,ctx){
  }
  const scopedEnv={...env,_workspaceWaitUntil:task=>ctx.waitUntil(task),_workspaceStartStamp:await workspaceTransferStamp(env)};
  scopedEnv.DB=workspaceFencedDatabase(env.DB,scopedEnv._workspaceStartStamp);
- const response=await workspaceRawApi(request,scopedEnv,ctx);
+ const response=await workspaceRawApi(request,scopedEnv,ctx,observation,env);
  try{return await workspaceFilterResponse(response,request,scopedEnv);}catch{return json({error:'Přehled se nepodařilo bezpečně načíst. Zkuste jej obnovit.'},503);}
 }
-async function workspaceRawApi(request,env,ctx){
+async function workspaceRawApi(request,env,ctx,observation,rootEnv){
   try{
     const url=new URL(request.url),path=url.pathname,method=request.method;
     // Request-local only: no shared cache of another account or discipline.
@@ -290,11 +291,17 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/local-accounts'||path.startsWith('/api/local-accounts/')){const {features}=await featureSettingsOnce();if(!features.teamManagement)fail(403,'Správa týmu je vypnutá.');return await handleLocalAccounts(request,env,m,{body,json,fail,maxUsers:platformPolicy?.maxUsers});}
     if(path==='/api/access-sessions'||path.startsWith('/api/access-sessions/'))return await handleAccessSessions(request,env,m,{json,fail,validId});
     if(method==='PUT'&&/\/service\/photos\//.test(path)||['POST','PUT'].includes(method)&&/\/jobs\/[^/]+\/photos(?:$|\/[^/]+\/(?:upload|content|thumbnail)$)/.test(path)){const {features}=await featureSettingsOnce();if(!features.photoUploads)fail(403,'Přidávání fotografií je vypnuté.',{code:'feature_disabled',feature:'photoUploads'});}
-    if(path==='/api/vehicles'||path.startsWith('/api/vehicles/')){const {features}=await featureSettingsOnce();return await handleVehicles(request,env,m,{fail,json,body,validId,cleanText,boundedBytes},features);}
+    if(path==='/api/vehicles'||path.startsWith('/api/vehicles/')){const {features}=await featureSettingsOnce();return await handleVehicles(request,env,m,{fail,json,body,validId,cleanText,boundedBytes,observation},features);}
     const granularFeature=path==='/api/materials'||path.startsWith('/api/materials/')?'materials':path==='/api/work-rates'?'workCharges':/\/jobs\/[^/]+\/handoffs$/.test(path)?'jobHandoffs':path==='/api/jobs/backlog'?'jobBacklog':/\/jobs\/[^/]+\/departure$/.test(path)?'jobTravel':/\/jobs\/[^/]+\/service\/photos\//.test(path)&&method==='PUT'?'protocolPhotos':null;
     if(granularFeature){const {features}=await featureSettingsOnce();if(!featureEnabled(granularFeature,features))fail(403,'Tato funkce je v nastavení firmy vypnutá.',{code:'feature_disabled',feature:granularFeature});}
     const deliver=()=>{ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));if(!['GET','HEAD'].includes(method)&&/^\/api\/(?:customers|inquiries)(?:\/|$)/.test(path))ctx.waitUntil(runGoogleContactsSync(env,{force:true}).catch(()=>{}));};
-    if(path==='/api/assistant'&&method==='POST'){const {features}=await featureSettingsOnce();return await handleAssistant(request,env,ctx,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,features,boundedBytes,checkGeocodeRate});}
+    if(path==='/api/assistant'&&method==='POST'){const {features}=await featureSettingsOnce();return await handleAssistant(request,env,ctx,m,{all,one,execute,body,fail,json,validId,cleanText,expectedVersion,features,boundedBytes,checkGeocodeRate,readVisible:async path=>{
+      const target=new URL(path,request.url);
+      if(target.origin!==new URL(request.url).origin||target.pathname==='/api/assistant')return json({error:'Přehled není dostupný.'},403);
+      const selected=m._workspace?.selectedDiscipline;
+      if(selected&&['/api/jobs','/api/customers','/api/gardens'].includes(target.pathname))target.searchParams.set('discipline',selected);
+      return api(new Request(target,{method:'GET',headers:request.headers}),rootEnv,ctx,{observation:true});
+    }});}
     if(path==='/api/record-links'){const {features}=await featureSettingsOnce();return await handleRecordLinks(request,env,m,{all,json,fail,features});}
     if(path==='/api/defects'||path.startsWith('/api/defects/')||/^\/api\/gardens\/[-\w]+\/history$/.test(path)){const {features}=await featureSettingsOnce();if(!features.gardens)fail(403,'Zahrady jsou v nastavení vypnuté.');return await handleGardenHistory(request,env,m,{all,one,body,json,fail,validId,cleanText,features});}
     if(path==='/api/email-settings')return await handleEmailConfiguration(request,env,m,{body,fail,json});
@@ -303,7 +310,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/protocol-templates')return await handleProtocolTemplates(request,env,m,{body,fail,json,validId,cleanText});
     if(path==='/api/work-rates')return await handleWorkRates(request,env,m,{body,fail,json});
     if(path==='/api/pricing'||path.startsWith('/api/pricing/'))return await handlePricing(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});
-    if(path==='/api/stock'||path.startsWith('/api/stock/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleStock(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});}
+    if(path==='/api/stock'||path.startsWith('/api/stock/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleStock(request,env,m,{body,fail,json,validId,cleanText,expectedVersion,observation});}
     if(path==='/api/material-codes'||path.startsWith('/api/material-codes/')){const {features}=await featureSettingsOnce();if(!features.materials)fail(403,'Katalog materiálu je vypnutý.');return await handleMaterialCodes(request,env,m,{body,fail,json,validId,cleanText,features});}
     if(path==='/api/materials'||path.startsWith('/api/materials/'))return await handleMaterials(request,env,m,{body,fail,json,validId,cleanText,expectedVersion});
     if(path.startsWith('/api/service-reminders/'))return await handleServiceReminders(request,env,m,{json,fail,boundedBytes,body});
@@ -344,6 +351,7 @@ async function workspaceRawApi(request,env,ctx){
     if(path==='/api/jobs/schedule'){const {features}=await featureSettingsOnce();if(!features.jobs)fail(403,'Zakázky jsou vypnuté.');const response=await handleJobPlanner(request,env,m,{body,fail,json,validId});deliver();return response;}
     if(/^\/api\/jobs\/[-\w]{1,100}\/time(?:\/|$)/.test(path)){await runAttendanceRules(env,{reminders:false});const {features}=await featureSettingsOnce();if(!features.jobs||features.attendance===false)fail(403,'Pracovní doba vyžaduje zakázky a docházku.');const response=await handleJobTime(request,env,m,{all,one,execute,body,fail,json,validId,cleanText,features});if(method!=='GET')deliver();return response;}
     if(path==='/api/obligations'&&method==='GET'){const {features}=await featureSettingsOnce();return await handleObligations(request,env,m,{all,one,json,fail,body,execute,features,timeTracking:true});}
+    if(path==='/api/field-crews'){const {features}=await featureSettingsOnce();if(!features.jobs||features.attendance===false||features.jobTravel===false)fail(403,'Směna s posádkou vyžaduje zakázky, cestu a docházku.');return await handleFieldCrews(request,env,m,{body,fail,json,validId});}
     if(path==='/api/overview'&&method==='GET'){const {features}=await featureSettingsOnce();return await handleDashboard(request,env,m,{all,one,json,fail,body,execute,features,timeTracking:true});}
     if(path==='/api/preferences/language'||/^\/api\/jobs\/[-\w]{1,100}\/translation$/.test(path)){const {features}=await featureSettingsOnce();return await handleLanguage(request,env,m,{json,fail,body,features});}
     if(path==='/api/checklists/completion-rules'||/^\/api\/jobs\/[-\w]{1,100}\/checklist-completion(?:\/(?:exception|remind))?$/.test(path)){const {features}=await featureSettingsOnce();if(features.jobs===false)fail(403,'Zakázky jsou vypnuté.');return await handleChecklistCompletion(request,env,m,{body,fail,json,validId,cleanText,features});}
@@ -428,7 +436,23 @@ async function workspaceRawApi(request,env,ctx){
       if(!result.meta.changes)fail(409,'Zahradu nebo zákazníka mezitím změnil kolega. Obnovte přehled a ověřte oprávnění.');return json({garden:garden(await one(env.DB,'SELECT * FROM gardens WHERE id=?',id))});
     }
     if(path==='/api/gardens/address-from-position'&&method==='POST'){checkWrite(m);return await addressFromPosition(request,env);}
-    if(path==='/api/gardens'&&method==='GET'){const {features}=await featureSettingsOnce(),rows=await all(env.DB,'SELECT gardens.*,garden_geocodes.address AS geocode_address,garden_geocodes.candidates AS geocode_candidates,garden_geocodes.checked_at AS geocode_checked_at FROM gardens LEFT JOIN garden_geocodes ON garden_geocodes.garden_id=gardens.id WHERE gardens.deleted=0 AND '+workspaceGardenScope('gardens')+' ORDER BY gardens.name COLLATE NOCASE',m.user_id);const selected=m._workspace&&url.searchParams.get('discipline');let visible=rows;if(selected&&selected!=='all'){const ids=new Set((await all(env.DB,'SELECT g.id FROM gardens g WHERE (g.customer_id IS NOT NULL AND EXISTS(SELECT 1 FROM customer_disciplines c WHERE c.customer_id=g.customer_id AND c.discipline=?)) OR (g.customer_id IS NULL AND EXISTS(SELECT 1 FROM garden_disciplines d WHERE d.garden_id=g.id AND d.discipline=?))',selected,selected)).map(g=>g.id));visible=rows.filter(g=>ids.has(g.id));}return json({gardens:(await gardenAddressLinks(env,m,visible,{all,features})).map(garden)});}
+    if(path==='/api/gardens'&&method==='GET'){
+      const {features}=await featureSettingsOnce(),selected=m._workspace&&url.searchParams.get('discipline');
+      const filter=selected&&selected!=='all';
+      const disciplineSql=filter?` AND (
+        (gardens.customer_id IS NOT NULL AND EXISTS(SELECT 1 FROM customer_disciplines c WHERE c.customer_id=gardens.customer_id AND c.discipline=?))
+        OR (gardens.customer_id IS NULL AND EXISTS(SELECT 1 FROM garden_disciplines d WHERE d.garden_id=gardens.id AND d.discipline=?))
+      )`:'';
+      const rows=await all(env.DB,`SELECT gardens.*,garden_geocodes.address AS geocode_address,garden_geocodes.candidates AS geocode_candidates,garden_geocodes.checked_at AS geocode_checked_at
+        FROM gardens LEFT JOIN garden_geocodes ON garden_geocodes.garden_id=gardens.id
+        WHERE gardens.deleted=0 AND ${workspaceGardenScope('gardens')}${disciplineSql}
+        ORDER BY gardens.name COLLATE NOCASE`,m.user_id,...(filter?[selected,selected]:[]));
+      const gardens=(await gardenAddressLinks(env,m,rows,{all,features})).map(garden);
+      // Compare only after applying all visibility rules and address projections.
+      const known=url.searchParams.get('known');
+      if(known&&/^[a-f0-9]{64}$/.test(known)&&known===await accessHash(JSON.stringify(gardens)))return json({unchanged:true});
+      return json({gardens});
+    }
     if(path==='/api/gardens'&&method==='POST'){
       checkWrite(m);const b=await body(request,10_000),id=validId(b.id),name=cleanText(b.name,100,true),address=cleanText(b.address,500),notes=cleanText(b.notes,2000),pumpType=cleanText(b.pumpType??'',160),now=Date.now(),old=await one(env.DB,'SELECT * FROM gardens WHERE id=?',id),{features}=await featureSettingsOnce();
       const creationDiscipline=workspaceWriteDiscipline(m,b,null,fail),storedNotes=m._workspace&&creationDiscipline==='garden'?'':notes;
