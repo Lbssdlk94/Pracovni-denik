@@ -9,7 +9,8 @@ test('manager overview shows real company metrics, team and categorized obligati
  const html=render({filter:'receipt'});assert.match(html,/2 \/ 4/);assert.match(html,/2 h 00 min/);assert.match(html,/Tech/);assert.match(html,/data-overview-obligation="receipt:r1"/);assert.doesNotMatch(html,/data-overview-obligation="document:d1"/);assert.match(html,/Účtenka &lt;1>/);assert.doesNotMatch(html,/data-overview-quick/);
 });
 test('personal scope offers job actions only for a current or unambiguous assigned job',()=>{
- const own={...data,mode:'personal',people:[],todayJobs:[job]};const opts={data:own,mode:'personal',manage:false,canWrite:true};
+ const own={...data,mode:'personal',people:[],todayJobs:[{...job,serviceApproval:'confirmed'}],myState:{active:{jobId:job.id,kind:'work'}}};const opts={data:own,mode:'personal',manage:false,canWrite:true};
+ assert.doesNotMatch(render({...opts,data:{...own,myState:{active:null}}}),/data-overview-quick="finish"/);
  const html=render(opts);for(const action of ['material','receipt','report','finish'])assert.match(html,new RegExp('data-overview-quick="'+action+'" data-job-id="j1"'));assert.doesNotMatch(html,/Tech|Celý tým/);
  assert.doesNotMatch(render({...opts,data:{...own,todayJobs:[job,{...job,id:'j2'}]}}),/data-overview-quick/);
  assert.doesNotMatch(render({...opts,canWrite:false}),/data-overview-quick|overview-obligations/);

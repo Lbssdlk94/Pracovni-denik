@@ -47,7 +47,12 @@ export const warmJobMonths=()=>workspaceBlocked?Promise.resolve():jobListCache.w
 export async function request(path,options={}){
  if(workspaceBlocked)throw workspaceResetError();
  const route=path.split('?')[0],method=(options.method||'GET').toUpperCase();
- let attendancePunch=null;if(route==='/api/attendance/punch'&&method==='POST'){attendancePunch=JSON.parse(options.body);if(attendancePunch.kind==='arrival'&&identity?.user)await chooseAttendanceDriver({db:{request},session:session()});}
+ let attendancePunch=null;if(route==='/api/attendance/punch'&&method==='POST'){attendancePunch=JSON.parse(options.body);if(attendancePunch.kind==='arrival'&&identity?.user){
+   const actor=identity.user.id,epoch=workspaceEpoch;
+   const isCurrent=()=>actor===identity?.user?.id&&epoch===workspaceEpoch;
+   try{await chooseAttendanceDriver({db:{request},session:session(),isCurrent});if(!isCurrent())throw workspaceResetError();}
+   catch(error){throw Object.assign(error,{punchNotSent:true});}
+  }}
  if(route.startsWith('/api/attendance')&&method!=='GET'){readCache.invalidate();await jobListCache.invalidate();}
  const activityRoute=/^\/api\/customers\/[-\w]{1,100}\/communication(?:\/|$)/.test(route);
  const changesJobs=!activityRoute&&method!=='GET'&&method!=='HEAD'&&/^\/api\/(?:jobs|customers|gardens|inquiries|subscriptions|tariffs|members|features|local-accounts|workspace\/members)(?:\/|$)/.test(route);

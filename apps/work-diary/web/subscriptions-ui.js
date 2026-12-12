@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
+import {getLocale} from './i18n.js?v=audit-dec12-v4';
 import {workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {extraAssigneeFields,bindExtraAssignees,selectedAssignees} from './assignees.js?v=workspace-roles-v1';

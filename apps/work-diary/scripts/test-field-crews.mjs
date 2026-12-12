@@ -96,7 +96,7 @@ try{
   const contexts=[],errors=[];
   async function phone(person,width=390){
    const context=await browser.newContext({viewport:{width,height:844},extraHTTPHeaders:{'x-test-actor':person.id},serviceWorkers:'block'});contexts.push(context);
-   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'customer-communication-2026-12-11'),person.id);
+   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'attendance-dec12-v4'),person.id);
    await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.locator('.shell').waitFor();
    if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();
@@ -104,6 +104,12 @@ try{
   }
   try{
    const desktop=await phone(absent,1280);assert.equal(await desktop.locator('[data-field-shift]').count(),0);
+   const section=id=>desktop.locator(`.sidebar>.nav [data-page="${id}"]`).first();
+   for(const id of ["jobs","attendance"])await section(id).evaluate(el=>el.click(),undefined,{timeout:4000});
+   for(const [move,id] of [["goBack","jobs"],["goForward","attendance"]]){
+    await desktop[move]();
+    await desktop.locator(`.sidebar>.nav [data-page="${id}"][aria-current="page"]`).waitFor({state:"attached",timeout:4000});
+   }
    const admin=await phone(owner);assert.equal(await admin.locator('[data-field-shift]').count(),0);
    await admin.getByRole('button',{name:'Moje směna',exact:true}).click();
    await admin.locator('[data-field-shift]').getByText('Mimo práci',{exact:true}).waitFor();
@@ -133,12 +139,19 @@ try{
    p.on('request',req=>{if(req.url().endsWith('/api/attendance/punch'))punches++;});
    await panel.getByRole('button',{name:'Začít směnu',exact:true}).click();
    const driver=p.locator('.attendance-driver-dialog');
+   await driver.getByRole('button',{name:'Zpět',exact:true}).click();
+   await driver.waitFor({state:'hidden'});
+   await panel.locator('[data-shift-saving]').waitFor({state:'detached'});
+   const retryAt=await p.evaluate(()=>Date.now());
+   const arrival=p.waitForRequest(r=>r.url().endsWith('/api/attendance/punch'));
+   await panel.getByRole('button',{name:'Začít směnu',exact:true}).click();
    await driver.locator('select[name=driving]').selectOption('no');
    assert.ok(await panel.locator('[data-shift-saving]').isVisible());
    await driver.getByRole('button',{name:'Potvrdit a zapsat příchod'}).click();
    await panel.getByRole('button',{name:'Zapsat výjezd na zakázku',exact:true}).waitFor({timeout:8000});
    assert.equal(await driver.count(),0);
    assert.equal(punches,1);
+   assert.ok((await arrival).postDataJSON().at>=retryAt);
    await panel.getByRole('button',{name:'Zapsat výjezd na zakázku',exact:true}).click();await p.getByRole('dialog',{name:'Vyrazit na zakázku'}).getByRole('button',{name:'Zapsat výjezd',exact:true}).click();
    await panel.getByText('Zapíše se příjezd a začne se počítat práce na zakázce.',{exact:true}).waitFor();await panel.getByRole('button',{name:'Jsem na místě, začít práci',exact:true}).click();
    await panel.getByRole('button',{name:'Odjet pro materiál',exact:true}).waitFor();

@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
+import {getLocale} from './i18n.js?v=audit-dec12-v4';
 import {jobCacheScope} from './job-list-cache.js?v=audit-v0917';
 import {TIME_KINDS,timeSummary} from './job-time-model.js?v=person-hours-v1';
 import {attendanceLocal,attendanceInstant,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';

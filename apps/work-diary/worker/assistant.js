@@ -1261,7 +1261,7 @@ async function attendanceCommand(env, m, h, intent, params, today, options){
   const people = await attendanceGet(env, m, h, `/api/attendance?month=${month}`+(manager(m)&&intent==='attendance.active'?'&userId=all':''));
   if(!people.ok) return {reply:blocked(people)||'Docházku se nepodařilo načíst.'};
   if(intent==='attendance.active'){
-    const open = (people.data.shifts||[]).filter(shift=>shift.endAt==null);
+    const open = (people.data.shifts||[]).filter(shift=>shift.endAt==null&&shift.suspendedAt==null);
     return {reply:open.length?('Otevřená docházka:\n'+open.map(shift=>`• ${shift.userName}`).join('\n')):'Nikdo nemá otevřenou docházku.'};
   }
   if(options.preview) return {reply:'V náhledu role docházku nezapisuji.'};
@@ -2146,7 +2146,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
     shifts = shifts.concat((page.data.shifts||[]).filter(shift=>shift.userId===userId||(intent==='attendance.report'&&!params.person&&manager(m))));
   }
   const unique = [...new Map(shifts.map(shift=>[shift.id, shift])).values()];
-  const accepted=shift=>!shift.reviewState||shift.reviewState==='approved';
+  const accepted=shift=>shift.suspendedAt==null&&(!shift.reviewState||shift.reviewState==='approved');
   const own = unique.filter(shift=>shift.userId===userId);
   const included=own.filter(accepted);
   let total = 0;
@@ -2164,7 +2164,7 @@ async function attendanceIntent(env, m, h, intent, params, today){
   const caution = attendanceCaution(included, range, total);
   const reportScope=intent==='attendance.report'&&!params.person&&!params.self&&manager(m)?unique:own;
   const reviewNote=reportScope.some(shift=>!accepted(shift)&&(!range||
-    (shift.endAt??Date.now())>attendanceInstant(range.start+'T00:00')&&shift.startAt<attendanceInstant(addDays(range.end,1)+'T00:00')))?' Neschválené směny se do součtu nezapočítaly.':'';
+    (shift.endAt??shift.suspendedAt??Date.now())>attendanceInstant(range.start+'T00:00')&&shift.startAt<attendanceInstant(addDays(range.end,1)+'T00:00')))?' Neschválené směny se do součtu nezapočítaly.':'';
   const sentence = `${userName}: ${attendanceHours(total)} (${label}).${caution}`;
   if(intent==='attendance.report'){
     if(range){
