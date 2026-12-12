@@ -271,3 +271,12 @@ export const customerMailLinksAudit=sqliteTable('customer_mail_links_audit',{
 export const customerMailAttachments=sqliteTable('customer_mail_attachments',{
  id:text('id').primaryKey().notNull(),messageRecordId:text('message_record_id').notNull(),name:text('name').notNull(),mime:text('mime').notNull(),size:integer('size').notNull(),sha256:text('sha256').notNull()
 },t=>[index('crm_mail_attachment_msg').on(t.messageRecordId)]);
+export const fieldCrewVisits=sqliteTable('field_crew_visits',{
+ jobId:text('job_id').notNull().references(()=>jobs.id),day:text('day').notNull(),version:integer('version').notNull(),payload:text('payload').notNull()
+},t=>[primaryKey({columns:[t.jobId,t.day]}),check('field_crew_visit_version',sql`${t.version}>0`),check('field_crew_visit_json',sql`json_valid(${t.payload})`)]);
+export const fieldCrewEvents=sqliteTable('field_crew_events',{
+ id:text('id').primaryKey(),jobId:text('job_id').notNull().references(()=>jobs.id),day:text('day').notNull(),actorId:text('actor_id').notNull(),action:text('action').notNull(),fingerprint:text('fingerprint').notNull(),createdAt:integer('created_at').notNull(),valid:integer('valid').notNull()
+},t=>[check('field_crew_event_valid',sql`${t.valid}=1`)]);
+export const fieldCrewShiftLinks=sqliteTable('field_crew_shift_links',{
+ shiftId:text('shift_id').notNull(),jobId:text('job_id').notNull(),day:text('day').notNull()
+},t=>[primaryKey({columns:[t.shiftId,t.jobId,t.day]})]);

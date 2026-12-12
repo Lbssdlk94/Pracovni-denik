@@ -1,3 +1,4 @@
+import {fieldRemaining,fieldPendingGuard} from './field-crews.js';
 import {handleAttendanceMonthControl,assertAttendanceMonthOpen} from './attendance-month-control.js';
 import {attendanceRepairPreview,attendanceRepairStatements} from './attendance-repair.js';
 import {runAttendanceRules} from './attendance-policy.js';
@@ -45,8 +46,14 @@ export async function handleAttendance(request,env,m,helpers,features){
   const shiftId=validId(b.shiftId),old=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND user_id=? AND deleted_at IS NULL',shiftId,m.user_id);if(!old)fail(404,'Vaše otevřená směna nebyla nalezena.');
   const repeated=await one(env.DB,'SELECT * FROM attendance_shifts WHERE end_mutation_id=? AND user_id=? AND deleted_at IS NULL',id,m.user_id);if(repeated){if(repeated.id!==shiftId)conflict();return json(await punchResult(repeated,true));}
   if(!Number.isInteger(b.version)||b.version<1)fail(400,'Obnovte otevřenou směnu.');
+  const fieldDay=attendanceDayBounds(at).date,fieldReason=b.fieldShift===true&&typeof b.fieldReason==='string'?cleanText(b.fieldReason,250):'';
+  if(b.fieldShift===true&&!fieldReason&&(await fieldRemaining(env,m,fieldDay)|| (await timeState(env,m.user_id,m)).active))fail(409,'Dokončete návštěvy, nebo zadejte důvod předčasného odchodu.');
   await assertAttendanceMonthOpen(env,fail,{startAt:old.start_at,endAt:at});
-  await execute(env.DB,'UPDATE OR IGNORE attendance_shifts SET end_at=?,end_position=?,end_gps_status=?,recorded_end_at=?,end_mutation_id=?,version=version+1,updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL AND version=? AND start_at<=?',at,position,status,now,id,now,shiftId,m.user_id,b.version,at);
+  const fieldGuard=b.fieldShift===true&&!fieldReason?fieldPendingGuard(m,fieldDay):null;
+  const statement=env.DB.prepare('UPDATE OR IGNORE attendance_shifts SET end_at=?,end_position=?,end_gps_status=?,recorded_end_at=?,end_mutation_id=?,version=version+1,updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL AND version=? AND start_at<=?'+(fieldGuard?' AND '+fieldGuard.sql:'')).bind(at,position,status,now,id,now,shiftId,m.user_id,b.version,at,...(fieldGuard?.args||[]));
+  if(fieldReason){
+   await env.DB.batch([statement,env.DB.prepare("INSERT INTO attendance_review_events(id,shift_id,actor_id,at,decision,reason,before_value,after_value) SELECT ?,?,?,?,'early_departure',?,?,? WHERE EXISTS(SELECT 1 FROM attendance_shifts WHERE id=? AND end_mutation_id=?)").bind(id,shiftId,m.user_id,now,fieldReason,JSON.stringify({startAt:old.start_at,endAt:null}),JSON.stringify({startAt:old.start_at,endAt:at}),shiftId,id)]);
+  }else await statement.run();
   const saved=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=? AND deleted_at IS NULL',shiftId);if(!saved||saved.end_mutation_id!==id)conflict();return json(await punchResult(saved));
  }
  if(path==='/api/attendance/corrections'&&method==='POST'){

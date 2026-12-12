@@ -1,0 +1,12 @@
+.field-shift-card{min-width:0;margin-block:.6rem 1rem}
+.field-shift-card p{margin-block:.35rem}
+.field-shift-card .field-shift-visit{display:grid;gap:.2rem;margin:.5rem 0}
+.field-shift-card .field-shift-visit span{overflow-wrap:anywhere}
+.field-shift-card [data-shift-gps]:empty{display:none}
+.field-shift-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.55rem}
+.field-shift-actions .btn,.field-shift-actions summary,[data-crew-preview]{min-height:44px}
+.field-shift-actions .primary,.field-shift-actions details{flex-basis:100%}
+.field-shift-actions summary{display:flex;align-items:center;cursor:pointer}
+.field-shift-actions summary::before{content:'›';margin-inline-end:.4rem}
+.field-shift-actions details[open] summary::before{content:'⌄'}
+.field-shift-card [data-shift-job]{min-height:44px}

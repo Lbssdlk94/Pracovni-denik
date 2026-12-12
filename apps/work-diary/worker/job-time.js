@@ -1,3 +1,4 @@
+import {assertFieldLegacySafe,fieldNoActiveCrewSql} from './field-crews.js';
 import {formRequiredPending} from './forms.js';
 import {attendanceInstant,attendanceDayBounds} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
@@ -27,13 +28,13 @@ async function timeFence(env,m,job,input,workers,{manage=false,assign=false,jobV
 }
 
 export async function timeDailyClosed(env,jobId,userId){const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date(Date.now()));const row=await tmOne(env,"SELECT value FROM settings s WHERE s.key>=? AND s.key<? AND json_extract(s.value,'$.date')=? AND (json_extract(s.value,'$.authorId')=? OR EXISTS(SELECT 1 FROM json_each(s.value,'$.closedWorkers') w WHERE json_extract(w.value,'$.userId')=?)) ORDER BY json_extract(s.value,'$.at') DESC LIMIT 1",'job-closeout:'+jobId+':','job-closeout:'+jobId+':~',day,userId,userId);return row&&['pending','approved'].includes(JSON.parse(row.value).state);}
-export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advanceJob=true,reopen=false,closeoutTeam=false}={}){
+export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advanceJob=true,reopen=false,closeoutTeam=false,crewGate=null,legacyCrewDay=null}={}){
  if(!['owner','administrator','admin','worker'].includes(m.role))fail(403,'Pracovní dobu zapisuje pracovník nebo správce.');
  if(!['travel','work','break','other','stop','move'].includes(input.action))fail(400,'Vyberte platnou pracovní akci.');
  if(input.action==='work'){const missing=await formRequiredPending(env,job,'before');if(missing.length)fail(409,'Před zahájením vyplňte: '+missing.join(', '),{code:'required_forms'});}
  if(input.action!=='stop'&&(job.service_approval!=='confirmed'||['done','incomplete'].includes(job.status)&&!reopen))fail(409,'Nejdříve zakázku potvrďte nebo ji vraťte do aktivního plánu.');
  const workers=input.workers;if(!Array.isArray(workers)||!workers.length||workers.length>50||new Set(workers.map(w=>w.userId)).size!==workers.length||workers.some(w=>!/^[-\w]{1,100}$/.test(w.userId)||!Number.isSafeInteger(w.version)||w.version<0))fail(400,'Vyberte nejvýše 50 různých pracovníků s aktuální verzí.');
- const manage=workers.some(w=>w.userId!==m.user_id);if(manage&&!closeoutTeam&&!await timeMayManage(env,m,job))fail(403,'Čas ostatních spravuje správce nebo vedoucí této zakázky.');
+ const manage=workers.some(w=>w.userId!==m.user_id);if(manage&&!closeoutTeam&&!crewGate&&!await timeMayManage(env,m,job))fail(403,'Čas ostatních spravuje správce nebo vedoucí této zakázky.');
  const at=input.at,now=Date.now();if(!Number.isSafeInteger(at)||at<now-86400000||at>now+120000)fail(400,'Čas akce musí být skutečný, nejvýše 24 hodin starý. Starší dobu navrhněte jako opravu.');
  let target=job,assign=false,assignment=null;
  if(input.action==='move'){
@@ -63,9 +64,10 @@ export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advance
   }
   if(kind!=='stop'&&!same){
    const shift=await tmOne(env,'SELECT * FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND end_at IS NULL AND suspended_at IS NULL',worker.userId);
+   if(crewGate&&!shift)fail(409,'Směna člena posádky už neběží.');
    if(shift&&shift.start_at>at||!shift&&await tmOne(env,'SELECT 1 FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND (COALESCE(end_at,suspended_at) IS NULL OR COALESCE(end_at,suspended_at)>?)',worker.userId,at))fail(409,'Čas neodpovídá docházce. Nejdříve opravte směnu.',{code:'job_time_attendance'});
    const shiftId=input.operationId+'_shift_'+index,intervalId=input.operationId+'_'+index,rate=await tmOne(env,'SELECT * FROM job_time_rates WHERE user_id=?',worker.userId),hourly=kind==='work'?rate?.work_minor:kind==='travel'?rate?.travel_minor:null;
-   statements.push(env.DB.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,start_gps_status,recorded_start_at,version,created_at,updated_at) SELECT ?,?,?,?,'unavailable',?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND (COALESCE(end_at,suspended_at) IS NULL OR COALESCE(end_at,suspended_at)>?))").bind(shiftId,worker.userId,person.name,at,now,now,now,worker.userId,at));
+   if(!crewGate)statements.push(env.DB.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,start_gps_status,recorded_start_at,version,created_at,updated_at) SELECT ?,?,?,?,'unavailable',?,1,?,? WHERE NOT EXISTS(SELECT 1 FROM attendance_shifts WHERE user_id=? AND deleted_at IS NULL AND (COALESCE(end_at,suspended_at) IS NULL OR COALESCE(end_at,suspended_at)>?))").bind(shiftId,worker.userId,person.name,at,now,now,now,worker.userId,at));
    statements.push(env.DB.prepare(`INSERT INTO job_time_intervals(id,job_id,user_id,user_name,kind,start_at,arrival_date,arrival_time,shift_id,hourly_minor,created_by,created_at,updated_by,updated_at) SELECT ?,?,?,?,?,?,?,?,s.id,?,?,?,?,? FROM attendance_shifts s WHERE s.user_id=? AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL AND s.start_at<=?`).bind(intervalId,target.id,worker.userId,person.name,kind,at,input.arrivalDate||null,input.arrivalTime||null,hourly??null,m.user_id,now,m.user_id,now,worker.userId,at));
    statements.push(env.DB.prepare('INSERT INTO job_time_events(id,job_id,interval_id,actor_id,at,operation_id,after_value,reason) VALUES(?,?,?,?,?,?,?,?)').bind(input.operationId+'_open_'+index,target.id,intervalId,m.user_id,now,input.operationId,JSON.stringify({userId:worker.userId,kind,startAt:at}),'Zahájení intervalu'));
   }
@@ -73,20 +75,20 @@ export async function timeCommands(env,m,job,input,fail,{jobVersion=null,advance
  }
  if(input.action==='move')await jobAssignment(env,{assignedTo:target.assigned_to||workers[0].userId,assignedTos:[...new Set([...jobAssignedIds(target),...workers.map(w=>w.userId)])]},target,fail);
  const extra=target.id!==job.id?`EXISTS(SELECT 1 FROM jobs j WHERE j.id=? AND j.version=? AND j.deleted=0 AND j.status NOT IN ('done','incomplete') AND j.service_approval='confirmed' AND ${workspaceJobScope()})`:'1=1';
- const attendanceGuard=kind==='stop'?'1=1':`NOT EXISTS(SELECT 1 FROM json_each(?) x WHERE EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL AND s.start_at>?) OR NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL) AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at>?))`;
+ const attendanceGuard=crewGate?`NOT EXISTS(SELECT 1 FROM json_each(?) w WHERE NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(w.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL AND s.start_at<=?))`:kind==='stop'?'1=1':`NOT EXISTS(SELECT 1 FROM json_each(?) x WHERE EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL AND s.start_at>?) OR NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at IS NULL AND s.suspended_at IS NULL) AND EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=json_extract(x.value,'$.userId') AND s.deleted_at IS NULL AND s.end_at>?))`;
  const peopleGate=timePeopleGate(workers.map(w=>w.userId),target.discipline),activeGate=kind==='stop'||reopen?'1=1':`EXISTS(SELECT 1 FROM jobs WHERE id=? AND deleted=0 AND status NOT IN ('done','incomplete') AND service_approval='confirmed')`;
- const fence=await timeFence(env,m,job,input,workers,{manage:manage&&!closeoutTeam,jobVersion,extra:'('+extra+') AND ('+attendanceGuard+') AND ('+peopleGate.sql+') AND ('+activeGate+')',extraArgs:[...(target.id!==job.id?[target.id,target.version,m.user_id]:[]),...(kind==='stop'?[]:[JSON.stringify(workers),at,at]),...peopleGate.args,...(kind==='stop'||reopen?[]:[job.id])]});
+ const fence=await timeFence(env,m,job,input,workers,{manage:manage&&!closeoutTeam&&!crewGate,jobVersion,extra:'('+extra+') AND ('+attendanceGuard+') AND ('+peopleGate.sql+') AND ('+activeGate+')'+(legacyCrewDay?' AND ('+fieldNoActiveCrewSql+')':''),extraArgs:[...(target.id!==job.id?[target.id,target.version,m.user_id]:[]),...(crewGate?[JSON.stringify(workers),at]:kind==='stop'?[]:[JSON.stringify(workers),at,at]),...peopleGate.args,...(kind==='stop'||reopen?[]:[job.id]),...(legacyCrewDay?[job.id,legacyCrewDay]:[])]});
  if(assignment){statements.unshift(env.DB.prepare('UPDATE jobs SET assigned_to=?,assigned_users=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND version=?').bind(assignment.assignedTo,JSON.stringify(assignment.additional),m.user_id,now,target.id,target.version));}
  if(advanceJob&&['travel','work'].includes(kind))statements.push(env.DB.prepare(`UPDATE jobs SET status=?,version=version+1,updated_by=?,updated_at=? WHERE id=? AND status IN (${kind==='work'?"'planned','on_way'":"'planned'"}) AND deleted=0`).bind(kind==='work'?'in_progress':'on_way',m.user_id,now,target.id));
  if(advanceJob&&kind==='travel'&&input.arrivalDate&&input.arrivalTime)statements.push(env.DB.prepare("UPDATE jobs SET arrival_date=?,arrival_time=?,departure_at=?,departure_by=?,version=version+1,updated_at=?,updated_by=? WHERE id=? AND status='on_way'").bind(input.arrivalDate,input.arrivalTime,at,m.user_id,now,m.user_id,target.id));
  return [fence,...statements];
 }
 
-export async function timeLegacyStatements(env,m,job,kind,fail,extra={}){
+export async function timeLegacyStatements(env,m,job,kind,fail,{legacyCrewDay=null,...extra}={}){
  if(kind==='stop'&&await tmOne(env,'SELECT 1 FROM job_time_intervals WHERE job_id=? AND end_at IS NULL AND suspended_at IS NULL AND user_id<>?',job.id,m.user_id))fail(409,'Na zakázce mají otevřenou práci další kolegové. Ukončete nejdříve jejich intervaly; vlastní práci lze ukončit samostatně.',{code:'job_time_others_active'});
  if(!jobAssignedIds(job).includes(m.user_id)||!['owner','administrator','admin','worker'].includes(m.role))return [];
  const state=await timeState(env,m.user_id);if(kind==='stop'&&state.active?.jobId!==job.id)return [];const operationId='legacy-'+await subHash(job.id+'|'+job.version+'|'+m.user_id+'|'+kind),input={operationId,action:kind,at:Date.now(),workers:[{userId:m.user_id,version:state.version}],...extra};
- return timeCommands(env,m,job,input,fail,{jobVersion:job.version,advanceJob:false,reopen:true});
+ return timeCommands(env,m,job,input,fail,{jobVersion:job.version,advanceJob:false,reopen:true,legacyCrewDay});
 }
 export function timeAssertApplied(env,jobId,actorId,token){return env.DB.prepare('UPDATE job_time_operations SET valid=CASE WHEN EXISTS(SELECT 1 FROM jobs WHERE id=? AND service_operation=?) THEN 1 ELSE 0 END WHERE job_id=? AND actor_id=?').bind(jobId,token,jobId,actorId);}
 export async function timeBatch(env,statements,fail){try{return await env.DB.batch(statements);}catch(e){timeFailure(e,fail);}}
@@ -174,7 +176,11 @@ export async function handleJobTime(request,env,m,h){
  if(tail[0]==='actions'&&method==='POST'){
   if(Object.keys(b).some(k=>!['operationId','action','at','workers','allowSwitch','targetJobId','arrivalDate','arrivalTime'].includes(k)))fail(400,'Neplatné údaje pracovní akce.');
   if(b.action==='travel'&&h.features?.jobTravel===false)fail(403,'Evidence dopravy je v nastavení vypnutá.');
-  const statements=await timeCommands(env,m,job,b,fail);await timeBatch(env,statements,fail);return json({...await timeDetail(env,m,await timeJob(env,m,job.id,fail),fail),targetJobId:b.targetJobId||null,smsEligible:b.action==='travel'});
+  const personalState=b.action==='work'?await timeState(env,m.user_id):null;
+  const personalResume=b.action==='work'&&Array.isArray(b.workers)&&b.workers.length===1&&b.workers[0].userId===m.user_id&&personalState?.active?.kind==='break'&&personalState.active.jobId===job.id&&personalState.version===b.workers[0].version;
+  const legacyCrewDay=['travel','work','stop','move'].includes(b.action)&&!personalResume?attendanceDayBounds(Date.now()).date:null;
+  if(legacyCrewDay)await assertFieldLegacySafe(env,job.id,legacyCrewDay,fail);
+  const statements=await timeCommands(env,m,job,b,fail,{legacyCrewDay,advanceJob:!personalResume});await timeBatch(env,statements,fail);return json({...await timeDetail(env,m,await timeJob(env,m,job.id,fail),fail),targetJobId:b.targetJobId||null,smsEligible:b.action==='travel'});
  }
  if(tail[0]==='assign'&&method==='POST'){
   if(!await timeMayManage(env,m,job))fail(403,'Pracovníky přidává správce nebo vedoucí zakázky.');

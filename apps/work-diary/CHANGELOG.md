@@ -1,5 +1,10 @@
 # Změny webové aplikace
 
+## Připraveno k ověření – Moje směna
+- Mobilní směna pracovníka, čtenářský přehled a volitelný přepínač pro správce.
+- Osobní docházka, nezávislé posádky na stejné návštěvě a cesta pro materiál bez přestávky.
+- Dokončení návštěvy zůstává navázané na existující výkaz. Viz [návod a omezení](docs/MOJE-SMENA-POSADKY.md).
+
 ## 2026-12-11 – Oprava návaznosti asistenta
 - Přirozené oznámení plánovaného servisu připraví novou zakázku místo přesunu.
 - Oprava návrhu odděluje zákazníka, pracovníka, den a čas; vyhledání záznamu zachová aktivní návrh.

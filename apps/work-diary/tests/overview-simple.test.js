@@ -28,9 +28,12 @@ test('Mobile worker home hides the customer directory while keeping work and att
   const ui=createOverviewUI({db:{},esc,getSession:()=>({user:{id:'me',role:'worker'},attendance:{active:true},permissions:{write:true}}),enabled:()=>true,getGardenCount:()=>12});
   const html=ui.markup();
   const admin=createOverviewUI({db:{},esc,getSession:()=>({user:{id:'admin',role:'admin'},attendance:{active:false},permissions:{manage:true}}),enabled:()=>true,getGardenCount:()=>0});assert.doesNotMatch(admin.markup(),/Zaznamenat příchod/);assert.match(admin.markup(),/Přítomnost týmu a žádosti o volno/);
-  for(const title of ['Dnešní návštěvy','Zakázky','Docházka','Nejbližší návštěva'])assert.ok(html.includes(title));
+  for(const title of ['Dnešní návštěvy','Zakázky','Docházka','Moje směna'])assert.ok(html.includes(title));
   assert.doesNotMatch(html,/data-page="customers"/);assert.match(admin.markup(),/data-page="customers"/);
-  assert.ok(html.indexOf('overview-links')<html.indexOf('overview-next-heading'));
+  assert.ok(html.indexOf('data-field-shift')<html.indexOf('overview-links'));
+  assert.doesNotMatch(html,/overview-next-heading/);
+  assert.match(admin.markup(),/data-crew-preview/);
+  assert.doesNotMatch(admin.markup(),/data-field-shift/);
   assert.ok(!html.includes('field-today'));
   assert.ok(!html.includes('Servisní protokoly'));
   assert.ok(!html.includes('data-overview-protocols'));
