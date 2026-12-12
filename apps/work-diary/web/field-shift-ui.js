@@ -96,7 +96,12 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
    const at=Date.now(),gps=await shiftGps(getSession()?.features?.location!==false);
    if(scope()!==who)throw Error('Přihlášení se změnilo.');pendingPunch={kind,at,mutationId:crypto.randomUUID(),...gps,fieldShift:true,fieldReason:reason,...(kind==='departure'?{shiftId:data.shift.id,version:data.shift.version}:{})};
   }
-  await request('/api/attendance/punch',pendingPunch);
+  try{await request('/api/attendance/punch',pendingPunch);}
+  catch(e){
+   // A lost response must retain the original mutation id for an idempotent retry.
+   if(who===scope()&&(e.punchNotSent||e.status>=400&&e.status<500&&e.status!==408))pendingPunch=null;
+   throw e;
+  }
   if(scope()===who){pendingPunch=null;await refresh(true);}
  }
  async function dispatch(name){

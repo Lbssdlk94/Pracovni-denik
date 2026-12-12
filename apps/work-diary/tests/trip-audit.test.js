@@ -51,3 +51,25 @@ test('Opakované posuny cesty zachovají hranici práce v obou směrech',async()
   assert.deepEqual(rows(),[['work',8,end-minutes/60],['other',end-minutes/60,end]]);
  }
 });
+for(const [a,b,secondEnd=18] of [[30,0,16.5],[30,0],[0,30],[0,0],[30,30]])test('Změna cesty domů '+a+' → '+b+' min, odchod '+secondEnd,async()=>{
+ const {call,rows,db,base}=setup();
+ for(const [id,end,minutes,existing] of [['a',17,a,false],['b',secondEnd,b,a>0],['c',17,15,b>0]]){
+  const {version}=db.prepare("SELECT version FROM attendance_shifts WHERE id='s'").get();
+  const old=rows();
+  await call('',{id,shiftId:'s',version,startAt:base+8*hour,endAt:base+end*hour,...(existing||minutes?{homeTripMinutes:minutes}:{}),reason:'Oprava'});
+  const preview=await call('/'+id+'/preview');
+  assert.deepEqual(rows(),old);
+  if(existing&&!minutes)assert.equal(preview.changes.find(r=>r.kind==='homeTrip').after,null);
+  await call('/'+id+'/review',{decision:'approve',adjustActivities:true,repairToken:preview.token});
+  const stop=end-minutes/60;
+  assert.deepEqual(rows(),[['work',8,stop],...(minutes?[['other',stop,end]]:[])]);
+ }
+ db.close();
+});
+test('Ruční ukončení práce se při prodloužení směny neposune',async()=>{
+ const {call,rows,db,base}=setup();
+ db.exec("DELETE FROM job_time_events WHERE interval_id='w'");
+ await call('',{id:'later',shiftId:'s',version:1,startAt:base+8*hour,endAt:base+20*hour,reason:'Oprava'});
+ assert.deepEqual((await call('/later/preview')).changes,[]);
+ db.close();
+});

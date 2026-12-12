@@ -42,7 +42,7 @@ try{
   const contexts=[],errors=[];
   async function phone(person,width=390){
    const context=await browser.newContext({viewport:{width,height:844},extraHTTPHeaders:{'x-test-actor':person.id},serviceWorkers:'block'});contexts.push(context);
-   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'customer-communication-2026-12-11'),person.id);
+   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'attendance-dec12-v4'),person.id);
    await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.locator('.shell').waitFor();
    if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();

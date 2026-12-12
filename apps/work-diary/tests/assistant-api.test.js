@@ -1510,3 +1510,14 @@ test('A requested plan for tomorrow is a dated read, not a name search',async()=
   assert.notEqual(answer?.intent,'jobs.create');
   assert.equal(assistantLanguageRead('Plán zítřka: zobraz všechny naplánované zakázky','2026-12-11',null)?.intent,'jobs.tomorrow');
 });
+test('Paused attendance is excluded from active workers',async()=>{
+ const env=environment();
+ try{
+  await ready(env);
+  const t=Date.now()-60000;
+  env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,suspended_at,start_gps_status,version,created_at,updated_at) VALUES('stop',?,'Zastavený',?,?,'manual',1,?,?)").run(people.owner.id,t,t+30000,t,t);
+  const result=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Kdo je teď v práci?'}));
+  assert.equal(result.status,200);
+  assert.match(result.body.reply,/Nikdo nemá otevřenou docházku/);
+ }finally{env.sqlite.close();}
+});

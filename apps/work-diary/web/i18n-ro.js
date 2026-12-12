@@ -10238,4 +10238,10 @@ export const ROMANIAN_CATALOG={
 "Najdi":"Caută",
 "Ukaž":"Arată",
 "Ukaž __VAR_0__":"Arată __VAR_0__",
+"Příchod na směnu":"Începerea turei",
+"Po zrušení výběru řidiče se při dalším pokusu použije nový čas příchodu.":"După anularea alegerii șoferului, la următoarea încercare se folosește noua oră de sosire.",
+"Oprava odchodu":"Corectarea plecării",
+"Při další opravě můžete cestu domů přidat nebo ji zadáním nuly odebrat.":"La următoarea corectare puteți adăuga drumul spre casă sau îl puteți elimina introducând zero.",
+"Pohyby skladu":"Mișcări de stoc",
+"Materiál najdete také podle jeho kódu.":"Puteți găsi materialul și după codul său.",
 };

@@ -2,66 +2,66 @@ import {createBrowserAiMode} from './browser-ai-mode.js?v=browser-ai-v2-r2';
 import {mountDesktopNavigation} from './desktop-navigation.js?v=global-sidebar-v1';
 import {createAttachmentViewer} from './attachment-viewer.js?v=customer-mail-storage-v1';
 import {createPricingUI} from './pricing-ui.js?v=audit-v0917';
-import {createStockUI} from './stock-ui.js?v=customer-mail-storage-v1';
+import {createStockUI} from './stock-ui.js?v=audit-dec12-v4';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createReleaseNotes} from './release-notes.js?v=customer-mail-storage-v1';
+import {createReleaseNotes} from './release-notes.js?v=audit-dec12-v4';
 import {createGoogleContactsUI} from './google-contacts-ui.js?v=google-contacts-v48';
-import {getLocale} from './i18n.js?v=customer-mail-storage-v1';
+import {getLocale} from './i18n.js?v=audit-dec12-v4';
 import {MEMBER_FUNCTIONS} from './member-functions.js?v=team-upgrades-v46';
 import {installFeedback,feedbackSettings} from './feedback-sound.js?v=team-upgrades-v46';
 installFeedback();
-import {mountLanguageControls} from './i18n.js?v=customer-mail-storage-v1';
-import {createCompaniesUI} from './companies-ui.js?v=customer-mail-storage-v1';
-import {createFormsUI} from './forms-ui.js?v=customer-mail-storage-v1';
-import {createDispatchUI} from './dispatch-ui.js?v=customer-mail-storage-v1';
+import {mountLanguageControls} from './i18n.js?v=audit-dec12-v4';
+import {createCompaniesUI} from './companies-ui.js?v=audit-dec12-v4';
+import {createFormsUI} from './forms-ui.js?v=audit-dec12-v4';
+import {createDispatchUI} from './dispatch-ui.js?v=audit-dec12-v4';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
-import {createTeamOfficeUI} from './team-office-ui.js?v=customer-mail-storage-v1';
+import {createTeamOfficeUI} from './team-office-ui.js?v=audit-dec12-v4';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=assistant-permission-read-v1';
-import {createAccountUI} from './local-auth-ui.js?v=customer-mail-storage-v1';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=audit-dec12-v4';
+import {createAccountUI} from './local-auth-ui.js?v=audit-dec12-v4';
 import {installNativeClient} from './native-client.js?v=attachment-viewer-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
 import {createConnectionRecovery} from './connection-recovery.js?v=connection-recovery-v1';
 import {createWorkspaceUI,workspaceFilterMarkup,workspaceBadge,workspaceDisciplineField} from './workspace-ui.js?v=company-reports-v41';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=customer-mail-storage-v1';
-import {createOverviewUI} from './overview-ui.js?v=desktop-layout-v0921';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=audit-dec12-v4';
+import {createOverviewUI} from './overview-ui.js?v=audit-dec12-v4';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {createVehiclesUI} from './vehicles-ui.js?v=customer-mail-storage-v1';
+import {createVehiclesUI} from './vehicles-ui.js?v=audit-dec12-v4';
 import {gardenSectionIds} from './features.js?v=fleet-photo-v1';
 import {appDisplayName} from './app-brand.js?v=app-brand-v2';
 import {TEAM_ROLE_NAMES,assignableTeamRoles,canAssignTeamRole,canEditTeamMember} from './team-roles.js?v=workspace-roles-v1';
-import {createOperationsUI} from './operations-ui.js?v=customer-mail-storage-v1';
+import {createOperationsUI} from './operations-ui.js?v=audit-dec12-v4';
 import {gardenChoiceLabel} from './garden-choice.js?v=workspace-roles-v1';
 import {createRecordLinksUI} from './record-links-ui.js?v=romanian-v47';
 import {navigationIcon} from './navigation-icons.js?v=workspace-controls-v1';
-import {createGardenHistoryUI} from './garden-history-ui.js?v=customer-mail-storage-v1';
-import {createDevicePermissionsUI} from './device-permissions-ui.js?v=customer-mail-storage-v1';
+import {createGardenHistoryUI} from './garden-history-ui.js?v=audit-dec12-v4';
+import {createDevicePermissionsUI} from './device-permissions-ui.js?v=audit-dec12-v4';
 import {attachFormDraft,captureFormFields,restoreFormFields,captureActiveFormDrafts} from './form-drafts.js?v=draft-recovery-v1';
 import {createEmailSettingsUI} from './email-settings-ui.js?v=mobile-layout-v0911';
 import {createInvoiceSettingsUI} from './invoice-settings-ui.js?v=mobile-layout-v0911';
-import {createMaterialsUI} from './materials-ui.js?v=customer-mail-storage-v1';
-import {createReminderSettingsUI} from './reminder-settings-ui.js?v=customer-mail-storage-v1';
+import {createMaterialsUI} from './materials-ui.js?v=audit-dec12-v4';
+import {createReminderSettingsUI} from './reminder-settings-ui.js?v=audit-dec12-v4';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
-import {createSubscriptionsUI} from './subscriptions-ui.js?v=customer-mail-storage-v1';
-import {createServiceWorkUI} from './service-work-ui.js?v=customer-mail-storage-v1';
-import {createCustomersUI} from './customers-ui.js?v=assistant-permission-read-v1';
-import {createNotificationsUI} from './notifications-ui.js?v=customer-mail-storage-v1';
-import {createInquiriesUI} from './inquiries-ui.js?v=customer-mail-storage-v1';
+import {createSubscriptionsUI} from './subscriptions-ui.js?v=audit-dec12-v4';
+import {createServiceWorkUI} from './service-work-ui.js?v=audit-dec12-v4';
+import {createCustomersUI} from './customers-ui.js?v=audit-dec12-v4';
+import {createNotificationsUI} from './notifications-ui.js?v=audit-dec12-v4';
+import {createInquiriesUI} from './inquiries-ui.js?v=audit-dec12-v4';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=customer-mail-storage-v1';
+import {createJobsUI} from './jobs-ui.js?v=audit-dec12-v4';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=customer-mail-storage-v1';
-import {createAccessUI} from './access-ui.js?v=customer-mail-storage-v1';
+import {createAttendanceUI} from './attendance-ui.js?v=audit-dec12-v4';
+import {createAccessUI} from './access-ui.js?v=audit-dec12-v4';
 import {createPlanUI} from './plan-ui.js?v=attachment-viewer-v1';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
 import {gardenAddressLocation} from './nearby.js?v=workspace-roles-v1';
 import {appleMapLink} from './map-links.js?v=workspace-roles-v1';
-import {createNearbyUI} from './nearby-ui.js?v=customer-mail-storage-v1';
+import {createNearbyUI} from './nearby-ui.js?v=audit-dec12-v4';
 import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1';
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
-import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=customer-mail-storage-v1';
+import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=audit-dec12-v4';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
-import * as db from './cloud.js?v=customer-mail-storage-v1';
+import * as db from './cloud.js?v=audit-dec12-v4';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
 import {preparePhoto,annotatedPhoto,download,blobToDataURL} from './export.js?v=workspace-roles-v1';
 
@@ -403,7 +403,23 @@ async function openOverviewQuickAction({action,jobId}={}){
  if(action==='report')return formsUI.openJob({id:jobId});
  if(action==='finish')return jobsUI.closeout(jobId);
 }
-function navigate(next){if(page==='ai'&&browserAiMode.enabled()&&browserAiMode.supported(next)){browserAiMode.openSection(next);return true;}if(next==='ai'&&!browserAiMode.enabled())return false;if((page==='jobs'||page==='ai')&&next!==page&&!jobsUI.canLeave())return false;if(page==='editor'&&!leaveDraft())return false;if(page==='ai'&&next!=='ai')jobsUI.restoreNormalView();page=next;draft=null;dirty=false;render();scrollTo(0,0);if(next==='home'&&recordsLoading)queueAncillaryRefresh(true);return true;}
+// Keep section history separate from nested dialogs and from previous logins.
+const sectionSession=crypto.randomUUID();
+function recordSection(previous,next){
+ const allowed=navigationItems().map(([id])=>id);
+ if(previous===next||!allowed.includes(next)||!allowed.includes(previous)||history.state?.workViewLayer)return;
+ const state={...history.state,sectionSession,generation:sessionGeneration,workViewEntry:false,workViewLayer:null};
+ history.replaceState({...state,section:previous},'');
+ history.pushState({...state,section:next},'');
+}
+window.addEventListener('popstate',event=>{
+ const state=event.state;
+ if(!sessionInfo||state?.sectionSession!==sectionSession||state.generation!==sessionGeneration||
+    state.workViewEntry||history.state?.workViewLayer||state.section===page)return;
+ const next=navigationItems().some(([id])=>id===state.section)?state.section:landingPage();
+ if(!navigate(next,true))history.pushState({...state,section:page},'');
+});
+function navigate(next,fromHistory=false){if(!fromHistory&&page==='ai'&&browserAiMode.enabled()&&browserAiMode.supported(next)){browserAiMode.openSection(next);return true;}if(next==='ai'&&!browserAiMode.enabled())return false;if((page==='jobs'||page==='ai')&&next!==page&&!jobsUI.canLeave())return false;if(page==='editor'&&!leaveDraft())return false;if(page==='ai'&&next!=='ai')jobsUI.restoreNormalView();if(!fromHistory)recordSection(page,next);page=next;draft=null;dirty=false;render();scrollTo(0,0);if(next==='home'&&recordsLoading)queueAncillaryRefresh(true);return true;}
 async function openPhoto(file){if(!file||!enabled('shafts')||!enabled('photoUploads'))return;gardenTabs.set(activeGarden,'shafts');if(page==='editor'&&!leaveDraft())return;try{toast('Připravuji fotografii…');const image=await preparePhoto(file);draft={id:uid(),gardenId:activeGarden&&activeGarden!=='unassigned'?activeGarden:null,name:'',location:'',notes:'',image,markers:[],createdAt:Date.now(),updatedAt:Date.now()};dirty=true;page='editor';render();scrollTo(0,0);}catch(error){report(error);}}
 async function save(){
   if(!writeConnection())throw new Error('Ukládání bez internetu je v nastavení týmu vypnuté. Připojte se k internetu.');
@@ -740,7 +756,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=attendance-home-trip-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=audit-dec12-v4').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});
