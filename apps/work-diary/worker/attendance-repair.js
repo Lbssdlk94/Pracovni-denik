@@ -15,7 +15,7 @@ export async function attendanceHomeTripPlan(env,shift,endAt,minutes,fail){
   const linked=await env.DB.prepare("SELECT 1 FROM job_time_events WHERE interval_id=? AND reason='Ukončení směny' AND operation_id=? AND json_extract(after_value,'$.endAt')=? AND json_extract(after_value,'$.version')=?").bind(work.id,shift.end_mutation_id,shift.end_at,work.version).first();
   if(!linked)work=null;
  }
- if(!work||rows.some(r=>r.id!==work.id&&r.id!==tripId&&r.start_at<endAt&&(r.end_at==null||r.end_at>startAt)))fail(409,'Cestu domů nelze oddělit bez zásahu do jiného záznamu. Zkontrolujte konec práce a délku cesty.',{code:'attendance_home_trip_conflict'});
+ if(!work||rows.some(r=>r.id!==work.id&&r.id!==tripId&&r.start_at<endAt&&(r.end_at==null||r.end_at>work.start_at)))fail(409,'Cestu domů nelze oddělit bez zásahu do jiného záznamu. Zkontrolujte konec práce a délku cesty.',{code:'attendance_home_trip_conflict'});
  return {id:tripId,workId:work.id,startAt,endAt,previous,minutes};
 }
 // A manager previews and explicitly approves every adjustment to linked job time.
@@ -34,7 +34,8 @@ export async function attendanceRepairPreview(env,c,fail=null){
  const changes=c.kind==='delete'?[]:rows.filter(r=>!trip||r.id!==trip.id).map(r=>{
   let startAt=Math.max(r.start_at,c.proposed_start_at),endAt=c.proposed_end_at==null?r.end_at:r.end_at==null?c.proposed_end_at:Math.min(r.end_at,c.proposed_end_at);
   const tripBoundary=trip?.workId===r.id;
-  if(tripBoundary)endAt=Math.min(endAt??trip.startAt,trip.startAt);
+  // The previous home trip proves the shared boundary even on a later correction.
+  if(tripBoundary)endAt=trip.startAt;
   if(endAt!=null&&endAt<=startAt)return {row:r,after:null};
   if(r.kind==='work'&&r.job_id&&shift){
    const proof=evidence.filter(e=>e.interval_id===r.id),sameStart=r.start_at===shift.start_at,sameEnd=shift.end_at!=null&&r.end_at===shift.end_at;
@@ -69,7 +70,8 @@ export function attendanceRepairStatements(env,c,m,preview,now){
  for(const change of preview.changes){
   if(preview.trip?.id===change.id)continue;
   const r=preview.rows.find(r=>r.id===change.id),before={startAt:r.start_at,endAt:r.end_at,kind:r.kind,version:r.version};
-  const expands=change.boundStart||change.boundEnd;
+  const extendsTrip=preview.trip?.workId===r.id&&preview.shift.end_at!=null&&change.after?.endAt>preview.shift.end_at;
+  const expands=change.boundStart||change.boundEnd||extendsTrip;
   const interim=expands?{startAt:Math.max(change.after.startAt,preview.shift.start_at),endAt:preview.shift.end_at==null?change.after.endAt:Math.min(change.after.endAt,preview.shift.end_at)}:change.after;
   const beforeMutation=!interim||interim.startAt!==r.start_at||interim.endAt!==r.end_at;
   const version=r.version+(beforeMutation&&expands?2:1);

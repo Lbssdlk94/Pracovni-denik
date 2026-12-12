@@ -402,6 +402,8 @@ test('Job search understands last week, Wednesday, declined names, and a 30 hour
     insert.run('shift-a', people.owner.id, 'Majitel', start, start+15*hour, 'unavailable');
     insert.run('shift-b', people.owner.id, 'Majitel', start+hour, start+16*hour, 'unavailable');
     insert.run('shift-c', people.worker.id, 'Petřík', start, start+15*hour, 'unavailable');
+    // The GPS trigger marks these synthetic shifts pending. This case checks approved totals.
+    env.sqlite.exec("UPDATE attendance_shifts SET review_state='approved' WHERE id IN ('shift-a','shift-b','shift-c')");
     const hours = await json(await call(env, '/api/assistant', people.owner, 'POST', {text:'Kolik hodin jsem dnes odpracoval?'}));
     assert.equal(hours.status, 200, JSON.stringify(hours.body));
     assert.match(hours.body.reply, /30 h/);
@@ -1123,8 +1125,17 @@ test('Assistant never adds colleagues hours to own attendance and submits a corr
    const start=attendanceInstant(yesterday+'T07:00'),end=start+hours*3600000;
    env.sqlite.prepare("INSERT INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,version,created_at,updated_at) VALUES(?,?,?,?,?,'manual','manual',1,?,?)").run(id,user,user,start,end,start,end);
   }
+  env.sqlite.exec("UPDATE attendance_shifts SET review_state='approved' WHERE id IN ('owner-shift','worker-shift')");
   const hours=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Kolik hodin jsem včera odpracoval?'}));
   assert.match(hours.body.reply,/2 h 00 min/);
+  assert.match(hours.body.reply,/včera/);
+  env.sqlite.exec("UPDATE attendance_shifts SET review_state='pending' WHERE id='owner-shift'");
+  const pendingHours=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Kolik hodin jsem včera odpracoval?'}));
+  assert.match(pendingHours.body.reply,/0 h 00 min/);
+  assert.match(pendingHours.body.reply,/Neschválené/);
+  const weekHours=await json(await call(env,'/api/assistant',people.owner,'POST',{text:'Kolik hodin jsem odpracoval minulý týden?'}));
+  assert.match(weekHours.body.reply,/minulý týden/);
+  env.sqlite.exec("UPDATE attendance_shifts SET review_state='approved' WHERE id='owner-shift'");
   const proposed=await json(await call(env,'/api/assistant',people.worker,'POST',{text:'Navrhni opravu docházky '+yesterday+' 13:00-15:00; důvod Zapomenutý příchod'}));
   assert.ok(proposed.body.confirm?.id,proposed.body.reply);
   const done=await json(await call(env,'/api/assistant',people.worker,'POST',{confirmId:proposed.body.confirm.id}));

@@ -30,9 +30,9 @@ export function createStockUI({db,esc,getSession,showModal,modal,toast,onJob}){
  function selection(){const needle=materialSearchFold(query);return data.items.filter(i=>(!warehouse||i.warehouseId===warehouse)&&(!needle||materialSearchFold([i.name,i.sku,i.location].filter(Boolean).join(' ')).includes(needle)));}
  const selectedWarehouses=()=>data.warehouses.filter(w=>(!warehouse||w.id===warehouse)&&matchesQuery(w.name,w.vehicle_name,w.responsible_name));
  const inventoryState=i=>i.state==='confirmed'?'Potvrzeno':'Rozpracováno';
- const selectedInventories=()=>data.inventories.filter(i=>(!warehouse||i.warehouse_id===warehouse)&&matchesQuery(name(i.warehouse_id),inventoryState(i)));
+ const selectedInventories=()=>data.inventories.filter(i=>(!warehouse||i.warehouse_id===warehouse)&&matchesQuery(name(i.warehouse_id),inventoryState(i),...(i.lines||[]).flatMap(l=>[l.name,l.sku])));
  const requestName=r=>r.item_name||itemName(r.item_id);
- const selectedRequests=()=>data.requests.filter(r=>(!warehouse||r.warehouse_id===warehouse)&&matchesQuery(name(r.warehouse_id),requestName(r),r.actor_name,r.note));
+ const selectedRequests=()=>data.requests.filter(r=>(!warehouse||r.warehouse_id===warehouse)&&matchesQuery(name(r.warehouse_id),requestName(r),r.item_sku,r.actor_name,r.note));
  async function older(kind,target){
   const key=kind+'Cursor',cursor=target[key],ticket=epoch;
   if(!cursor)return;

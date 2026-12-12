@@ -1,4 +1,3 @@
-import {chooseAttendanceDriver} from './attendance-driver-ui.js?v=team-upgrades-v46';
 import {addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {validCoordinates,distanceMeters} from './nearby.js?v=workspace-roles-v1';
 import {bindDialogBack} from './view-back-stack.js';
@@ -23,6 +22,7 @@ function shiftDialog(title,markup,submitLabel='Potvrdit'){
  });
 }
 export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}){
+ let revision=0;
  let data=null,selected='',key='',busy=false,flight=null,pending=null,pendingPunch=null,error='',watch=null,watchKey='',hint='';
  const root=()=>document.querySelector('[data-field-shift]');
  const live=()=>root()&&document.visibilityState==='visible';
@@ -46,7 +46,7 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   const el=root();if(!el){stopGps();return;}
   if(key!==scope()){data=null;selected='';stopGps();}
   const j=sel(),shift=data?.shift,c=j?.mine,w=write();location(j);
-  const title='<h2>Moje směna</h2>';
+  const title='<h2>Moje směna</h2>'+(busy?'<p role="status" data-shift-saving>Ukládám změnu…</p>':'');
   if(!navigator.onLine||!data){el.innerHTML=title+'<p role="status">'+esc(!navigator.onLine?'Jste offline. Změny posádky se neukládají bez připojení.':error||'Načítám směnu…')+'</p>'+button('reload','Obnovit');bind(el);return;}
   const options=data.jobs.filter(x=>!x.finished);
   const picker=options.length>1?'<label class="field">Dnešní návštěva<select data-shift-job>'+options.map(x=>'<option value="'+esc(x.id)+'" '+(x===j?'selected':'')+'>'+esc([x.startTime,x.customerName||x.title].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label>':'';
@@ -85,9 +85,10 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   if(!live()||!navigator.onLine){stopGps();if(root()&&!navigator.onLine)paint();return;}
   const who=scope();
   if(key!==who){key=who;data=null;selected='';pending=null;pendingPunch=null;error='';stopGps();}
-  if(flight?.who===who)return flight.promise;
+  if(!force&&flight?.who===who)return flight.promise;
   if(!force&&(busy||document.activeElement?.closest?.('[data-field-shift]')))return;
-  const promise=(async()=>{try{const next=await request('/api/field-crews');if(who!==scope()||!root()||key!==who)return;const changed=JSON.stringify(next)!==JSON.stringify(data);data=next;if(changed||force)paint();}catch(e){if(who!==scope()||key!==who)return;if(!data||[401,403].includes(e.status)){data=null;error=e.message;paint();}}})();
+  const ticket=++revision;
+  const promise=(async()=>{try{const next=await request('/api/field-crews');if(ticket!==revision||who!==scope()||!root()||key!==who)return;const changed=JSON.stringify(next)!==JSON.stringify(data);data=next;if(changed||force)paint();}catch(e){if(ticket!==revision||who!==scope()||key!==who)return;if(!data||[401,403].includes(e.status)){data=null;error=e.message;paint();}}})();
   const task={who,promise};flight=task;try{await promise;}finally{if(flight===task)flight=null;}
  }
  async function punch(kind,reason,who){
@@ -102,11 +103,11 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   if(name==='reload')return refresh(true);
   const j=sel();if(name==='open'&&j)return onJob(j.id,j);
   if(!write()||busy||!data||!navigator.onLine)return;
-  const who=scope();busy=true;error='';root()?.querySelectorAll('button,select').forEach(el=>el.disabled=true);
+  const who=scope();revision++;flight=null;busy=true;error='';paint();root()?.querySelectorAll('button,select').forEach(el=>el.disabled=true);
   try{
    if(['add-material','photo','report','finish'].includes(name))return await onQuick({action:name==='add-material'?'material':name,jobId:j.id});
    if(name==='start'){
-    const actor=getSession();await chooseAttendanceDriver({db,session:actor,isCurrent:()=>scope()===who});
+    // The shared attendance request handles driver selection once.
     if(who===scope())await punch('arrival',undefined,who);return;
    }
    if(name==='end'||name==='early'){
@@ -132,7 +133,7 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
    const stamp=JSON.stringify(value);
    if(pending?.stamp!==stamp)pending={stamp,value:{...value,operationId:crypto.randomUUID()}};
    const next=await request('/api/field-crews',pending.value);if(who!==scope())return;
-   pending=null;data=next;
+   revision++;flight=null;pending=null;data=next;
   }catch(e){if(who===scope()){if(e.status)pending=null;await refresh(true);error=e.message;toast(e.message,true);}}
   finally{if(who===scope()){busy=false;paint();}}
  }
@@ -141,10 +142,10 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   for(const b of el.querySelectorAll('[data-shift-action]')){b.disabled=busy;b.onclick=()=>dispatch(b.dataset.shiftAction);}
  }
  function mount(){if(!root()){stopGps();return;}paint();void refresh();}
- function clear(){key='';data=null;selected='';pending=null;pendingPunch=null;busy=false;error='';stopGps();}
+ function clear(){revision++;flight=null;key='';data=null;selected='';pending=null;pendingPunch=null;busy=false;error='';stopGps();}
  window.setInterval?.(()=>{if(live())void refresh();else stopGps();},4500);
- window.addEventListener('online',()=>void refresh(true));
+ window.addEventListener('online',()=>{if(!busy)void refresh(true);});
  window.addEventListener('offline',()=>{stopGps();if(root())paint();});
- document.addEventListener('visibilitychange',()=>{if(live())void refresh(true);else stopGps();});
+ document.addEventListener('visibilitychange',()=>{if(live()&&!busy)void refresh(true);else stopGps();});
  return {mount,clear};
 }

@@ -86,3 +86,28 @@ test('A punch refreshes the overview even during a prior read and ignores its st
  assert.match(overview.markup(),/NEW_SHIFT/);
  assert.doesNotMatch(overview.markup(),/OLD_SHIFT/);
 });
+test('Moje směna ignores a late pre-arrival background response',async()=>{
+ const button={dataset:{shiftAction:'start'}},pending=[];
+ const root={querySelector:()=>null,querySelectorAll:()=>[button]};
+ const doc={querySelector:()=>root,visibilityState:'visible',addEventListener(){}};
+ const create=ui('field-shift-ui.js','createFieldShiftUI',{document:doc,window:{addEventListener(){}},
+  navigator:{onLine:true},crypto:{randomUUID:()=> 'synthetic'}});
+ const view=create({scope:()=> 'worker',esc:String,toast:assert.fail,
+  getSession:()=>({permissions:{write:true},user:{role:'worker'},features:{location:false}}),
+  db:{request:path=>new Promise(resolve=>pending.push({path,resolve}))}});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ view.mount();
+ const previous={jobs:[],shift:null,remaining:0};
+ pending.shift().resolve(previous);await tick();
+ view.mount();
+ const late=pending.shift();
+ const action=button.onclick();await tick();
+ assert.match(root.innerHTML,/data-shift-saving/);
+ assert.equal(pending[0].path,'/api/attendance/punch');
+ pending.shift().resolve({});await tick();
+ assert.equal(pending[0].path,'/api/field-crews');
+ pending.shift().resolve({...previous,shift:{startAt:Date.now()}});await action;
+ late.resolve(previous);await tick();
+ assert.match(root.innerHTML,/V práci od/);
+ assert.doesNotMatch(root.innerHTML,/data-shift-saving/);
+});

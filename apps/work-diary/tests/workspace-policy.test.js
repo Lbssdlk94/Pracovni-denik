@@ -194,6 +194,15 @@ test('existing HTTP lists, direct jobs, history and irrigation media enforce dis
     assert.ok(!JSON.stringify(rows).includes('TAJNE'));
     const gardens = await e.call('/api/gardens', people.worker);
     assert.equal(gardens.gardens.length, 2);
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(gardens.gardens)));
+    const known=Buffer.from(digest).toString('hex');
+    assert.deepEqual(await e.call('/api/gardens?known='+known,people.worker),{unchanged:true});
+    const oldName=e.sqlite.prepare('SELECT name FROM gardens WHERE id=?').get(gardenId).name;
+    e.sqlite.prepare("UPDATE gardens SET name='Změna názvu' WHERE id=?").run(gardenId);
+    const changed=await e.call('/api/gardens?known='+known,people.worker);
+    assert.ok(changed.gardens.some(g=>g.name==='Změna názvu'));
+    assert.ok(!JSON.stringify(changed).includes('TAJNE'));
+    e.sqlite.prepare("UPDATE gardens SET name=? WHERE id=?").run(oldName,gardenId);
     assert.ok(!JSON.stringify(gardens).includes('TAJNE'));
     assert.ok(gardens.gardens.every(garden => !Object.hasOwn(garden, 'plan')));
     const history = await e.call('/api/gardens/' + gardenId + '/history', people.worker);

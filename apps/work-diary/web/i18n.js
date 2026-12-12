@@ -2,6 +2,8 @@ import {ROMANIAN_CATALOG} from './i18n-ro.js?v=assistant-czech-v1';
 // Only UI vocabulary is translated here. Job descriptions, names, entered
 // values, inventory names and exported document data keep their original text.
 export const ROMANIAN_UI={...ROMANIAN_CATALOG,
+ 'minulý týden':'săptămâna trecută','včera':'ieri','Ukládám změnu…':'Se salvează modificarea…',
+ 'Pracovní výkaz __VAR_0__ __VAR_1__ Otevřené směny se do součtu uzavřených hodin nepočítají.__VAR_2__':'Raport de lucru __VAR_0__ __VAR_1__ Turele deschise nu se includ în totalul orelor încheiate.__VAR_2__',
  'Bez cesty zadejte 0. Čas se odečte od konce práce na poslední zakázce.':'Dacă nu ați avut drum, introduceți 0. Durata se scade din timpul de lucru la ultima lucrare.',
  'Cesta domů při opravě docházky:':'Drumul spre casă la corectarea pontajului:',
  'Cesta domů při opravě docházky: __VAR_0__':'Drumul spre casă la corectarea pontajului: __VAR_0__',

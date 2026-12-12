@@ -68,6 +68,6 @@ Zůstává nutné ověřit skutečný iPhone/Android, provozní objem, náklady 
 
 ## Role týmu
 
-Vlastník může v Tým přiřadit role Administrátor, Správce, Pracovník a Čtenář. Administrátor má všechna provozní oprávnění správce a navíc smí přidělovat a měnit Správce, Pracovníky a Čtenáře. Správce spravuje jen Pracovníky a Čtenáře. Nikdo si sám nemění roli ani nemění vlastníka. Administrátora přiděluje jen vlastník; role není vázaná na konkrétní e-mail. Výhradní funkce vlastníka zůstávají vyhrazené (například prototyp materiálu a úplné zálohy).
+Vlastník může v sekci Tým přiřadit role Vedoucí provozu, Správce, Pracovník a Čtenář. Vedoucí provozu má všechna provozní oprávnění správce a navíc smí přidělovat a měnit Správce, Pracovníky a Čtenáře. Správce spravuje jen Pracovníky a Čtenáře. Nikdo si sám nemění roli ani nemění vlastníka. Roli vedoucího provozu přiděluje jen vlastník. Tato role není vázaná na konkrétní e-mail. Výhradní funkce vlastníka zůstávají vyhrazené (například prototyp materiálu a úplné zálohy).
 
 Volitelné serverové TEAM_INITIAL_ADMINISTRATOR_EMAIL připraví pouze jednorázovou pozvánku na účet ChatGPT. Uložení markeru initial-administrator-v1 brání opětovnému udělení role po ruční změně nebo odebrání. Pro nové firmy nechte prázdné nebo nastavte jejich vlastní pozvánku; nepřebírejte e-maily ani konfiguraci jiné firmy.

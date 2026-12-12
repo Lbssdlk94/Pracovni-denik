@@ -232,7 +232,21 @@ async function workspaceAPI(request,env,ctx,observation){
  const scopedEnv={...env,_workspaceWaitUntil:task=>ctx.waitUntil(task),_workspaceStartStamp:await workspaceTransferStamp(env)};
  scopedEnv.DB=workspaceFencedDatabase(env.DB,scopedEnv._workspaceStartStamp);
  const response=await workspaceRawApi(request,scopedEnv,ctx,observation,env);
- try{return await workspaceFilterResponse(response,request,scopedEnv);}catch{return json({error:'Přehled se nepodařilo bezpečně načíst. Zkuste jej obnovit.'},503);}
+ try{
+  const visible=await workspaceFilterResponse(response,request,scopedEnv);
+  return await compareVisibleGardens(request,visible);
+ }catch{return json({error:'Přehled se nepodařilo bezpečně načíst. Zkuste jej obnovit.'},503);}
+}
+async function compareVisibleGardens(request,response){
+ if(request.method!=='GET'||response.status!==200)return response;
+ const url=new URL(request.url),known=url.searchParams.get('known');
+ if(url.pathname!=='/api/gardens'||!known||!/^[a-f0-9]{64}$/.test(known))return response;
+ const {gardens}=await response.clone().json();
+ if(!Array.isArray(gardens)||known!==await accessHash(JSON.stringify(gardens)))return response;
+ const headers=new Headers(response.headers);
+ headers.delete('content-length');
+ headers.delete('etag');
+ return new Response(JSON.stringify({unchanged:true}),{headers});
 }
 async function workspaceRawApi(request,env,ctx,observation,rootEnv){
   try{
@@ -448,9 +462,6 @@ async function workspaceRawApi(request,env,ctx,observation,rootEnv){
         WHERE gardens.deleted=0 AND ${workspaceGardenScope('gardens')}${disciplineSql}
         ORDER BY gardens.name COLLATE NOCASE`,m.user_id,...(filter?[selected,selected]:[]));
       const gardens=(await gardenAddressLinks(env,m,rows,{all,features})).map(garden);
-      // Compare only after applying all visibility rules and address projections.
-      const known=url.searchParams.get('known');
-      if(known&&/^[a-f0-9]{64}$/.test(known)&&known===await accessHash(JSON.stringify(gardens)))return json({unchanged:true});
       return json({gardens});
     }
     if(path==='/api/gardens'&&method==='POST'){
