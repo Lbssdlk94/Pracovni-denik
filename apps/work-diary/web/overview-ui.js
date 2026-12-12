@@ -20,7 +20,7 @@ export function overviewVisitMarkup(job,esc,today=pragueToday(),{mobile=false}={
 export function overviewVisits(jobs){return jobs.filter(j=>!['done','incomplete'].includes(j.status)).slice().sort(compareWorkJobs);}
 export function createOverviewUI({db,esc,getSession,enabled,getGardenCount,onToday,onCalendar=onToday,onAttendancePaint=()=>{},onProtocols,onJob,onAdvance,onDepart,onAssistant,onPhoto,onInquiry,onInquiries,onObligation,onAttention,onQuickAction,toast}){
  const expandedDashboardLists=new Set();
- let rows=null,nearest=null,partial=false,error='',loading=false,epoch=0,actor='',flight=null,field=null,fieldError='',fieldMode=getSession()?.permissions?.manage?'company':'personal',obligationFilter='all',obligationError='',obligationLoading=false,tiles=null,tileFlight=null,inquiryFlight=null,obligationSerial=0;
+ let rows=null,nearest=null,partial=false,error='',loading=false,epoch=0,actor='',flight=null,field=null,fieldError='',fieldMode=getSession()?.permissions?.manage?'company':'personal',obligationFilter='all',obligationError='',obligationLoading=false,tiles=null,tileFlight=null,inquiryFlight=null,obligationSerial=0,fieldSerial=0;
  const key=()=>getSession()?.user.id+'|'+getSession()?.user.role;
  const scope=()=>dashboardScope(getSession());
  const online=()=>navigator.onLine;
@@ -89,9 +89,10 @@ export function createOverviewUI({db,esc,getSession,enabled,getGardenCount,onTod
   finally{if(ticket===epoch&&who===scope()){await fieldTask;if(ticket!==epoch||who!==scope())return;loading=false;paint();}}})();flight=task;try{await task;}finally{if(flight===task)flight=null;}
  }
  async function loadField(who,ticket){
+  const serial=++fieldSerial;
   if(!online()){field=null;fieldError='';return;}
-  try{const mode=fieldMode==='company'&&getSession()?.permissions?.manage?'company':'personal';const data=await db.request('/api/overview?'+new URLSearchParams({mode,discipline:getSession()?.workspace?.selectedDiscipline||'all'}));if(ticket!==epoch||who!==scope())return;const previous=field?.mode===data.mode?field.obligations:null;field={...data,obligations:previous||data.obligations};fieldError='';void loadObligations(who,ticket,mode);}
-  catch(e){if(ticket!==epoch||who!==scope())return;field=null;fieldError=e.message||'Dnešní přehled se nepodařilo načíst.';}
+  try{const mode=fieldMode==='company'&&getSession()?.permissions?.manage?'company':'personal';const data=await db.request('/api/overview?'+new URLSearchParams({mode,discipline:getSession()?.workspace?.selectedDiscipline||'all'}));if(ticket!==epoch||who!==scope()||serial!==fieldSerial)return;const previous=field?.mode===data.mode?field.obligations:null;field={...data,obligations:previous||data.obligations};fieldError='';void loadObligations(who,ticket,mode);}
+  catch(e){if(ticket!==epoch||who!==scope()||serial!==fieldSerial)return;field=null;fieldError=e.message||'Dnešní přehled se nepodařilo načíst.';}
  }
  async function loadObligations(who,ticket,mode){
   if(!online()||!(getSession()?.permissions?.manage||getSession()?.permissions?.write))return;
@@ -123,6 +124,13 @@ export function createOverviewUI({db,esc,getSession,enabled,getGardenCount,onTod
   }catch(e){if([401,403].includes(e?.status)&&who===scope()){const active=document.querySelector('#overview [data-overview-inquiries]');if(active){active.hidden=true;active.innerHTML='';delete active.dataset.scope;}}}finally{if(inquiryFlight===token)inquiryFlight=null;}
  }
  window.addEventListener('offline',()=>{epoch++;rows=null;nearest=null;field=null;fieldError='';loading=false;flight=null;paint();if(document.querySelector('#overview'))refresh();});
+ window.addEventListener('attendance-punched',async()=>{
+  if(!document.querySelector('#overview')||actor!==scope())return;
+  const who=actor,ticket=epoch;
+  if(field){field={...field,attendance:null};paint();}
+  await loadField(who,ticket);
+  if(who===scope()&&ticket===epoch)paint();
+ });
  window.addEventListener('job-cache-updated',()=>{if(document.querySelector('#overview'))refresh();});
  window.addEventListener('job-cache-denied',()=>{epoch++;rows=null;nearest=null;field=null;fieldError='';error='Přístup k uloženému plánu je potřeba znovu ověřit.';paint();});window.addEventListener('online',()=>{if(document.querySelector('#overview'))refresh();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){epoch++;rows=null;nearest=null;field=null;fieldError='';flight=null;loading=false;paint();}else if(document.querySelector('#overview'))refresh();});
