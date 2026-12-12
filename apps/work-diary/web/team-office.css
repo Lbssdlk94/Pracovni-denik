@@ -351,3 +351,5 @@ dialog#modal:has(>form.office-expense-form)>.modal-head{flex:none}
 #modal .office-expense-form .office-error{flex:none;max-height:4em;overflow:auto}
 @media(min-width:761px){dialog#modal[open]:has(>form.office-expense-form){width:min(800px,calc(100vw - 48px));max-width:calc(100vw - 48px)}#modal .office-expense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){#modal .office-expense-actions>.btn{flex:1 1 0}}
+
+[data-office-dialog] :is([data-leave-range],[data-leave-note])[hidden]{display:none!important}

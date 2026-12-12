@@ -1,4 +1,4 @@
-import {absenceMarkup} from './absence-ui.js?v=planning-v24';
+import {absenceMarkup} from './absence-ui.js?v=absence-types-v1';
 import {buildJobTimeline,moveTimelineDay} from './job-timeline-model.js?v=audit-v0917';
 import {jobWeekDays} from './job-week-ui.js?v=company-dec12-v5';
 import {jobCalendarDates} from './job-list-cache.js?v=audit-v0917';

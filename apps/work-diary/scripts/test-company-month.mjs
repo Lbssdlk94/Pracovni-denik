@@ -64,15 +64,12 @@ async function attendanceMonth(ctx,{close:doClose=true}={}){
  }
  const leave=async(w,id,type,first,last,reason)=>{
   const body={id,kind:'leave',operationId:uid(),type,startAt:when(first,'00:00'),endAt:when(last+1,'00:00'),reason};
-  let r;
-  try {r=await call(w,'/api/team-office','POST',body)}
-  catch(e){if(type!=='sick'||e.actual!==400||!e.message.includes('druh nepřítomnosti'))throw e;
-   console.log('WARN sick not supported. Using other with reason.');body.type='other';body.operationId=uid();r=await call(w,'/api/team-office','POST',body)}
+  const r=await call(w,'/api/team-office','POST',body);assert.equal(r.record.data.type,type);
   const result=await call(admin,'/api/team-office/'+id+'/action','POST',{operationId:uid(),version:r.record.version,action:'approve',acknowledgeConflicts:true});
   assert.equal(result.record.status,'approved');return body.type;
  };
  await leave(absent,'nov-volno','holiday',4,6,'Volno');
- const sickType=await leave(workers[5],'nov-nemoc','sick',25,26,'Nemoc');
+ const sickType=await leave(workers[5],'nov-nemoc','sickness',25,26,'');
  const recorded=(await call(admin,'/api/team-office/availability?from=2026-11-01&to=2026-11-30')).absences;
  assert.equal(recorded.filter(v=>v.id.startsWith('nov-')&&v.status==='approved').length,2);
  const totals=workers.map(()=>0),days=workers.map(()=>0),jobIds=[];let overtime=0,late=0,shifts=0,intervals=0;

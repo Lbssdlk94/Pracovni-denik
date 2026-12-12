@@ -172,3 +172,23 @@ test('Leave approval checks visit times in Prague including adjacent slots, term
   assert.equal((await action(e,row,'approve')).status,409);
  }finally{e.sqlite.close();}
 });
+
+test('New absence categories use the same approval rights and conceal health information in availability',async()=>{
+ const e=await setup();
+ for(const [index,type] of ['sickness','doctor','care','unpaid','compensatory','personal','other','holiday'].entries()){
+  const startAt=Date.UTC(2026,11,1+index,7);
+  const payload={...leave(),type,startAt,endAt:startAt+3600000};
+  const item=(await ok(await call(e,'',people.worker,'POST',payload))).record;
+  assert.equal(item.data.type,type);
+  assert.equal(item.data.reason,['sickness','doctor','care'].includes(type)?'':payload.reason);
+  assert.equal((await call(e,'/'+item.id,people.reader)).status,404);
+  assert.equal((await action(e,item,'approve',people.worker)).status,403);
+  const approved=(await ok(await action(e,item,'approve',people.admin))).record;
+  assert.equal(approved.status,'approved');
+  const publicRow=(await ok(await call(e,'/availability?from=2026-12-01&to=2026-12-10'))).absences.find(x=>x.id===item.id);
+  assert.equal(publicRow.type,['sickness','doctor','care'].includes(type)?'other':type);
+  assert.equal(publicRow.startAt,startAt); assert.equal(publicRow.endAt,startAt+3600000);
+  assert.equal(Object.hasOwn(publicRow,'reason'),false);
+ }
+ assert.equal((await call(e,'',people.worker,'POST',{...leave(),type:'__proto__'})).status,400);
+});

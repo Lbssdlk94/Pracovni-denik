@@ -1,5 +1,5 @@
 import {attendanceDayBounds,attendanceMonthBounds,attendanceLocal,attendanceInstant,attendanceDuration,attendanceHours} from './attendance-model.js?v=workspace-roles-v1';
-import {absencesOnDay} from './absence-ui.js?v=planning-v24';
+import {absencesOnDay} from './absence-ui.js?v=absence-types-v1';
 
 // Breaks remain a distinct activity inside the real recorded attendance; overlapping
 // intervals are merged and clipped to their own shifts and local calendar day.
