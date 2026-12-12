@@ -129,3 +129,46 @@ test('Reusing another record operation cannot skip the audit trail or create a s
  assert.equal(e.sqlite.prepare('SELECT COUNT(*) n FROM office_events WHERE record_id=?').get(first.id).n,1);
  assert.equal(e.sqlite.prepare("SELECT COUNT(*) n FROM office_records WHERE kind='money'").get().n,0);
 });
+
+test('Concurrent managers cannot approve overlapping absences for the same person, adjacent intervals remain valid',async()=>{
+ const e=await setup();
+ try{
+  const {startAt,endAt}=leave();
+  const submit=async patch=>(await ok(await call(e,'',people.worker,'POST',{...leave(),...patch}))).record;
+  const first=await submit({}),second=await submit({type:'doctor',startAt:startAt+3600000});
+  // The fixture uses one SQLite connection. Queue its write transactions like D1,
+  // while both request handlers are still allowed to read before the first update.
+  const batch=e.DB.batch;
+  let queue=Promise.resolve();
+  e.DB.batch=statements=>queue=queue.then(()=>batch(statements));
+  const decisions=await Promise.all([action(e,first,'approve'),action(e,second,'approve',people.admin,{acknowledgeConflicts:true})]);
+  assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
+  assert.match(await decisions.find(r=>r.status===409).text(),/schválenou jinou nepřítomnost/);
+  const [winner,other]=decisions[0].status===200?[first,second]:[second,first];
+  const pending=await ok(await call(e,'/'+other.id));assert.equal(pending.record.status,'pending');
+  assert.deepEqual(pending.history.map(event=>event.action),['created']);
+  const adjacent=await submit({startAt:endAt,endAt:endAt+3600000});
+  assert.equal((await ok(await action(e,adjacent,'approve'))).record.status,'approved');
+  await ok(await action(e,(await ok(await call(e,'/'+winner.id))).record,'revoke',people.admin,{reason:'Jiný termín'}));
+  assert.equal((await ok(await action(e,other,'approve'))).record.status,'approved');
+ }finally{e.sqlite.close();}
+});
+
+test('Leave approval checks visit times in Prague including adjacent slots, terms, and later days of a job',async()=>{
+ const e=await setup();
+ try{
+  const worker=people.worker.id,date='2026-12-01';
+  const create=(id,patch)=>api(request('/api/jobs/'+id,people.owner,'PUT',{version:0,title:'Zimní servis',status:'planned',assignedTo:worker,dueDate:date,...patch}),e,ctx).then(ok);
+  await create('afternoon',{plannedStart:'14:00',estimatedMinutes:90});
+  await create('early',{plannedStart:'07:00',estimatedMinutes:60});
+  await create('next',{plannedStart:'09:00',estimatedMinutes:60});
+  await create('term-slot',{terms:[{date,start:'13:00',end:'14:00',people:[worker]}]});
+  const row=(await ok(await call(e,'',people.worker,'POST',{...leave(),type:'doctor',endAt:Date.parse('2026-12-01T08:00:00Z')}))).record;
+  const conflicts=async()=>(await ok(await call(e,'/'+row.id))).conflicts;
+  assert.deepEqual(await conflicts(),[]);
+  await create('actual',{plannedStart:'08:59',estimatedMinutes:1});
+  await create('multiple',{jobType:'installation',dueDate:'2026-11-30',dueEndDate:'2026-12-02',plannedStart:'08:15',estimatedMinutes:30});
+  assert.deepEqual((await conflicts()).map(r=>r.id).sort(),['actual','multiple']);
+  assert.equal((await action(e,row,'approve')).status,409);
+ }finally{e.sqlite.close();}
+});

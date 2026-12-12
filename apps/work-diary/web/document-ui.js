@@ -1,6 +1,6 @@
-import {createProtocolEmailUI} from './protocol-email-ui.js?v=audit-dec12-v4';
+import {createProtocolEmailUI} from './protocol-email-ui.js?v=company-dec12-v5';
 import {DOCUMENT_STATES,documentPublic,supportsDocumentPriceVariant,documentGroup,DOCUMENT_GROUP_LABELS} from './document-model.js?v=documents-simple-v1';
-import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=audit-dec12-v4';
+import {buildFormPDF,downloadFormPDF,formPDFFilename} from './forms-pdf.js?v=company-dec12-v5';
 import {zipSync} from './fflate.js?v=catalog-v082';
 const FORM_EXTRA_LABELS={checklist:'Checklist',shopping:'Nákupní seznam',other:'Další dokumenty'};
 export function createDocumentUI({db,esc,getSession,showModal,modal,toast,openDocument}){
