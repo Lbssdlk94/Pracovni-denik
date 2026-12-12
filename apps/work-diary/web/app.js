@@ -15,7 +15,7 @@ import {createCompaniesUI} from './companies-ui.js?v=company-dec12-v5';
 import {createFormsUI} from './forms-ui.js?v=company-dec12-v5';
 import {createDispatchUI} from './dispatch-ui.js?v=company-dec12-v5';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
-import {createTeamOfficeUI} from './team-office-ui.js?v=absence-types-v1';
+import {createTeamOfficeUI} from './team-office-ui.js?v=all-leave-roles-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
 import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=company-dec12-v5';
 import {createAccountUI} from './local-auth-ui.js?v=company-dec12-v5';
@@ -50,7 +50,7 @@ import {createInquiriesUI} from './inquiries-ui.js?v=company-dec12-v5';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
 import {createJobsUI} from './jobs-ui.js?v=company-dec12-v5';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
-import {createAttendanceUI} from './attendance-ui.js?v=company-dec12-v5';
+import {createAttendanceUI} from './attendance-ui.js?v=all-leave-roles-v1';
 import {createAccessUI} from './access-ui.js?v=company-dec12-v5';
 import {createPlanUI} from './plan-ui.js?v=attachment-viewer-v1';
 import {openPositionMap} from './position-map-ui.js?v=workspace-roles-v1';
@@ -756,7 +756,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=absence-types-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=all-leave-roles-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});

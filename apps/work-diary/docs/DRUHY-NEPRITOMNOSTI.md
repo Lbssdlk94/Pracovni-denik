@@ -7,7 +7,7 @@ Pro ostatní situace je volba **Jiná nepřítomnost**.
 - Nemocenská a OČR předvyplní **Celé dny**. Zadejte první a poslední den
   včetně. Při evidenci návštěvy lékaře jsou předvyplněné **Přesné hodiny**:
   zadejte jen skutečný interval. Časy odpovídají docházce v Praze.
-- Žádost schvaluje správce. Schválená absence v plánovači blokuje jen svůj
+- O vlastní volno mohou požádat všechny role: vlastník, vedoucí provozu, správce, pracovník i čtenář. Žádost se uloží ke schválení beze změny stávajících oprávnění. Schválená absence v plánovači blokuje jen svůj
   interval. U zdravotních typů se tam ukazuje jen **Nepřítomnost**.
 - Formulář u zdravotních typů nepřijímá text o diagnóze. Typ vidí žadatel
   a oprávněné vedení v detailu žádosti, ne v přehledu plánování.
