@@ -155,7 +155,22 @@ export async function syncPendingChanges(){
 }
 export async function discardConflict(id){requireLiveRole();await remove(id);return refreshRecords();}
 export async function deleteRecord(id){requireLiveRole();const record=await get(id);if(!record?.version){await remove(id);return;}await request('/api/shafts/'+encodeURIComponent(id),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({version:record.version})});await remove(id);}
-export async function getGardens({direct=false}={}){if(!featureEnabled('gardens',identity?.features))return [];if(identity?.license&&(!identity.license.active||!identity.license.modules.gardens))return [];const data=await request('/api/gardens',direct?{headers:{}}:{});if(!previewRole)await setting('gardens',data.gardens);return data.gardens;}
+export async function getGardens({direct=false}={}){if(!featureEnabled('gardens',identity?.features))return [];if(identity?.license&&(!identity.license.active||!identity.license.modules.gardens))return [];
+ const epoch=workspaceEpoch,actor=identity?.user?.id,preview=previewRole;
+ const cached=direct&&!preview&&globalThis.crypto?.subtle?await cachedGardens().catch(()=>[]):[];
+ let path='/api/gardens';
+ if(cached.length){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(cached)));
+  path+='?known='+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+ }
+ const check=()=>{if(epoch!==workspaceEpoch||actor!==identity?.user?.id||preview!==previewRole)throw workspaceResetError();};
+ check();
+ const data=await request(path,direct?{headers:{}}:{});
+ check();
+ if(data.unchanged&&cached.length)return cached;
+ if(!preview)await setting('gardens',data.gardens);
+ return data.gardens;
+}
 export const cachedGardens=async()=>{const rows=await getSetting('gardens')||[],selected=identity?.workspace?.selectedDiscipline;return selected&&selected!=='all'?rows.filter(g=>(g.disciplines||['irrigation']).includes(selected)):rows;};
 export const gardenSort=async()=>(await getSetting('garden-sort'))==='nearest'?'nearest':'name';
 export const saveGardenSort=mode=>setting('garden-sort',mode==='nearest'?'nearest':'name');

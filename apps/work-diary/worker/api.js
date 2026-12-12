@@ -439,7 +439,11 @@ async function workspaceRawApi(request,env,ctx){
         FROM gardens LEFT JOIN garden_geocodes ON garden_geocodes.garden_id=gardens.id
         WHERE gardens.deleted=0 AND ${workspaceGardenScope('gardens')}${disciplineSql}
         ORDER BY gardens.name COLLATE NOCASE`,m.user_id,...(filter?[selected,selected]:[]));
-      return json({gardens:(await gardenAddressLinks(env,m,rows,{all,features})).map(garden)});
+      const gardens=(await gardenAddressLinks(env,m,rows,{all,features})).map(garden);
+      // Compare only after applying all visibility rules and address projections.
+      const known=url.searchParams.get('known');
+      if(known&&/^[a-f0-9]{64}$/.test(known)&&known===await accessHash(JSON.stringify(gardens)))return json({unchanged:true});
+      return json({gardens});
     }
     if(path==='/api/gardens'&&method==='POST'){
       checkWrite(m);const b=await body(request,10_000),id=validId(b.id),name=cleanText(b.name,100,true),address=cleanText(b.address,500),notes=cleanText(b.notes,2000),pumpType=cleanText(b.pumpType??'',160),now=Date.now(),old=await one(env.DB,'SELECT * FROM gardens WHERE id=?',id),{features}=await featureSettingsOnce();

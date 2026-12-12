@@ -84,15 +84,20 @@ test('SQL garden filter intersects actor scope with both discipline sources',asy
  INSERT INTO gardens VALUES ('a','c',0,'C','m'),('b',NULL,0,'B','m'),('c',NULL,0,'A','m'),('d','c',0,'D','other'),('e','c',1,'E','m');
  INSERT INTO customer_disciplines VALUES ('c','garden');
  INSERT INTO garden_disciplines VALUES ('b','garden'),('c','irrigation');`);
- const fn=Function('env','all','featureSettingsOnce','workspaceGardenScope','gardenAddressLinks','garden','json',
+ const fn=Function('accessHash','env','all','featureSettingsOnce','workspaceGardenScope','gardenAddressLinks','garden','json',
   'return async(url,m,path="/api/gardens",method="GET")=>{'+block('worker/api.js',"if(path==='/api/gardens'&&method==='GET')","if(path==='/api/gardens'&&method==='POST')")+'}')(
-  env,all,async()=>({features:{}}),()=>'gardens.actor=?',async(e,m,rows)=>rows,r=>r.id,same);
+  async value=>value===JSON.stringify(['b','a'])?'a'.repeat(64):'b'.repeat(64),env,all,async()=>({features:{}}),()=>'gardens.actor=?',async(e,m,rows)=>rows,r=>r.id,same);
  const read=async(d,_workspace=true)=>(await fn(new URL('https://test.invalid/?discipline='+d),{_workspace,user_id:'m'})).gardens;
  assert.deepEqual(await read('garden'),['b','a']);
  assert.deepEqual(await read('irrigation'),['c']);
  assert.deepEqual(await read('all'),['c','b','a']);
  assert.deepEqual(await read('garden',false),['c','b','a']);
  assert.deepEqual(env.bindings,[3,3,1,1]);
+ const sameScope=new URL('https://test.invalid/?discipline=garden&known='+'a'.repeat(64));
+ const user={_workspace:true,user_id:'m'};
+ assert.deepEqual(await fn(sameScope,user),{unchanged:true});
+ env.sql.exec("UPDATE gardens SET deleted=1 WHERE id='a'");
+ assert.deepEqual(await fn(sameScope,user),{gardens:['b']});
 });
 test('garden restore refreshes once at each boundary and preserves version conflicts',async()=>{
  const rows=new Map([['g',{id:'g',version:7}]]),writes=[];
