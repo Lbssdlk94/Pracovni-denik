@@ -1,4 +1,4 @@
-import {getLanguage,translate} from './i18n.js?v=audit-dec12-v4';
+import {getLanguage,translate} from './i18n.js?v=company-dec12-v5';
 export function mountJobTranslation({root,job,db,getSession,signal}){
  const host=root.querySelector('.job-work-brief'),original=host?.querySelector('.job-full-description');if(!host||!original)return;
  original.dataset.noI18n='';const actor=getSession()?.user?.id,box=document.createElement('section');box.className='job-translation';box.dataset.noI18n='';original.before(box);let generation=0,flight=null;

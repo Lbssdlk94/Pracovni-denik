@@ -91,10 +91,18 @@ async function officeInsert(env,m,row,operation,fail){
 async function officeUpdate(env,m,row,status,data,version,operation,action,fail,extra=[],jobId=row.job_id){
  if(row.operation_id===operation)return row;
  if(version!==row.version)fail(409,'Záznam mezitím změnil kolega. Obnovte přehled.');
- const next={...row,status,job_id:jobId,data:JSON.stringify(data)},gate=fuelGate(data,row.owner_id,!!JSON.parse(row.data).fuel);let result;try{result=await env.DB.batch([
+ const next={...row,status,job_id:jobId,data:JSON.stringify(data)},gate=fuelGate(data,row.owner_id,!!JSON.parse(row.data).fuel);
+ // Keep the overlap check inside the UPDATE. Two managers can approve different
+ // pending records simultaneously, so checking their individual versions is insufficient.
+ const absenceApproval=row.kind==='leave'&&status==='approved';
+ const overlapPredicate="a.kind='leave' AND a.status='approved' AND a.owner_id=? AND a.id<>? AND json_extract(a.data,'$.startAt')<? AND json_extract(a.data,'$.endAt')>?";
+ const overlapArgs=absenceApproval?[row.owner_id,row.id,data.endAt,data.startAt]:[];
+ if(absenceApproval){gate.sql+=` AND NOT EXISTS(SELECT 1 FROM office_records a WHERE ${overlapPredicate})`;gate.args.push(...overlapArgs);}
+ let result;try{result=await env.DB.batch([
   env.DB.prepare('UPDATE office_records SET status=?,data=?,job_id=?,version=version+1,updated_at=?,updated_by=?,operation_id=? WHERE id=? AND version=? AND status=? AND NOT EXISTS(SELECT 1 FROM office_events WHERE id=?)'+gate.sql).bind(status,next.data,jobId,Date.now(),m.user_id,operation,row.id,version,row.status,operation,...gate.args),
   officeEvent(env,next,m.user_id,action,operation,officeSnapshot(row)),...extra,env.DB.prepare("UPDATE settings SET version=version+1 WHERE key='job-planner-revision' AND EXISTS(SELECT 1 FROM office_records WHERE id=? AND kind='leave' AND operation_id=?)").bind(row.id,operation)
  ]);}catch(error){if(extra.length&&/office_finance_events|office_advance_purchases/.test(String(error)))fail(409,'Vyúčtování mezitím změnil kolega. Obnovte přehled a schválení zopakujte.');throw error;}
+ if(!result[0].meta.changes&&absenceApproval&&await officeOne(env,`SELECT 1 FROM office_records a WHERE ${overlapPredicate}`,...overlapArgs))fail(409,'V tomto čase už má pracovník schválenou jinou nepřítomnost.');
  if(!result[0].meta.changes)fail(409,'Záznam se změnil. Nic se nepřepsalo.');
  return officeOne(env,'SELECT * FROM office_records WHERE id=?',row.id);
 }
@@ -136,14 +144,50 @@ async function officeAdvanceApproval(env,m,purchase,amount,operation,fail){
   env.DB.prepare("INSERT INTO office_finance_events(id,record_id,actor_id,action,after_data,at) SELECT ?,NULL,?,'conflict','{}',? WHERE EXISTS(SELECT 1 FROM office_records WHERE id=? AND operation_id=?) AND NOT EXISTS(SELECT 1 FROM office_finance WHERE id=? AND operation_id=?)").bind('guard-'+operation,m.user_id,Date.now(),purchase.id,operation,advance.id,operation)
  ];
 }
+function officeVisitPrecision(date,start,end,minutes,data){
+ if(!start)return 'day';
+ try{
+  const from=attendanceInstant(date+'T'+start);
+  if(from>=data.endAt)return null;
+  if(!end&&!minutes)return 'day';
+  const to=end?attendanceInstant(date+'T'+end):from+minutes*60000;
+  if(to<=from)return 'day';
+  return to>data.startAt?'time':null;
+ }catch{return 'day';} // Unclear local time on a clock change, keep a conservative warning.
+}
 async function officeConflicts(env,m,userId,data){
  const first=new Date(data.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}),last=new Date(data.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'});
- const rows=await officeAll(env,`SELECT j.* FROM jobs j WHERE j.deleted=0 AND j.status IN ('planned','on_way','in_progress','incomplete') AND ${workspaceJobScope('j')} AND (j.due_date BETWEEN ? AND ? OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date BETWEEN ? AND ?))`,m.user_id,first,last,first,last);
+ const rows=await officeAll(env,`SELECT j.id,j.title,j.visits,j.daily_schedule,j.due_date,j.due_end_date,j.planned_start,j.estimated_minutes,j.legacy_time_meaning,j.start_time,j.end_time,j.assigned_to,j.assigned_users
+  FROM jobs j WHERE j.deleted=0 AND j.status IN ('planned','on_way','in_progress','incomplete') AND ${workspaceJobScope('j')} AND (
+   (j.due_date<>'' AND j.due_date<=? AND COALESCE(NULLIF(j.due_end_date,''),j.due_date)>=?)
+   OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date BETWEEN ? AND ?)
+   OR EXISTS(SELECT 1 FROM json_each(j.visits) v WHERE json_extract(v.value,'$.date') BETWEEN ? AND ?)
+   OR EXISTS(SELECT 1 FROM json_each(j.daily_schedule) d WHERE json_extract(d.value,'$.date') BETWEEN ? AND ?))`,m.user_id,last,first,first,last,first,last,first,last);
+ if(!rows.length)return [];
+ const terms=await officeAll(env,'SELECT job_id,term_date,start_time,end_time,assigned_users,status FROM job_terms WHERE job_id IN (SELECT value FROM json_each(?)) ORDER BY term_date',JSON.stringify(rows.map(r=>r.id)));
  const conflicts=[];
  for(const row of rows){
-  const terms=await officeAll(env,'SELECT term_date,assigned_users,status FROM job_terms WHERE job_id=? AND term_date BETWEEN ? AND ?',row.id,first,last);
-  const relevant=terms.filter(t=>t.status!=='done'&&JSON.parse(t.assigned_users||'[]').includes(userId));
-  if(jobAssignedIds(row).includes(userId)&&row.due_date>=first&&row.due_date<=last||relevant.length)conflicts.push({id:row.id,title:row.title,date:relevant[0]?.term_date||row.due_date,precision:'day'});
+  const people=jobAssignedIds(row),visits=JSON.parse(row.visits||'[]'),daily=JSON.parse(row.daily_schedule||'[]'),slots=terms.filter(t=>t.job_id===row.id);
+  const check=(date,start,end,minutes)=>{
+   if(!date||date<first||date>last)return false;
+   const precision=officeVisitPrecision(date,start,end,minutes,data);
+   if(precision)conflicts.push({id:row.id,title:row.title,date,precision});
+   return !!precision;
+  };
+  if(visits.length)visits.some(v=>v.userId===userId&&check(v.date,v.start,v.end));
+  else if(daily.length)daily.some(d=>d.userId===userId&&check(d.date,d.startTime,d.endTime));
+  else if(slots.length)slots.some(t=>{
+   const ids=JSON.parse(t.assigned_users||'[]');
+   return t.status!=='done'&&(ids.length?ids:people).includes(userId)&&check(t.term_date,t.start_time,t.end_time);
+  });
+  else if(people.includes(userId)&&row.due_date){
+   const legacy=!row.planned_start&&row.legacy_time_meaning==='work';
+   const date=row.due_date<first?first:row.due_date;
+   const until=row.due_end_date||row.due_date;
+   const onDay=d=>check(d,legacy?row.start_time:row.planned_start,legacy?row.end_time:null,row.estimated_minutes);
+   // If the first day ends before the absence begins, also consider the next workday.
+   if(date<=until&&!onDay(date)&&date<until&&date<last)onDay(new Date(Date.parse(date+'T12:00Z')+86400000).toISOString().slice(0,10));
+  }
  }
  return conflicts;
 }

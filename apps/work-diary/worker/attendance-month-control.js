@@ -59,27 +59,59 @@ export async function attendanceMonthIssues(env,m,month,userId,policy,now=Date.n
  // Only recorded, confirmed planned dates are checked. A broad multi-day range
  // without explicit daily assignments does not imply every weekend is a shift.
  if(policy.checkMissingPlannedDays){
-  const first=month+'-01',last=attendanceMonthDay(bounds.end-1),plans=await attendanceMonthAll(env,`SELECT j.id,j.due_date,j.assigned_to,j.assigned_users,j.visits,j.daily_schedule FROM jobs j WHERE j.deleted=0 AND j.service_approval='confirmed' AND ${workspaceJobScope()}
+  const first=month+'-01',last=attendanceMonthDay(bounds.end-1),plans=await attendanceMonthAll(env,`SELECT j.id,j.due_date,j.planned_start,j.estimated_minutes,j.legacy_time_meaning,j.start_time,j.end_time,j.assigned_to,j.assigned_users,j.visits,j.daily_schedule FROM jobs j WHERE j.deleted=0 AND j.service_approval='confirmed' AND ${workspaceJobScope()}
   AND (j.due_date BETWEEN ? AND ? OR EXISTS(SELECT 1 FROM json_each(j.visits) v WHERE json_extract(v.value,'$.date') BETWEEN ? AND ?) OR EXISTS(SELECT 1 FROM json_each(j.daily_schedule) v WHERE json_extract(v.value,'$.date') BETWEEN ? AND ?) OR EXISTS(SELECT 1 FROM job_terms t WHERE t.job_id=j.id AND t.term_date BETWEEN ? AND ?))`,m.user_id,first,last,first,last,first,last,first,last);
-  const jobIds=JSON.stringify(plans.map(j=>j.id)),terms=plans.length?await attendanceMonthAll(env,'SELECT job_id,term_date,assigned_users FROM job_terms WHERE job_id IN(SELECT value FROM json_each(?))',jobIds):[];
+  const jobIds=JSON.stringify(plans.map(j=>j.id)),terms=plans.length?await attendanceMonthAll(env,'SELECT job_id,term_date,start_time,end_time,assigned_users FROM job_terms WHERE job_id IN(SELECT value FROM json_each(?))',jobIds):[];
   const absences=await attendanceMonthAll(env,"SELECT owner_id,data FROM office_records WHERE kind='leave' AND status='approved'"+(userId==='all'?'':' AND owner_id=?'),...args);
-  const absent=absences.map(a=>({userId:a.owner_id,...attendanceMonthParse(a.data,{})}));
+  // Merge overlapping or touching approved leaves per employee. An absence
+  // elsewhere on the same day does not excuse a planned visit.
+  const leaveByUser=new Map();
+  for(const a of absences){
+   const {startAt,endAt}=attendanceMonthParse(a.data,{});
+   if(!Number.isSafeInteger(startAt)||!Number.isSafeInteger(endAt)||startAt>=endAt||!attendanceMonthIntersects(startAt,endAt,bounds))continue;
+   if(!leaveByUser.has(a.owner_id))leaveByUser.set(a.owner_id,[]);
+   leaveByUser.get(a.owner_id).push({start:startAt,end:endAt});
+  }
+  for(const [id,ranges] of leaveByUser){
+   const merged=[];
+   for(const range of ranges.sort((a,b)=>a.start-b.start)){
+    const prior=merged.at(-1);
+    if(prior&&prior.end>=range.start)prior.end=Math.max(prior.end,range.end);
+    else merged.push(range);
+   }
+   leaveByUser.set(id,merged);
+  }
   const planned=new Map();
-  const add=(id,date)=>{
+  const add=(id,date,start,end,minutes)=>{
    if(!id||(userId!=='all'&&id!==userId)||typeof date!=='string'||date<first||date>last||date>=today.date)return;
-   planned.set(id+'|'+date,{userId:id,date});
+   const key=id+'|'+date;
+   if(!planned.has(key))planned.set(key,{userId:id,date,slots:[]});
+   planned.get(key).slots.push({start,end,minutes});
   };
   for(const j of plans){
    const ids=attendanceMonthJobAssigned(j),visits=attendanceMonthParse(j.visits,[]),daily=attendanceMonthParse(j.daily_schedule,[]),jobTerms=terms.filter(t=>t.job_id===j.id);
-   if(visits.length)for(const v of visits)add(v.userId,v.date);
-   else if(daily.length)for(const v of daily)add(v.userId,v.date);
-   else if(jobTerms.length)for(const t of jobTerms){const assigned=attendanceMonthParse(t.assigned_users,[]);for(const id of assigned.length?assigned:ids)add(id,t.term_date);}
-   else for(const id of ids)add(id,j.due_date);
+   if(visits.length)for(const v of visits)add(v.userId,v.date,v.start,v.end);
+   else if(daily.length)for(const v of daily)add(v.userId,v.date,v.startTime,v.endTime);
+   else if(jobTerms.length)for(const t of jobTerms){const assigned=attendanceMonthParse(t.assigned_users,[]);for(const id of assigned.length?assigned:ids)add(id,t.term_date,t.start_time,t.end_time);}
+   else for(const id of ids){
+    if(!j.planned_start&&j.legacy_time_meaning==='work')add(id,j.due_date,j.start_time,j.end_time);
+    else add(id,j.due_date,j.planned_start,null,j.estimated_minutes);
+   }
   }
   for(const p of planned.values()){
    let dayBounds;try{dayBounds=attendanceDayBounds(attendanceInstant(p.date+'T00:00'));}catch{continue;}
    if(shifts.some(s=>s.user_id===p.userId&&attendanceMonthIntersects(s.start_at,s.end_at??s.suspended_at,dayBounds)))continue;
-   if(absent.some(a=>a.userId===p.userId&&attendanceMonthIntersects(a.startAt,a.endAt,dayBounds)))continue;
+   const leave=leaveByUser.get(p.userId)||[];
+   // Unknown or ambiguous hours require full coverage of this Prague day.
+   const covered=(start,end)=>leave.some(a=>a.start<=start&&a.end>=end);
+   if(covered(dayBounds.start,dayBounds.end))continue;
+   if(leave.length&&p.slots.every(slot=>{
+    try{
+     const start=attendanceInstant(p.date+'T'+slot.start);
+     const end=Number.isSafeInteger(slot.minutes)?start+slot.minutes*60000:attendanceInstant(p.date+'T'+slot.end);
+     return start<end&&end<=dayBounds.end&&covered(start,end);
+    }catch{return false;}
+   }))continue;
    issue('missing_planned_day','warning',p.userId,dayBounds.start);
   }
  }

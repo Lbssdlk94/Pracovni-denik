@@ -10,7 +10,7 @@ const people={
 };
 for(const p of Object.values(people))p.email=p.id+'@example.invalid';
 const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
-const mf=new Miniflare({modules:true,scriptPath:workerPath,compatibilityDate:'2026-08-06',outboundService:()=>new Response('Synthetic test: network blocked',{status:503}),d1Databases:{DB:'field-test'},r2Buckets:['BUCKET'],bindings:{TEAM_OWNER_EMAIL:people.owner.email,INSTALLATION_ID:installation}});
+const mf=new Miniflare({cf:false,modules:true,scriptPath:workerPath,compatibilityDate:'2026-08-06',outboundService:()=>new Response('Synthetic test: network blocked',{status:503}),d1Databases:{DB:'field-test'},r2Buckets:['BUCKET'],bindings:{TEAM_OWNER_EMAIL:people.owner.email,INSTALLATION_ID:installation}});
 const db=await mf.getD1Database('DB');
 const one=(sql,...p)=>db.prepare(sql).bind(...p).first();
 async function call(actor,path,method='GET',body,status=200){
@@ -42,7 +42,7 @@ try{
   const contexts=[],errors=[];
   async function phone(person,width=390){
    const context=await browser.newContext({viewport:{width,height:844},extraHTTPHeaders:{'x-test-actor':person.id},serviceWorkers:'block'});contexts.push(context);
-   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'attendance-dec12-v4'),person.id);
+   await context.addInitScript(id=>localStorage.setItem('work-diary-release-notes:'+encodeURIComponent(id),'company-dec12-v5'),person.id);
    await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base);await page.locator('.shell').waitFor();
    if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();

@@ -1,6 +1,19 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+  "Překrývající se absence": "Absențe suprapuse",
+  "Pro stejný čas už nelze jednomu pracovníkovi schválit dvě nepřítomnosti.": "Nu mai puteți aproba două absențe pentru același lucrător în același interval.",
+  "Krátká nepřítomnost": "Absență de scurtă durată",
+  "Návštěva lékaře ráno už neskryje chybějící docházku při odpolední zakázce.": "O vizită la medic dimineața nu mai ascunde lipsa pontajului pentru o lucrare de după-amiază.",
+  "Doplnění skladu": "Reaprovizionarea depozitului",
+  "Před vyřízením žádosti zkontrolujeme, že do skladu dorazilo celé požadované množství.": "Înainte de închiderea cererii, verificăm dacă în depozit a ajuns întreaga cantitate solicitată.",
+  "V tomto čase už má pracovník schválenou jinou nepřítomnost.": "Lucrătorul are deja o altă absență aprobată în acest interval.",
+  "Před vyřízením žádosti doplňte celé požadované množství příjmem nebo převodem do cílového skladu.": "Înainte de a marca cererea ca rezolvată, completați întreaga cantitate solicitată prin recepție sau transfer în depozitul de destinație.",
+  "V nabídce Další akce nejdřív zapište příjem nebo přesun požadovaného množství do uvedeného skladu. Potom žádost vyřiďte.": "În meniul Alte acțiuni, înregistrați mai întâi recepția sau transferul cantității solicitate în depozitul indicat. Apoi marcați cererea ca rezolvată.",
+  "Ověřit a vyřídit": "Verifică și rezolvă",
+  "Vyberte sklad a položku z katalogu. Poznámka slouží jen k upřesnění žádosti.": "Selectați depozitul și articolul din catalog. Nota servește doar la clarificarea cererii.",
+  "V katalogu není žádná aktivní položka.": "Nu există articole active în catalog.",
+
   "Upravit odhad příjezdu": "Modifică ora estimată a sosirii",
   "Cesta pro materiál se stále počítá jako práce.": "Deplasarea după materiale se consideră în continuare timp de muncă.",
   "Otevřít výkaz k dokončení návštěvy": "Deschide raportul pentru finalizarea vizitei",

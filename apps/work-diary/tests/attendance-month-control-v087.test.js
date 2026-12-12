@@ -71,3 +71,28 @@ test('Transfer fence covers newly introduced month and payment evidence tables',
  assert.throws(()=>db.prepare("INSERT INTO attendance_month_locks VALUES('2026-11',?,?,'closed',1,?,?,?,'frozen-close')").run(at('2026-11-01T00:00'),at('2026-12-01T00:00'),people.owner.id,Date.now(),'Fixture'),/workspace_transfer_frozen/);
  assert.equal(db.prepare('SELECT count(*) n FROM attendance_month_events').get().n,0);
 }));
+test('Missing plans require approved leave covering every slot, including terms, daily rows and visits',()=>scenario(async({call,ok})=>{
+ const userId=people.worker.id,date=n=>'2026-11-'+n;
+ const job=async(id,n,more={})=>ok(await call('/api/jobs/'+id,people.owner,'PUT',{title:id,version:0,jobType:'installation',assignedTo:userId,status:'planned',dueDate:date(n),...more}));
+ const leave=async(n,start,end)=>{
+  const id='day-'+n+'-'+start.replace(':','');
+  ok(await call('/api/team-office',people.worker,'POST',{id,operationId:id+'-new',kind:'leave',type:'holiday',startAt:at(date(n)+'T'+start),endAt:at(date(n)+'T'+end)}));
+  ok(await call('/api/team-office/'+id+'/action',people.owner,'POST',{operationId:id+'-approved',version:1,action:'approve',acknowledgeConflicts:true}));
+ };
+ const missing=async(who=people.owner)=>{const r=await call(monthPath,who);ok(r);return r.issues.filter(i=>i.kind==='missing_planned_day').map(i=>i.day);};
+ await job('afternoon',10,{plannedStart:'14:00',estimatedMinutes:90});
+ await job('unspecified',11);
+ await job('repeat',12);
+ ok(await call('/api/jobs/repeat/visits',people.owner,'PUT',{version:1,visits:[{date:date(12),userId,start:'08:00',end:'09:00'},{date:date(12),userId,start:'13:00',end:'14:00'}]}));
+ await job('daily',13,{dailySchedule:[{date:date(13),userId,startTime:'08:00',endTime:'10:00'}]});
+ await job('terms',14,{terms:[{date:date(14),start:'08:00',end:'10:00',people:[userId]}]});
+ for(const n of [10,11,12,13,14])await leave(n,'08:00','09:00');
+ assert.deepEqual(await missing(),[10,11,12,13,14].map(date));
+ await leave(10,'14:00','15:29');
+ await leave(12,'13:00','14:00');
+ await leave(13,'09:00','10:00');
+ await leave(14,'09:00','10:00');
+ assert.deepEqual(await missing(people.worker),[10,11].map(date));
+ await leave(10,'15:29','15:30');
+ assert.deepEqual(await missing(),[date(11)]);
+}));
