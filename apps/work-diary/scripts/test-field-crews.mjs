@@ -35,7 +35,8 @@ try{
  const post=(p,x,status)=>call(p,'/api/field-crews','POST',x,status);
  const command=(s,jobId,action,data={})=>({operationId:crypto.randomUUID(),day,jobId,version:s.jobs.find(j=>j.id===jobId)?.version||0,planVersion:s.jobs.find(j=>j.id===jobId)?.planVersion||0,action,...data});
  await punch(a,'arrival');const startA=(await read(a)).shift.startAt;
- const outbound=command(await read(a),'one','depart',{useVehicle:true});
+ const ready=await read(a);assert.equal(ready.jobs.find(j=>j.id==='one').team,true);assert.equal(ready.jobs.find(j=>j.id==='two').team,false);
+ const outbound=command(ready,'one','depart',{useVehicle:true,shared:true});
  let A=await post(a,outbound),crewA=A.jobs[0].mine.id;
  await post(a,outbound);assert.equal((await one("SELECT COUNT(*) n FROM job_time_intervals WHERE user_id=?",a.id)).n,1);
  let B=await read(b);assert.equal(B.shift,null);assert.equal(B.jobs[0].options[0].id,crewA);
@@ -80,7 +81,7 @@ try{
  B=await read(b);assert.equal(B.remaining,0);await punch(b,'departure',{shiftId:B.shift.id,version:B.shift.version});assert.equal((await read(a)).shift.id,A.shift.id);
  C=await read(c);C=await post(c,command(C,'one','arrive',{crewId:crewB}));await finish(c,200);assert.notEqual((await one('SELECT status FROM jobs WHERE id=?','one')).status,'done');assert.ok(JSON.parse((await one('SELECT visits FROM jobs WHERE id=?','one')).visits).some(v=>v.date===tomorrow));
  C=await read(c);assert.equal(C.remaining,0);assert.equal(C.myTime.active,null);assert.ok(C.shift);await punch(c,'departure',{shiftId:C.shift.id,version:C.shift.version});
- A=await read(a);A=await post(a,command(A,'two','depart'));A=await post(a,command(A,'two','arrive',{crewId:A.jobs.find(j=>j.id==='two').mine.id}));assert.equal(A.myTime.active.kind,'work');
+ A=await read(a);await post(a,command(A,'two','depart',{useVehicle:true,shared:true}),409);A=await post(a,command(A,'two','depart',{useVehicle:true,shared:false}));A=await post(a,command(A,'two','arrive',{crewId:A.jobs.find(j=>j.id==='two').mine.id}));assert.equal(A.myTime.active.kind,'work');
  await punch(absent,'arrival');const D=await read(absent);await punch(absent,'departure',{shiftId:D.shift.id,version:D.shift.version,fieldReason:'Synthetic early exit'});assert.equal((await one("SELECT COUNT(*) n FROM attendance_review_events WHERE actor_id=? AND decision='early_departure'",absent.id)).n,1);
  if(process.argv.includes('--browser')){
   const require=createRequire(import.meta.url);let chromium;
@@ -107,16 +108,41 @@ try{
    await admin.getByRole('button',{name:'Moje směna',exact:true}).click();
    await admin.locator('[data-field-shift]').getByText('Mimo práci',{exact:true}).waitFor();
    await admin.getByRole('button',{name:'Současný přehled',exact:true}).click();assert.equal(await admin.locator('[data-field-shift]').count(),0);
+   await admin.getByRole('button',{name:'Zakázky Přehled a plánování práce'}).click();
+   await admin.locator('#jobs-new').click();
+   const form=admin.locator('#job-edit-form');await form.waitFor();
+   await form.locator('[data-wizard-mode]').click();
+   assert.equal(await form.locator('[data-team-assignees]').isVisible(),false);
+   const main=form.locator('#job-assigned');
+   await main.selectOption(a.id);
+   await form.getByLabel('Tým',{exact:true}).check();
+   assert.equal(await form.locator('[data-team-assignees]').isVisible(),true);
+   assert.ok(await main.evaluate(el=>!el.validity.valid));
+   await form.locator('[name=extraAssignee][value="'+b.id+'"]').check();
+   assert.ok(await main.evaluate(el=>el.validity.valid));
+   await form.getByLabel('Jednotlivec',{exact:true}).check();
+   assert.equal(await form.locator('[data-team-assignees]').isVisible(),false);
+   assert.equal(await form.locator('[data-solo-assignment-note]').isVisible(),true);
+   await form.getByLabel('Tým',{exact:true}).check();
+   assert.equal(await form.locator('[name=extraAssignee][value="'+b.id+'"]').isChecked(),true);
+   assert.ok(await main.evaluate(el=>el.validity.valid));
    const ro=await phone(reader);await ro.locator('[data-field-shift]').getByText('Mimo práci',{exact:true}).waitFor();assert.equal(await ro.locator('[data-field-shift] [data-shift-action]:not([data-shift-action=open])').count(),0);
    const p=await phone(absent,360),panel=p.locator('[data-field-shift]');await panel.getByRole('button',{name:'Začít směnu',exact:true}).click();
-   await panel.getByRole('button',{name:'Vyrazit',exact:true}).click();await p.getByRole('dialog',{name:'Vyrazit na zakázku'}).getByRole('button',{name:'Potvrdit',exact:true}).click();
-   await panel.getByRole('button',{name:'Jsem na místě',exact:true}).click();
-   await panel.getByRole('button',{name:'Jedu pro materiál',exact:true}).click();
-   await panel.getByRole('button',{name:'Jsem zpátky',exact:true}).click();
-   await panel.getByRole('button',{name:'Dokončit návštěvu',exact:true}).waitFor();assert.equal(await panel.getByRole('button',{name:'Ukončit směnu',exact:true}).count(),0);
+   await panel.getByRole('button',{name:'Zapsat výjezd na zakázku',exact:true}).click();await p.getByRole('dialog',{name:'Vyrazit na zakázku'}).getByRole('button',{name:'Zapsat výjezd',exact:true}).click();
+   await panel.getByText('Zapíše se příjezd a začne se počítat práce na zakázce.',{exact:true}).waitFor();await panel.getByRole('button',{name:'Jsem na místě, začít práci',exact:true}).click();
+   await panel.getByRole('button',{name:'Odjet pro materiál',exact:true}).waitFor();
+   assert.equal((await read(absent)).myTime.active.kind,'work');
+   await panel.getByRole('button',{name:'Odjet pro materiál',exact:true}).click();
+   await panel.getByRole('button',{name:'Vrátit se k práci na místě',exact:true}).click();
+   await panel.getByRole('button',{name:'Otevřít výkaz k dokončení návštěvy',exact:true}).waitFor();assert.equal(await panel.getByRole('button',{name:'Ukončit směnu',exact:true}).count(),0);
    assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+   await panel.getByRole('button',{name:'Otevřít výkaz k dokončení návštěvy',exact:true}).click();
+   await p.getByRole('heading',{name:'Ukončit dnešní práci',exact:true}).waitFor();
+   assert.equal((await read(absent)).myTime.active.kind,'work');
+   assert.notEqual((await one('SELECT status FROM jobs WHERE id=?','three')).status,'done');
+
    assert.deepEqual(errors,[]);
-   console.log('PASS actual app in Chromium: 360 px solo lifecycle, reader no mutation controls, manager toggles both views, desktop unchanged.');
+   console.log('PASS actual app in Chromium: 360 px solo lifecycle, reader no mutation controls, manager toggles both views, role-aware job entry and team validation, desktop layout unchanged.');
   }finally{await Promise.all(contexts.map(c=>c.close()));await browser.close();await new Promise(r=>server.close(r));}
  }
  console.log('PASS actual Worker/D1: isolated shifts, solo, two crews, passenger arrival + retry, scoped material travel, last report, own departure, early-departure audit, reader and assignment restrictions.');

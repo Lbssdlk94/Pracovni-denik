@@ -13,10 +13,10 @@ const shiftGps=async enabled=>{
   try{navigator.geolocation.getCurrentPosition(p=>finish({position:{latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy},gpsStatus:'captured'}),e=>finish({gpsStatus:e.code===1?'denied':e.code===3?'timeout':'unavailable'}),{timeout:2000,maximumAge:20000,enableHighAccuracy:false});}catch{finish({gpsStatus:'unavailable'});}
  });
 };
-function shiftDialog(title,markup){
+function shiftDialog(title,markup,submitLabel='Potvrdit'){
  return new Promise(resolve=>{
   const d=document.createElement('dialog'),controller=new AbortController();d.className='attendance-driver-dialog';
-  d.setAttribute('aria-label',title);d.innerHTML='<form><h2>'+title+'</h2>'+markup+'<div class="modal-actions"><button type="button" class="btn" data-no>Zpět</button><button type="submit" class="btn primary">Potvrdit</button></div></form>';
+  d.setAttribute('aria-label',title);d.innerHTML='<form><h2>'+title+'</h2>'+markup+'<div class="modal-actions"><button type="button" class="btn" data-no>Zpět</button><button type="submit" class="btn primary">'+submitLabel+'</button></div></form>';
   document.body.append(d);d.showModal();bindDialogBack(d,{signal:controller.signal});
   d.addEventListener('close',()=>{controller.abort();d.remove();resolve(null);},{once:true});d.querySelector('[data-no]').onclick=()=>d.close();
   d.querySelector('form').onsubmit=e=>{e.preventDefault();const result=Object.fromEntries(new FormData(e.currentTarget));d.close();resolve(result);};
@@ -37,7 +37,7 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   try{watch=navigator.geolocation.watchPosition(({coords})=>{
    if(watchKey!==k||key!==scope()||!live())return;
    const distance=distanceMeters(coords,j.position);
-   const next=Number.isFinite(distance)&&coords.accuracy<=60&&distance+coords.accuracy<=130?'Jsi na místě? Potvrď příjezd posádky.':'';
+   const next=Number.isFinite(distance)&&coords.accuracy<=60&&distance+coords.accuracy<=130?'Vypadá to, že jste na místě. Klepněte na tlačítko a spusťte práci.':'';
    if(hint!==next){hint=next;const el=root()?.querySelector('[data-shift-gps]');if(el)el.textContent=hint;}
   },()=>{hint='';const el=root()?.querySelector('[data-shift-gps]');if(el)el.textContent='';},{maximumAge:15000,timeout:6000});}catch{}
  }
@@ -51,25 +51,34 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
   const options=data.jobs.filter(x=>!x.finished);
   const picker=options.length>1?'<label class="field">Dnešní návštěva<select data-shift-job>'+options.map(x=>'<option value="'+esc(x.id)+'" '+(x===j?'selected':'')+'>'+esc([x.startTime,x.customerName||x.title].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label>':'';
   const navigation=j?addressNavigationLink(j.address,j.city,undefined,j.position):null;
-  const nav=navigation?'<a class="btn" href="'+esc(navigation)+'" target="_blank" rel="noopener noreferrer">Navigovat</a>':'';
+  const nav=navigation?'<a class="btn" href="'+esc(navigation)+'" target="_blank" rel="noopener noreferrer">Otevřít navigaci</a>':'';
   const earlier=j&&data.myTime?.active?.jobId===j.id&&!c;
-  let actions='';
+  let actions='',hintText='';
   if(w){
-   if(!shift)actions=(j?.options.length?j.options.map((x,i)=>button('join:'+i,'Začít směnu · '+x.name,true)).join('')+button('start','Začít směnu bez posádky'):button('start','Začít směnu',true));
-   else if(j?.approval==='confirmed'){
-    if(c?.phase==='travel')actions=button('arrive','Jsem na místě',true)+nav;
-    else if(c?.phase==='onsite')actions=(c.material?button('return','Jsem zpátky',true):button('material','Jedu pro materiál')+(j.other?button('leave','Končíme na místě',true):button('finish','Dokončit návštěvu',true)))+(c.members.some(p=>p.material)&&!c.material&&c.members.length>1?button('return','Návrat posádky'):'')+button('add-material','Materiál')+button('photo','Fotka')+button('report','Výkaz');
-    else if(earlier)actions=button('open','Otevřít rozpracovanou zakázku',true);
-    else actions=j.options.map((x,i)=>button('join:'+i,'Připojit se · '+x.name,true)).join('')+button('depart',j.options.length?'Jedu zvlášť':'Vyrazit',!j.options.length)+nav;
+   if(!shift){
+    actions=j?.options.length?j.options.map((x,i)=>button('join:'+i,'Začít směnu · '+x.name,true)).join('')+button('start','Začít směnu bez posádky'):button('start','Začít směnu',true);
+    if(j?.options.length)hintText='Vyberte své auto. Zapíše se váš začátek směny a připojíte se k jízdě.';
+   }else if(j?.approval==='confirmed'){
+    if(c?.phase==='travel'){
+     actions=button('arrive','Jsem na místě, začít práci',true)+nav;
+     hintText=c.members.length>1?'Příjezd zapíše jeden člověk. Práce se spustí celé této posádce.':'Zapíše se příjezd a začne se počítat práce na zakázce.';
+    }else if(c?.phase==='onsite'){
+     actions=(c.material?button('return','Vrátit se k práci na místě',true):button('material','Odjet pro materiál')+(j.other?button('leave','Ukončit naši práci na místě',true):button('finish','Otevřít výkaz k dokončení návštěvy',true)))+(c.members.some(p=>p.material)&&!c.material&&c.members.length>1?button('return','Zapsat návrat posádky'):'')+button('add-material','Zapsat materiál')+button('photo','Přidat fotku')+button('report','Otevřít výkaz');
+     hintText=c.material?'Cesta pro materiál se stále počítá jako práce.':j.other?'Tlačítko ukončí práci jen vám nebo vaší posádce. Druhá parta pokračuje.':'Návštěvu předáte ke kontrole až po odeslání výkazu.';
+    }else if(earlier)actions=button('open','Otevřít rozpracovanou zakázku',true);
+    else{
+     actions=j.options.map((x,i)=>button('join:'+i,'Připojit se k jízdě · '+x.name,true)).join('')+(j.team&&data.driver?button('depart-shared','Zapsat výjezd s posádkou',!j.options.length):'')+button('depart',j.team?'Zapsat vlastní výjezd':'Zapsat výjezd na zakázku',!j.options.length&&!(j.team&&data.driver))+nav;
+     if(j.options.length)hintText='Pokud už vaše auto vyrazilo, stačí se připojit k jeho jízdě.';
+    }
    }
-   if(shift&&data.remaining===0&&!data.myTime?.active)actions+=button('end','Ukončit směnu',true);
-   if(shift&&data.remaining>0)actions+='<details><summary>Potřebuju skončit dřív</summary>'+button('early','Ukončit směnu s důvodem')+'</details>';
+   if(shift&&data.remaining===0&&!data.myTime?.active){actions+=button('end','Ukončit směnu',true);hintText='Ukončí se jen vaše směna. Kolegové ji ukončí sami.';}
+   if(shift&&data.remaining>0)actions+='<details><summary>Předčasný odchod ze směny</summary>'+button('early','Ukončit směnu s důvodem')+'</details>';
   }
   const clock=shift?'<strong>V práci od '+esc(formatShiftClock(shift.startAt))+'</strong>':'<strong>Mimo práci</strong>';
   const job=j?'<div class="field-shift-visit"><strong>'+esc(j.customerName||j.title)+'</strong><span>'+esc([j.startTime,j.address].filter(Boolean).join(' · '))+'</span></div>':'';
   const status=c?'<p>'+esc(c.material?'Cesta pro materiál':c.phase==='travel'?'Na cestě':'Práce na místě')+esc(c.car?' · '+c.car:'')+(c.eta&&c.phase==='travel'?' · '+esc(c.eta):'')+'</p>':'';
-  el.innerHTML=title+'<p>'+clock+'</p>'+picker+job+status+'<p data-shift-gps aria-live="polite">'+esc(hint)+'</p>'+(error?'<p role="alert">'+esc(error)+'</p>':'')+'<div class="field-shift-actions">'+actions+'</div>';
-  if(!w&&j)el.querySelector('.field-shift-actions').innerHTML=button('open','Otevřít návštěvu');
+  el.innerHTML=title+'<p>'+clock+'</p>'+picker+job+status+'<p data-shift-gps aria-live="polite">'+esc(hint)+'</p>'+(hintText?'<p class="field-shift-explanation">'+esc(hintText)+'</p>':'')+(error?'<p role="alert">'+esc(error)+'</p>':'')+'<div class="field-shift-actions">'+actions+'</div>';
+  if(!w&&j)el.querySelector('.field-shift-actions').innerHTML=button('open','Otevřít zakázku');
   bind(el);
  }
  async function refresh(force=false){
@@ -101,7 +110,7 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
     if(who===scope())await punch('arrival',undefined,who);return;
    }
    if(name==='end'||name==='early'){
-    const form=name==='early'?await shiftDialog('Ukončit směnu s důvodem','<label class="field">Důvod předčasného odchodu<textarea name="reason" required maxlength="250"></textarea></label>'):{};
+    const form=name==='early'?await shiftDialog('Ukončit směnu s důvodem','<label class="field">Důvod předčasného odchodu<textarea name="reason" required maxlength="250"></textarea></label>','Ukončit vlastní směnu'):{};
     if(form&&who===scope())await punch('departure',form.reason?.trim(),who);return;
    }
    if(!j)return;
@@ -109,12 +118,13 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
    if(name.startsWith('join:')){
     action='join';crewId=j.options[Number(name.split(':')[1])]?.id;if(!crewId)return;
     if(!data.shift){await punch('arrival',undefined,who);if(who!==scope())return;}
-   }else if(name==='depart'){
-    const form=await shiftDialog('Vyrazit na zakázku','<label class="field">Odhad příjezdu (nepovinný)<input type="time" name="eta"></label>'+(data.driver?'<label><input type="checkbox" name="car" checked> '+esc(data.driver.name)+'</label>':''));
+   }else if(name==='depart'||name==='depart-shared'){
+    const shared=name==='depart-shared';action='depart';
+    const form=await shiftDialog(shared?'Vyrazit s posádkou':'Vyrazit na zakázku','<label class="field">Odhad příjezdu (nepovinný)<input type="time" name="eta"></label>'+(shared?'<p>'+esc(data.driver.name)+'</p>':data.driver?'<label><input type="checkbox" name="car" checked> '+esc(data.driver.name)+'</label>':''),'Zapsat výjezd');
     if(!form||scope()!==who)return;
-    opts={eta:form.eta||null,useVehicle:form.car==='on'};
+    opts={eta:form.eta||null,useVehicle:shared||form.car==='on',shared};
    }else if(['material','return','leave'].includes(name)&&j.mine?.members.length>1){
-    const val=await shiftDialog(name==='leave'?'Kdo končí na místě?':name==='return'?'Kdo se vrátil?':'Kdo jede pro materiál?','<label class="field">Rozsah<select name="scope"><option value="self">Jen já</option><option value="crew">Celá naše posádka</option></select></label>');if(!val||who!==scope())return;opts.scope=val.scope;
+    const val=await shiftDialog(name==='leave'?'Kdo končí práci na místě?':name==='return'?'Kdo se vrátil na místo?':'Kdo jede pro materiál?','<label class="field">Koho se změna týká?<select name="scope">'+(name==='return'&&!j.mine.material?'':'<option value="self">Jen já</option>')+'<option value="crew">Celá naše posádka</option></select></label>',name==='leave'?'Ukončit práci na místě':name==='return'?'Zapsat návrat na místo':'Zapsat cestu pro materiál');if(!val||who!==scope())return;opts.scope=val.scope;
    }
    const current=data.jobs.find(x=>x.id===j.id);
    if(!current||who!==scope())return;

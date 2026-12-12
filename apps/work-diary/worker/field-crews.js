@@ -47,16 +47,21 @@ export function fieldPendingGuard(m,day){
  const p=fieldJobsPending(m,day);
  return {sql:'NOT EXISTS(SELECT 1 '+p.sql+') AND NOT EXISTS(SELECT 1 FROM job_time_intervals WHERE user_id=? AND end_at IS NULL AND suspended_at IS NULL)',args:[...p.args,m.user_id]};
 }
+function fieldActivePlanCrewSize(job,day){
+ const assigned=jobAssignedIds(job),visits=JSON.parse(job.visits||'[]');
+ if(!visits.length)return assigned.length;
+ return new Set(visits.filter(v=>v.date===day&&assigned.includes(v.userId)).map(v=>v.userId)).size;
+}
 async function fieldCrewProjection(env,m,day){
  const shift=await fieldCrewGet(env,`SELECT s.id,s.start_at AS startAt,s.version FROM attendance_shifts s WHERE s.user_id=? AND ${fieldCrewOpenShift}`,m.user_id);
- const jobs=await fieldCrewRows(env,`SELECT j.id,j.title,j.customer_name AS customerName,j.address,j.city,(SELECT json_extract(a.value,'$.position') FROM customers c,json_each(c.addresses) a WHERE c.id=j.customer_id AND c.deleted=0 AND json_extract(a.value,'$.id')=j.customer_address_id LIMIT 1) AS position,j.service_approval AS approval,j.version AS planVersion,COALESCE(NULLIF(j.planned_start,''),j.start_time) AS startTime,f.version,f.payload FROM jobs j LEFT JOIN field_crew_visits f ON f.job_id=j.id AND f.day=? WHERE j.deleted=0 AND ${workspaceJobScope()} AND ${fieldCrewOwn} AND ${fieldCrewOccurs} AND j.status NOT IN ('done','incomplete') AND NOT (${fieldCrewReportResolved}) ORDER BY startTime,j.id LIMIT 40`,day,m.user_id,m.user_id,m.user_id,day,m.user_id,day,day,day,day);
+ const jobs=await fieldCrewRows(env,`SELECT j.id,j.title,j.customer_name AS customerName,j.address,j.city,(SELECT json_extract(a.value,'$.position') FROM customers c,json_each(c.addresses) a WHERE c.id=j.customer_id AND c.deleted=0 AND json_extract(a.value,'$.id')=j.customer_address_id LIMIT 1) AS position,j.service_approval AS approval,j.version AS planVersion,j.visits,j.assigned_to,j.assigned_users,COALESCE(NULLIF(j.planned_start,''),j.start_time) AS startTime,f.version,f.payload FROM jobs j LEFT JOIN field_crew_visits f ON f.job_id=j.id AND f.day=? WHERE j.deleted=0 AND ${workspaceJobScope()} AND ${fieldCrewOwn} AND ${fieldCrewOccurs} AND j.status NOT IN ('done','incomplete') AND NOT (${fieldCrewReportResolved}) ORDER BY startTime,j.id LIMIT 40`,day,m.user_id,m.user_id,m.user_id,day,m.user_id,day,day,day,day);
  const driver=await fieldCrewGet(env,'SELECT v.id,v.name FROM vehicle_drivers d JOIN vehicles v ON v.id=d.vehicle_id AND v.archived_at IS NULL WHERE d.user_id=? AND d.enabled=1',m.user_id);
  const myTime=await timeState(env,m.user_id,m);
- return {day,shift,driver,myTime,remaining:await fieldRemaining(env,m,day),jobs:jobs.map(({payload,position,...j})=>{
+ return {day,shift,driver,myTime,remaining:await fieldRemaining(env,m,day),jobs:jobs.map(({payload,position,visits,assigned_to,assigned_users,...j})=>{
   const crews=payload?JSON.parse(payload):[],mine=crews.find(c=>fieldCrewActiveCrew(c)&&c.members.some(p=>p.id===m.user_id&&!p.left));
-  const options=(m.role==='reader'?[]:crews).filter(c=>c.phase==='travel'&&c.car&&!mine).map(c=>({id:c.id,name:c.carName,driver:c.driverName}));
+  const options=(m.role==='reader'?[]:crews).filter(c=>c.phase==='travel'&&c.car&&c.shared!==false&&!mine).map(c=>({id:c.id,name:c.carName,driver:c.driverName}));
   const seen=crews.some(c=>c.members.some(p=>p.id===m.user_id));
-  return {...j,position:position?JSON.parse(position):null,version:j.version||0,mine:mine?{id:mine.id,phase:mine.phase,eta:mine.eta,car:mine.carName,material:mine.members.find(p=>p.id===m.user_id).material,members:mine.members.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,material:p.material}))}:null,options,finished:seen&&!mine,other:crews.some(c=>c!==mine&&fieldCrewActiveCrew(c))};
+  return {...j,team:fieldActivePlanCrewSize({visits,assigned_to,assigned_users},day)>1,position:position?JSON.parse(position):null,version:j.version||0,mine:mine?{id:mine.id,phase:mine.phase,eta:mine.eta,car:mine.carName,material:mine.members.find(p=>p.id===m.user_id).material,members:mine.members.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,material:p.material}))}:null,options,finished:seen&&!mine,other:crews.some(c=>c!==mine&&fieldCrewActiveCrew(c))};
  })};
 }
 export async function handleFieldCrews(request,env,m,h){
@@ -69,7 +74,7 @@ export async function handleFieldCrews(request,env,m,h){
  if(b.day!==day||!['depart','join','arrive','material','return','leave'].includes(b.action)||!Number.isSafeInteger(b.version)||b.version<0)fail(400,'Obnovte dnešní návštěvu.');
  const job=await fieldCrewGet(env,`SELECT j.* FROM jobs j WHERE j.id=? AND j.deleted=0 AND ${workspaceJobScope()} AND ${fieldCrewOwn} AND ${fieldCrewOccurs}`,id,m.user_id,m.user_id,m.user_id,day,m.user_id,day,day,day);
  if(!job)fail(404,'Tato dnešní návštěva není dostupná.');
- const fingerprint=await subHash(JSON.stringify([id,day,m.user_id,b.action,b.version,b.planVersion,b.crewId??null,b.eta??null,b.scope??null,b.useVehicle??null]));
+ const fingerprint=await subHash(JSON.stringify([id,day,m.user_id,b.action,b.version,b.planVersion,b.crewId??null,b.eta??null,b.scope??null,b.useVehicle??null,...(b.shared===undefined?[]:[b.shared])]));
  const replay=await fieldCrewGet(env,'SELECT fingerprint FROM field_crew_events WHERE id=?',op);
  if(replay){if(replay.fingerprint!==fingerprint)fail(409,'Identifikátor akce se už používá.');return json(await fieldCrewProjection(env,m,day));}
  if(!Number.isSafeInteger(b.planVersion)||b.planVersion!==job.version)fail(409,'Plán návštěvy se změnil. Obnovte přehled a potvrďte akci znovu.',{code:'field_plan_changed'});
@@ -90,11 +95,12 @@ export async function handleFieldCrews(request,env,m,h){
   if(b.useVehicle===true&&!car)fail(409,'Vyberte své vozidlo v sekci Vozidla.');
   if(car&&crews.some(c=>fieldCrewActiveCrew(c)&&c.car===car.id))fail(409,'Tohle auto už je u návštěvy. Připojte se k jeho posádce.');
   if(car){extra='EXISTS(SELECT 1 FROM vehicle_drivers d JOIN vehicles v ON v.id=d.vehicle_id AND v.archived_at IS NULL WHERE d.user_id=? AND d.enabled=1 AND v.id=?)';extraArgs=[who,car.id];}
-  crews.push({id:op,driver:who,driverName:m.name,car:car?.id||null,carName:car?.name||null,phase:'travel',eta,members:[member]});
+  if(b.shared===true&&(!car||fieldActivePlanCrewSize(job,day)<2))fail(409,'Společná jízda potřebuje přiřazený tým a vybrané auto.',{code:'field_crew_selection'});
+  crews.push({id:op,driver:who,driverName:m.name,car:car?.id||null,carName:car?.name||null,shared:!!car&&b.shared!==false&&fieldActivePlanCrewSize(job,day)>1,phase:'travel',eta,members:[member]});
   action='travel';targets=[who];
  }else if(b.action==='join'){
   if(mine||crews.some(c=>c.members.some(p=>p.id===who)))fail(409,'Už jste vedeni u této návštěvy.');
-  const c=crews.find(c=>c.id===b.crewId&&c.phase==='travel'&&c.car&&assigned.includes(c.driver));
+  const c=crews.find(c=>c.id===b.crewId&&c.phase==='travel'&&c.car&&c.shared!==false&&assigned.includes(c.driver));
   if(!c||!await fieldCrewGet(env,`SELECT 1 FROM attendance_shifts s WHERE s.user_id=? AND ${fieldCrewOpenShift}`,c.driver))fail(409,'Tato posádka už není na cestě.');
   extra=`EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=? AND ${fieldCrewOpenShift})`;extraArgs=[c.driver];
   c.members.push(member);eta=c.eta;action='travel';targets=[who];

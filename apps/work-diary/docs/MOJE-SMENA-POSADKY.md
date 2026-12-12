@@ -16,3 +16,11 @@ Test `node scripts/test-field-crews.mjs` potřebuje předem sestavený Worker. P
 Před prvním nasazením zálohujte D1 a ověřte migraci `0027_field_crews` na testovací kopii. Je aditivní, nemění stávající hodiny ani stav dokončených zakázek. Nevracejte změny mazáním nových tabulek. Případný návrat předchozího Workeru může nové tabulky ponechat; před návratem dokončete aktivní skupinové jízdy, protože původní obrazovka s nimi neumí pracovat. Ověřte skutečný iPhone (Safari/PWA) zvlášť, zejména povolení polohy a návrat z Map.
 
 Přeplánování: jízdy jsou evidované k zakázce a konkrétnímu dni, ne k pořadí položek v plánovači. Akce z otevřeného zastaralého přehledu se po změně plánu neprovede bez nového potvrzení. Aktivní posádky nelze přepsat starým výjezdem ani společným spuštěním časovačů ze starého detailu. Více samostatných návštěv téže zakázky přidělených stejnému člověku na stejný den zatím nejsou v posádkovém režimu podporované; takový rozpis ověřte v běžném detailu.
+
+### Zadávání zakázky: jednotlivec nebo tým
+
+Správce v kroku Naplánování volí **Jednotlivec** nebo **Tým**. U jednotlivce zůstane jen hlavní pracovník. Tým vyžaduje hlavního pracovníka a nejméně jednoho kolegu; přehled před uložením ukáže všechny vybrané. Existující zakázky odvozují typ z přiřazení a žádná nová databázová migrace není potřeba. **Naplánovat později** ponechá zakázku nepřiřazenou.
+
+Při sólové návštěvě stačí na telefonu **Vyrazit**. U týmové návštěvy může řidič s vybraným vozem zvolit **Vyrazit s posádkou** nebo **Jedu sám**. K samostatné jízdě se ostatní nepřipojují, i když řidič používá služební vůz. „Tým“ tedy neznamená automaticky jedno auto.
+
+Tlačítka rozlišují, co se stane hned a co ještě vyžaduje potvrzení. **Jsem na místě, začít práci** zapíše obojí. **Odjet pro materiál** nepřeruší pracovní čas. **Otevřít výkaz k dokončení návštěvy** výkaz pouze otevře: návštěva se předá až odesláním. **Ukončit směnu** ukončí jen vlastní docházku.
