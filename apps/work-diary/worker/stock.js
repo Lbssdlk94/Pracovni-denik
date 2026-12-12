@@ -17,11 +17,11 @@ async function stockHistory(db,ids,catalogMap,cursor=null){
   const sql=`SELECT r.*,m.name actor_name FROM stock_requests r LEFT JOIN members m ON m.user_id=r.created_by WHERE ${scope}`;
   const open=cursor?[]:await stockRows(db,sql+" AND r.state='open' ORDER BY r.created_at DESC,r.id DESC",args[0]);
   const closed=await stockRows(db,sql+" AND r.state='done'"+before+' ORDER BY r.created_at DESC,r.id DESC LIMIT 201',...args);
-  out.requests=open.concat(page(closed,'requests')).filter(r=>catalogMap.has(r.item_id)).map(r=>({...r,item_name:catalogMap.get(r.item_id).name}));
+  out.requests=open.concat(page(closed,'requests')).filter(r=>catalogMap.has(r.item_id)).map(r=>({...r,item_name:catalogMap.get(r.item_id).name,item_sku:catalogMap.get(r.item_id).sku}));
  }
  if(!cursor||cursor.kind==='inventories'){
   const rows=await stockRows(db,`SELECT r.* FROM stock_inventories r WHERE ${scope}${before} ORDER BY r.created_at DESC,r.id DESC LIMIT 201`,...args);
-  out.inventories=page(rows,'inventories').map(i=>({...i,lines:JSON.parse(i.lines).filter(l=>catalogMap.has(l.itemId))}));
+  out.inventories=page(rows,'inventories').map(i=>({...i,lines:JSON.parse(i.lines).filter(l=>catalogMap.has(l.itemId)).map(l=>({...l,sku:catalogMap.get(l.itemId).sku}))}));
  }
  return out;
 }

@@ -17,7 +17,7 @@ function setup(travel=false){
  const call=(path='',body)=>handleAttendance(request('/api/attendance/corrections'+path,null,body?'POST':'GET',body),env,path?manager:worker,helpers,{});
  const propose=homeMinutes=>call('',{id:'fix',shiftId:'s',version:1,startAt:base+8*hour,endAt:base+17*hour,...(homeMinutes?{homeTripMinutes:homeMinutes}:{}),reason:'Oprava'});
  const rows=()=>db.prepare('SELECT kind,start_at,end_at FROM job_time_intervals ORDER BY start_at').all().map(r=>[r.kind,(r.start_at-base)/hour,(r.end_at-base)/hour]);
- return {call,propose,rows,db};
+ return {call,propose,rows,db,base};
 }
 for(const travel of [true,false])test('Oprava odchodu '+(travel?'přesune existující cestu':'doplní cestu'),async()=>{
  const {propose,call,rows,db}=setup(travel);
@@ -38,4 +38,16 @@ test('Neplatné trvání a nulová cesta',async()=>{
  const preview=await call('/fix/preview');
  await call('/fix/review',{decision:'approve',adjustActivities:true,repairToken:preview.token});
  assert.deepEqual(rows(),[['work',8,17]]);
+});
+test('Opakované posuny cesty zachovají hranici práce v obou směrech',async()=>{
+ const {call,rows,db,base}=setup();
+ for(const [id,end,minutes] of [['one',17,30],['two',18,30],['three',17,30],['four',17.25,10]]){
+  const {version}=db.prepare("SELECT version FROM attendance_shifts WHERE id='s'").get();
+  await call('',{id,shiftId:'s',version,startAt:base+8*hour,endAt:base+end*hour,homeTripMinutes:minutes,reason:'Oprava'});
+  const preview=await call('/'+id+'/preview');
+  const boundary=base+end*hour-minutes*60000;
+  assert.equal(preview.changes.find(x=>x.kind==='work').after.endAt,boundary);
+  await call('/'+id+'/review',{decision:'approve',adjustActivities:true,repairToken:preview.token});
+  assert.deepEqual(rows(),[['work',8,end-minutes/60],['other',end-minutes/60,end]]);
+ }
 });

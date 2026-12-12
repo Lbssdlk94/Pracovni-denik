@@ -95,7 +95,8 @@ test('SQL garden filter intersects actor scope with both discipline sources',asy
  assert.deepEqual(env.bindings,[3,3,1,1]);
  const sameScope=new URL('https://test.invalid/?discipline=garden&known='+'a'.repeat(64));
  const user={_workspace:true,user_id:'m'};
- assert.deepEqual(await fn(sameScope,user),{unchanged:true});
+ // Raw rows must reach workspace projection even if the unfiltered digest matches.
+ assert.deepEqual(await fn(sameScope,user),{gardens:['b','a']});
  env.sql.exec("UPDATE gardens SET deleted=1 WHERE id='a'");
  assert.deepEqual(await fn(sameScope,user),{gardens:['b']});
 });

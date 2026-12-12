@@ -2146,11 +2146,13 @@ async function attendanceIntent(env, m, h, intent, params, today){
     shifts = shifts.concat((page.data.shifts||[]).filter(shift=>shift.userId===userId||(intent==='attendance.report'&&!params.person&&manager(m))));
   }
   const unique = [...new Map(shifts.map(shift=>[shift.id, shift])).values()];
+  const accepted=shift=>!shift.reviewState||shift.reviewState==='approved';
   const own = unique.filter(shift=>shift.userId===userId);
+  const included=own.filter(accepted);
   let total = 0;
   if(range){
     const start = attendanceInstant(range.start+'T00:00'), end = attendanceInstant(addDays(range.end,1)+'T00:00'), now = Date.now();
-    for(const shift of own){
+    for(const shift of included){
       const stop = shift.endAt==null?now:shift.endAt;
       total += Math.max(0, Math.min(stop, end)-Math.max(shift.startAt, start));
     }
@@ -2158,15 +2160,17 @@ async function attendanceIntent(env, m, h, intent, params, today){
     const row = (people.data.summary||[]).find(item=>item.userId===userId);
     total = row?.durationMs||0;
   }
-  const label = period==='week'?'tento týden':period==='today'?'dnes':month;
-  const caution = attendanceCaution(own, range, total);
-  const reviewNote=!range&&own.some(shift=>shift.endAt!=null&&shift.reviewState&&shift.reviewState!=='approved')?' Neschválené směny se do součtu nezapočítaly.':'';
+  const label = period==='week'?'tento týden':period==='lastWeek'?'minulý týden':period==='yesterday'?'včera':period==='today'?'dnes':month;
+  const caution = attendanceCaution(included, range, total);
+  const reportScope=intent==='attendance.report'&&!params.person&&!params.self&&manager(m)?unique:own;
+  const reviewNote=reportScope.some(shift=>!accepted(shift)&&(!range||
+    (shift.endAt??Date.now())>attendanceInstant(range.start+'T00:00')&&shift.startAt<attendanceInstant(addDays(range.end,1)+'T00:00')))?' Neschválené směny se do součtu nezapočítaly.':'';
   const sentence = `${userName}: ${attendanceHours(total)} (${label}).${caution}`;
   if(intent==='attendance.report'){
     if(range){
       const startAt = attendanceInstant(range.start+'T00:00'), endAt = attendanceInstant(addDays(range.end,1)+'T00:00'), now = Date.now();
       const byUser = new Map();
-      for(const shift of unique){
+      for(const shift of reportScope.filter(accepted)){
         const stop = shift.endAt==null?now:shift.endAt;
         const slice = Math.max(0, Math.min(stop, endAt)-Math.max(shift.startAt, startAt));
         const row = byUser.get(shift.userId)||{userName:shift.userName, durationMs:0};
@@ -2175,13 +2179,13 @@ async function attendanceIntent(env, m, h, intent, params, today){
       }
       const rows = params.person?[{userName, durationMs:total}]:[...byUser.values()];
       const body = rows.map(row=>`• ${row.userName}: ${attendanceHours(row.durationMs||0)}`).join('\n')||sentence;
-      return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřená směna se počítá jen do teď.${params.person||!manager(m)?caution:''}`};
+      return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřená směna se počítá jen do teď.${params.person||!manager(m)?caution:''}${reviewNote}`};
     }
     const rows = manager(m)&&!params.person&&!params.self?(people.data.summary||[]):[{userName, durationMs:total}];
     const body = rows.map(row=>`• ${row.userName}: ${attendanceHours(row.durationMs||0)}`).join('\n')||sentence;
-    return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřené směny se do součtu uzavřených hodin nepočítají.`};
+    return {reply:`Pracovní výkaz ${label}\n${body}\nOtevřené směny se do součtu uzavřených hodin nepočítají.${reviewNote}`};
   }
-  return {reply:sentence};
+  return {reply:sentence+reviewNote};
 }
 
 function customerCard(customer, contact){

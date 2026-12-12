@@ -37,8 +37,13 @@ test('Stock exports use current tab, filters, notes and inventory differences',(
   .replace('return {markup,bind,focusObligation','return {rows:(state,filter,kind)=>{data=state;warehouse="A";query=filter;return stockTabRows(kind);},markup,bind,focusObligation');
  const ui=runInNewContext(js+';createStockUI({})',{materialSearchFold:s=>s.toLowerCase()});
  const state={warehouses:[{id:'A',name:'Auto'},{id:'B',name:'Centrála'}],
-  requests:['A','B'].map(warehouse_id=>({warehouse_id,item_name:'Ventil',quantity_milli:1500,actor_name:'Josef',note:'zítra',state:'open',created_at:1})),
-  inventories:[{warehouse_id:'A',created_at:1,state:'confirmed',id:'inv',lines:[{name:'Ventil',unit:'ks',expected:3,actual:2}]}]};
+  requests:['A','B'].map(warehouse_id=>({warehouse_id,item_name:'Ventil',item_sku:'V-27',quantity_milli:1500,actor_name:'Josef',note:'zítra',state:'open',created_at:1})),
+  inventories:[{warehouse_id:'A',created_at:1,state:'confirmed',id:'inv',lines:[{name:'Ventil',sku:'V-27',unit:'ks',expected:3,actual:2}]}]};
+ for(const tab of ['inventories','requests']){
+  assert.equal(ui.rows(state,'ventil',tab).length,2);
+  assert.equal(ui.rows(state,'v-27',tab).length,2);
+  assert.equal(ui.rows(state,'v-99',tab).length,1);
+ }
  const rows=ui.rows(state,'zítra','requests');
  assert.equal(rows.length,2);
  assert.deepEqual([...rows[1]].slice(0,5),['Auto','Ventil',1.5,'Josef','zítra']);
