@@ -1,5 +1,5 @@
 import {handleAttendanceMonthControl,assertAttendanceMonthOpen} from './attendance-month-control.js';
-import {attendanceRepairPreview,attendanceRepairStatements} from './attendance-repair.js';
+import {tripKey,tripMinutes,attendanceRepairPreview,attendanceRepairStatements} from './attendance-repair.js';
 import {runAttendanceRules} from './attendance-policy.js';
 import {attendanceDetail,attendanceActivity,attendancePublicIntervals} from './attendance-detail.js';
 import {timeAttendanceSummary,timeState,timeIntervalDTO} from './job-time.js';
@@ -53,10 +53,20 @@ export async function handleAttendance(request,env,m,helpers,features){
   const b=await body(request,5000),id=validId(b.id),shiftId=validId(b.shiftId),old=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=?',shiftId);let userId,name;const kind=b.kind??'edit';if(!['edit','delete'].includes(kind))fail(400,'Vyberte opravu nebo smazání.');if(kind==='delete'&&!old)fail(404,'Docházkový záznam nebyl nalezen.');
   if(old){own(old);if(old.deleted_at!==null)conflict();userId=old.user_id;name=old.user_name;if(b.version!==old.version)conflict();}else{if(b.version!==0)conflict();userId=b.userId||m.user_id;if(!manager&&userId!==m.user_id)fail(403,'Opravu můžete navrhnout pouze za sebe.');validId(userId);const member=await one(env.DB,'SELECT * FROM members WHERE user_id=?',userId);if(!member)fail(404,'Kolega už není členem týmu.');name=member.name;}
   const start=kind==='delete'?old.start_at:b.startAt,end=kind==='delete'?old.end_at:(b.endAt??null);if(kind==='edit'&&(!Number.isSafeInteger(start)||start<Date.UTC(2000,0,1)||start>now||end!==null&&(!Number.isSafeInteger(end)||end<=start||end>now)||((end??now)-start)>7*86400000))fail(400,'Zadejte skutečný příchod a pozdější odchod v minulosti. Jedna směna může trvat nejvýše 7 dní.');const labels={forgot:'Zapomněl jsem',no_phone:'Neměl jsem telefon',dead_phone:'Vybitý telefon',other:'Jiný důvod'};if(b.reasonCode&&!labels[b.reasonCode])fail(400,'Vyberte důvod opravy.');const detail=cleanText(b.reason||'',900,!b.reasonCode||b.reasonCode==='other'),reason=b.reasonCode?labels[b.reasonCode]+(detail?' · '+detail:''):detail;
-  const existing=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',id);if(existing){if(existing.kind!==kind||existing.created_by!==m.user_id||existing.shift_id!==shiftId||existing.proposed_start_at!==start||existing.proposed_end_at!==end||existing.reason!==reason)conflict();return json({correction:correction(existing),replayed:true});}
+  const minutes=b.homeMinutes??0;
+  if(!Number.isSafeInteger(minutes)||minutes<0||minutes>10080||minutes&&(!old||kind!=='edit'||!end||end===old.end_at))fail(400,'Délku cesty v celých minutách lze zadat při opravě odchodu.');
+  const existing=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',id);if(existing){if(existing.kind!==kind||existing.created_by!==m.user_id||existing.shift_id!==shiftId||existing.proposed_start_at!==start||existing.proposed_end_at!==end||existing.reason!==reason||minutes!==await tripMinutes(env.DB,id))conflict();return json({correction:correction(existing),replayed:true});}
   await assertAttendanceMonthOpen(env,fail,old?{startAt:old.start_at,endAt:old.end_at??old.suspended_at}:null,{startAt:start,endAt:end});
-  await execute(env.DB,"INSERT OR IGNORE INTO attendance_corrections(kind,id,shift_id,user_id,user_name,base_version,old_start_at,old_end_at,proposed_start_at,proposed_end_at,reason,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",kind,id,shiftId,userId,name,old?.version||0,old?.start_at??null,old?.end_at??null,start,end,reason,m.user_id,now);
-  const saved=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=? AND created_by=?',id,m.user_id);if(!saved)conflict();return json({correction:correction(saved)});
+  if(minutes){
+   const check=await attendanceRepairPreview(env,{id,kind,shift_id:shiftId,user_id:userId,proposed_start_at:start,proposed_end_at:end},minutes);
+   if(check.error)fail(400,check.error);
+  }
+  const insert=env.DB.prepare((minutes?"INSERT":"INSERT OR IGNORE")+" INTO attendance_corrections(kind,id,shift_id,user_id,user_name,base_version,old_start_at,old_end_at,proposed_start_at,proposed_end_at,reason,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(kind,id,shiftId,userId,name,old?.version||0,old?.start_at??null,old?.end_at??null,start,end,reason,m.user_id,now);
+  if(minutes)try{await env.DB.batch([insert,env.DB.prepare(`INSERT INTO job_time_operations(id,job_id,actor_id,hash,action,payload,created_at,valid)
+   VALUES(?,'',?,?,'attendance_trip',?,?,1)`)
+   .bind(tripKey(id),m.user_id,id,JSON.stringify({minutes}),now)]);}catch(e){if(String(e.message).includes("UNIQUE constraint"))conflict();throw e;}
+  else await insert.run();
+  const saved=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=? AND created_by=?',id,m.user_id);if(!saved||minutes!==await tripMinutes(env.DB,id))conflict();return json({correction:correction(saved)});
  }
  const shiftReview=path.match(/^\/api\/attendance\/shifts\/([-a-zA-Z0-9_]{1,100})\/review$/);
  if(shiftReview&&method==='POST'){
@@ -73,7 +83,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   ]);if(!result[1].meta.changes)conflict();return json({ok:true});
  }
  const previewRoute=path.match(/^\/api\/attendance\/corrections\/([-a-zA-Z0-9_]{1,100})\/preview$/);
- if(previewRoute&&method==='GET'){if(!manager)fail(403,'Náhled opravy je pro vedoucí.');const c=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',previewRoute[1]);if(!c)fail(404,'Žádost nebyla nalezena.');const preview=await attendanceRepairPreview(env,c);return json({token:preview.token,changes:preview.changes});}
+ if(previewRoute&&method==='GET'){if(!manager)fail(403,'Náhled opravy je pro vedoucí.');const c=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',previewRoute[1]);if(!c)fail(404,'Žádost nebyla nalezena.');const preview=await attendanceRepairPreview(env,c);if(preview.error)fail(409,preview.error);return json({token:preview.token,changes:preview.changes});}
  const review=path.match(/^\/api\/attendance\/corrections\/([-a-zA-Z0-9_]{1,100})\/review$/);
  if(review&&method==='POST'){
   const b=await body(request,2000),note=cleanText(b.note||'',1000),c=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',review[1]);if(!c)fail(404,'Návrh opravy nebyl nalezen.');if(!['approve','reject','withdraw'].includes(b.decision))fail(400,'Vyberte schválení, zamítnutí nebo stažení.');if(c.status!=='pending')fail(409,'Tento návrh už byl vyřízen. Obnovte docházku.');
@@ -84,7 +94,7 @@ export async function handleAttendance(request,env,m,helpers,features){
   if(c.kind!=='delete'&&c.proposed_end_at==null&&(await one(env.DB,'SELECT suspended_at FROM attendance_shifts WHERE id=?',c.shift_id))?.suspended_at)fail(400,'Doplňte skutečný odchod. Půlnoc není odchod.');
   if(c.kind==='delete'&&b.kind!=='delete')fail(400,'Toto je žádost o smazání. Obnovte aplikaci a výslovně potvrďte smazání záznamu.');
   if(c.kind==='delete'){const links=await all(env.DB,'SELECT id,job_id AS jobId,user_id AS userId,kind,start_at AS startAt,end_at AS endAt FROM job_time_intervals WHERE shift_id=? ORDER BY start_at',c.shift_id);if(links.length)fail(409,linkMessage(links),{code:'attendance_links',links});}
-  let repair=null;if(c.kind!=='delete'&&c.base_version>0){const preview=await attendanceRepairPreview(env,c);if(preview.shift?.version!==c.base_version)conflict();if(preview.changes.length){if(b.repairToken!==preview.token||b.adjustActivities!==true)fail(409,'Oprava ovlivní také práci na zakázkách. Prohlédněte a potvrďte související úpravy.',{code:'attendance_repair_preview'});repair=attendanceRepairStatements(env,c,m,preview,now);}}
+  let repair=null;if(c.kind!=='delete'&&c.base_version>0){const preview=await attendanceRepairPreview(env,c);if(preview.error)fail(409,preview.error);if(preview.shift?.version!==c.base_version)conflict();if(preview.changes.length){if(b.repairToken!==preview.token||b.adjustActivities!==true)fail(409,'Oprava ovlivní také práci na zakázkách. Prohlédněte a potvrďte související úpravy.',{code:'attendance_repair_preview'});repair=attendanceRepairStatements(env,c,m,preview,now);}}
   // The mutation and its audit decision share a transaction. Version + correction marker prevent stale approvals.
   const overlap='NOT EXISTS(SELECT 1 FROM attendance_shifts s WHERE s.user_id=? AND s.deleted_at IS NULL AND s.id<>? AND (COALESCE(s.end_at,s.suspended_at) IS NULL OR COALESCE(s.end_at,s.suspended_at)>?) AND (? IS NULL OR s.start_at<?))',args=[c.user_id,c.shift_id,c.proposed_start_at,c.proposed_end_at,c.proposed_end_at];
   const mutation=c.kind==='delete'?env.DB.prepare("UPDATE attendance_shifts SET deleted_at=?,start_position=NULL,end_position=NULL,last_correction_id=?,version=version+1,updated_at=? WHERE id=? AND user_id=? AND version=? AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM attendance_corrections WHERE id=? AND status='pending' AND kind='delete')").bind(now,c.id,now,c.shift_id,c.user_id,c.base_version,c.id):c.base_version===0?env.DB.prepare(`INSERT OR IGNORE INTO attendance_shifts(id,user_id,user_name,start_at,end_at,start_gps_status,end_gps_status,last_correction_id,version,created_at,updated_at) SELECT ?,?,?,?,?, 'manual',CASE WHEN ? IS NULL THEN NULL ELSE 'manual' END,?,1,?,? WHERE EXISTS(SELECT 1 FROM attendance_corrections WHERE id=? AND status='pending') AND ${overlap}`).bind(c.shift_id,c.user_id,c.user_name,c.proposed_start_at,c.proposed_end_at,c.proposed_end_at,c.id,now,now,c.id,...args):env.DB.prepare(`UPDATE attendance_shifts SET start_at=?,end_at=?,suspended_at=NULL,review_state='approved',reviewed_by=?,reviewed_at=?,review_note=?,last_correction_id=?,version=version+1,updated_at=? WHERE id=? AND user_id=? AND version=? AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM attendance_corrections WHERE id=? AND status='pending') AND ${overlap}`).bind(c.proposed_start_at,c.proposed_end_at,m.user_id,now,note,c.id,now,c.shift_id,c.user_id,c.base_version,c.id,...args);
@@ -95,6 +105,8 @@ export async function handleAttendance(request,env,m,helpers,features){
   if(!manager)fail(403,'Docházku přímo maže pouze správce.');
   const b=await body(request,2000);if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['id','operationId','reason','version'].includes(k)))fail(400,'Neplatné údaje smazání.');
   const id=validId(b.id||b.operationId),shiftId=validId(erase[1]),reason=cleanText(b.reason,1000,true),shift=await one(env.DB,'SELECT * FROM attendance_shifts WHERE id=?',shiftId);
+  const minutes=b.homeMinutes??0;
+  if(!Number.isSafeInteger(minutes)||minutes<0||minutes>10080||minutes&&(!old||kind!=='edit'||!end||end===old.end_at))fail(400,'Délku cesty v celých minutách lze zadat při opravě odchodu.');
   const existing=await one(env.DB,'SELECT * FROM attendance_corrections WHERE id=?',id);
   if(existing){if(existing.kind==='delete'&&existing.status==='approved'&&existing.shift_id===shiftId&&existing.created_by===m.user_id)return json({ok:true,replayed:true});conflict();}
   if(!shift||shift.deleted_at!==null)fail(404,'Docházkový záznam nebyl nalezen.');
