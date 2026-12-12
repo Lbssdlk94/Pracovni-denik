@@ -1,3 +1,4 @@
+import {absenceType,absenceLabel} from '../web/absence-types.js';
 import {attendanceInstant} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {jobAssignedIds} from './assignments.js';
@@ -261,7 +262,10 @@ export async function handleTeamOffice(request,env,m,h){
   if(!manager)fail(403,'Dostupnost týmu spravuje správce.');
   const from=officeDate(url.searchParams.get('from')||officeToday(),fail),to=officeDate(url.searchParams.get('to')||from,fail);if(to<from||Date.parse(to)-Date.parse(from)>92*86400000)fail(400,'Vyberte nejvýše tři měsíce.');
   const access=officeScope(m);const rows=await officeAll(env,"SELECT r.*,m.name owner_name FROM office_records r JOIN members m ON m.user_id=r.owner_id WHERE r.kind='leave' AND r.status IN ('approved','pending') AND "+access.sql,...access.args);
-  return json({absences:rows.filter(r=>{const d=JSON.parse(r.data);return new Date(d.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})<=to&&new Date(d.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})>=from;}).map(r=>({id:r.id,userId:r.owner_id,name:r.owner_name,...officeInterval(JSON.parse(r.data),fail),status:r.status,type:JSON.parse(r.data).type,label:({holiday:'Dovolená',doctor:'Lékař',personal:'Osobní volno',other:'Nepřítomnost'})[JSON.parse(r.data).type]||'Nepřítomnost'}))});
+  return json({absences:rows.map(r=>({r,d:JSON.parse(r.data)})).filter(({d})=>new Date(d.startAt).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})<=to&&new Date(d.endAt-1).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})>=from).map(({r,d})=>{
+   const type=absenceType(d.type)?.private?'other':d.type;
+   return {id:r.id,userId:r.owner_id,name:r.owner_name,...officeInterval(d,fail),status:r.status,type,label:type==='other'?'Nepřítomnost':absenceLabel(type)};
+  })});
  }
  if(path==='/api/team-office'&&method==='GET'){
   const kind=url.searchParams.get('kind');if(!officeKinds.includes(kind))fail(400,'Vyberte volno, nákupy nebo finance.');if(kind==='money'&&!manager)fail(403,'Finance spravuje správce.');
@@ -273,7 +277,12 @@ export async function handleTeamOffice(request,env,m,h){
   const b=await body(request,20000),kind=b.kind;if(!officeKinds.includes(kind))fail(400,'Neplatný druh záznamu.');if(kind==='money'&&!manager)fail(403,'Příjmy a výdaje zapisuje správce.');if(kind==='purchase'&&m.role==='reader')fail(403,'Čtenář může oznámit vlastní nepřítomnost.');
   const id=validId(b.id),op=validId(b.operationId),data={};if(id.length>80)fail(400,'Označení záznamu je příliš dlouhé.');let status,discipline=null,jobId=null;
   if(kind==='leave'){
-   Object.assign(data,officeInterval(b,fail));if(!['holiday','doctor','personal','other'].includes(b.type))fail(400,'Vyberte druh nepřítomnosti.');data.type=b.type;data.reason=cleanText(b.reason||'',1000);status='pending';
+   Object.assign(data,officeInterval(b,fail));const type=absenceType(b.type);if(!type)fail(400,'Vyberte druh nepřítomnosti.');data.type=b.type;
+   // Do not collect free-text medical information on a new health-related absence.
+   // Preserve the original value only on exact legacy replays, not on new records.
+   const reason=cleanText(b.reason||'',1000);
+   const legacy=type.private&&reason?await officeOne(env,"SELECT data FROM office_records WHERE id=? AND operation_id=? AND owner_id=? AND kind='leave'",id,op,m.user_id):null;
+   data.reason=type.private&&(!legacy||JSON.parse(legacy.data).reason!==reason)?'':reason;status='pending';
   }else{
    discipline=await officeDiscipline(env,m,b,fail);jobId=b.jobId?validId(b.jobId):null;await officeJob(env,m,jobId,discipline,fail);
    data.title=cleanText(b.title,200,true);if(!data.title)fail(400,'Doplňte název.');data.category=officeCategories.includes(b.category)?b.category:'other';data.note=cleanText(b.note||'',2000);

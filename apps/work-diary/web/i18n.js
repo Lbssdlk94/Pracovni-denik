@@ -2,6 +2,9 @@ import {ROMANIAN_CATALOG} from './i18n-ro.js?v=company-dec12-v5';
 // Only UI vocabulary is translated here. Job descriptions, names, entered
 // values, inventory names and exported document data keep their original text.
 export const ROMANIAN_UI={...ROMANIAN_CATALOG,
+ 'Nemocenská':'Concediu medical','Návštěva lékaře':'Consultație medicală','Ošetřování člena rodiny (OČR)':'Îngrijirea unui membru al familiei (OČR)','Neplacené volno':'Concediu fără plată','Náhradní volno':'Timp liber compensatoriu',
+ 'Druh nepřítomnosti':'Tipul absenței','Rozsah volna':'Durata absenței','Celé dny':'Zile întregi','Přesné hodiny':'Interval orar exact','První den':'Prima zi','Poslední den včetně':'Ultima zi inclusiv','Vyberte platný začátek a konec volna.':'Alegeți un început și un sfârșit valabile pentru absență.',
+ 'Pokud návštěva nemá přesný čas, zkontrolujte její termín.':'Dacă vizita nu are o oră exactă, verificați programarea.',
  'minulý týden':'săptămâna trecută','včera':'ieri','Ukládám změnu…':'Se salvează modificarea…',
  'Pracovní výkaz __VAR_0__ __VAR_1__ Otevřené směny se do součtu uzavřených hodin nepočítají.__VAR_2__':'Raport de lucru __VAR_0__ __VAR_1__ Turele deschise nu se includ în totalul orelor încheiate.__VAR_2__',
  'Bez cesty zadejte 0. Čas se odečte od konce práce na poslední zakázce.':'Dacă nu ați avut drum, introduceți 0. Durata se scade din timpul de lucru la ultima lucrare.',

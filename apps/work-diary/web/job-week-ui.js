@@ -1,5 +1,5 @@
 import {getLocale} from './i18n.js?v=company-dec12-v5';
-import {absenceMarkup} from './absence-ui.js?v=planning-v24';
+import {absenceMarkup} from './absence-ui.js?v=absence-types-v1';
 import {protocolBadge} from './job-workflow-model.js?v=audit-v0917';
 import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=audit-v0917';
 import {jobDayLabel,jobTimeLabel,scheduledJobTitle} from './job-schedule.js?v=audit-v0917';
