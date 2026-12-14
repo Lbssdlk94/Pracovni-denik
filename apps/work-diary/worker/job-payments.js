@@ -1,3 +1,4 @@
+import {eetDrafts} from './eet-draft.js';
 import {officeOne,officeAll,officeManager,officeScope,officeDiscipline,officeJob,officeDate,officeToday,officeMoney} from './team-office.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {subHash} from './subscriptions.js';
@@ -92,7 +93,7 @@ async function jobView(env,m,job,fail){
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows)}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);

@@ -193,3 +193,32 @@ test('Invalid or ambiguous payment context does not write any part of the paymen
   assert.equal((await f.call('?jobId=job')).items.length,0);
  }finally{f.db.close();}
 });
+
+test('EET draft groups only matching parts in one operation and never exposes a draft to technicians',async()=>{
+ const f=setup();
+ try{
+  const cash={method:'cash',amountMinor:10000,date:'2025-12-01',paymentTime:'10:00'};
+  const card={...cash,method:'card',terminalId:'term-test',amountMinor:2345,contactMode:'onsite'};
+  const post=(operationId,payments)=>f.call('',tech,'POST',{jobId:'job',operationId,payments});
+  const first=await post('split',[cash,card]);
+  assert.equal(first.eetDrafts,undefined);
+  assert.equal((await post('split',[cash,card])).replayed,true);
+  await post('unknown',[cash,{...card,contactMode:undefined}]);
+  await post('different',[cash,{...card,paymentTime:'10:01'}]);
+  await post('remote',[{...card,contactMode:'remote'}]);
+  await post('late',[{...cash,paymentTime:undefined}]);
+  await post('separate',[{...cash,amountMinor:1}]);
+  const result=await f.call('?jobId=job',lead);
+  assert.equal(result.eetDrafts.length,6);
+  const by=id=>result.eetDrafts.find(x=>x.operationId==='jobpay-'+id);
+  assert.equal(by('split').paymentIds.length,2);
+  assert.deepEqual(by('split').candidate,{dat_trzby:'2025-12-01T09:00:00Z',celk_trzba:'123.45'});
+  assert.equal(by('separate').candidate.celk_trzba,'0.01');
+  for(const [id,issue] of Object.entries({unknown:'contact',different:'different_times',remote:'remote_review',late:'time'})){
+   assert.equal(by(id).candidate,null);
+   assert.deepEqual(by(id).issues,[issue]);
+  }
+  assert.doesNotMatch(JSON.stringify(result.eetDrafts),/term-test|manager@example|<soap|CZ00000019/);
+  assert.deepEqual((await f.call('?jobId=else')).eetDrafts,[]);
+ }finally{f.db.close();}
+});
