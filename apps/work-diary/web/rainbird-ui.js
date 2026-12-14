@@ -7,38 +7,61 @@ export function rainBirdAllowed(session,manager=false){
  if(work?.selectedDiscipline==='garden'||Array.isArray(work?.disciplines)&&!work.disciplines.includes('irrigation'))return false;
  return !manager||['owner','administrator','admin'].includes(session.user.role);
 }
-export function createRainBirdUI({db,esc,getSession,modal,showModal,toast,onJob}){
- let epoch=0;
+export function createRainBirdUI({db,esc,getSession,modal,showModal,closeModal,toast,onJob}){
+ let epoch=0, markerMap=null;
+ const clearMap=()=>{markerMap?.remove();markerMap=null;};
  const portal=()=>`<a class="btn" href="${IQ4_PORTAL}" target="_blank" rel="noopener noreferrer">Otevřít portál IQ4</a>`;
  const post=(path,b)=>db.request(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});
  const stamp=()=>JSON.stringify([getSession()?.user?.id,getSession()?.user?.role,getSession()?.workspace]);
  const guarded=(fn)=>async(event)=>{try{await fn(event);}catch(e){toast(e.message,true);}};
  const nav=(opts,search='')=>new URLSearchParams({...opts,q:search});
  function card(u){return `<article class="card"><h3 data-no-i18n>${esc(u.name)}</h3><p data-no-i18n>${esc([u.model,u.customerName,u.address].filter(Boolean).join(' · '))}</p><p data-no-i18n>${esc(u.sections.join(' · '))}</p>${u.latitude!==null?`<a class="btn" href="https://www.openstreetmap.org/?mlat=${u.latitude}&mlon=${u.longitude}#map=17/${u.latitude}/${u.longitude}" target="_blank" rel="noopener noreferrer">Poloha na mapě</a>`:''}</article>`;}
- function frame(title,html,back){
-  showModal(title,`<div data-rainbird><div class="actions">${back?'<button type="button" class="btn" data-rb-back>Zpět</button>':''}${portal()}</div>${html}</div>`);
-  const root=modal.querySelector('[data-rainbird]');if(back)root.querySelector('[data-rb-back]').onclick=guarded(back);return root;
+ function frame(title,html,back,mount=null){
+  const content=`<div data-rainbird><div class="actions">${back?'<button type="button" class="btn" data-rb-back>Zpět</button>':''}${portal()}</div>${html}</div>`;
+  if(mount)mount.innerHTML=content;else showModal(title,content);
+  const root=(mount||modal).querySelector('[data-rainbird]');if(back)root.querySelector('[data-rb-back]').onclick=guarded(back);return root;
  }
- async function open(opts={},back=null){
+ async function open(opts={},back=null,mount=null){
   if(!rainBirdAllowed(getSession(),!opts.jobId))return;
-  const ticket=++epoch,who=stamp(),job=!!opts.jobId,until=()=>epoch===ticket&&who===stamp()&&root.isConnected&&modal.open;
-  const root=frame('Závlahové systémy',`${job?'':`<form data-rb-search><label>Hledat jednotku<input name="q" maxlength="100"></label>${opts.customerId?'':'<label><input type="checkbox" name="unassigned"> Pouze nepřiřazené jednotky</label>'}<button class="btn" type="submit">Hledat</button></form><button class="btn primary" data-rb-new type="button">Přidat jednotku</button>`}<p>Portál IQ4 otevře seznam jednotek. Údaje v Deníku se vedou ručně.</p><div data-rb-records aria-live="polite"></div><div data-rb-link></div>`,back);
+  clearMap();const ticket=++epoch,who=stamp(),job=!!opts.jobId,until=()=>epoch===ticket&&who===stamp()&&root.isConnected&&(mount||modal.open);
+  const reopen=async()=>{if(mount&&modal.open)await closeModal();await open(opts,back,mount);};
+  const root=frame('Závlahové systémy',`${job?'':`<form data-rb-search class="card"><label class="field">Hledat jednotku<input name="q" maxlength="100"></label>${opts.customerId?'':'<label class="field"><input type="checkbox" name="unassigned"> Pouze nepřiřazené jednotky</label>'}<button class="btn" type="submit">Hledat</button></form><button class="btn primary" data-rb-new type="button">Přidat jednotku</button>`}<p>Portál IQ4 otevře seznam jednotek. Údaje v Deníku se vedou ručně.</p><div data-rb-records aria-live="polite"></div><div data-rb-link></div>`,back,mount);
   const records=root.querySelector('[data-rb-records]'),link=root.querySelector('[data-rb-link]');
+  let drawEpoch=0;
   const draw=async(q='',unassigned=false,offset=0)=>{
-   records.innerHTML='<p>Načítám…</p>';const query=nav({...opts,...(unassigned?{unassigned:'1'}:{}),offset},q);
+   const searchTicket=++drawEpoch,current=()=>until()&&searchTicket===drawEpoch;
+   clearMap();records.innerHTML='<p>Načítám…</p>';const query=nav({...opts,...(unassigned?{unassigned:'1'}:{}),offset},q);
    let data;
-   try{data=await db.request(requestPath+(job?'/job':'')+'?'+query,{cache:'no-store'});}catch(e){if(until()){records.textContent=e.message;records.setAttribute('role','alert');}return;}
-   if(!until())return;
-   records.innerHTML=data.units.length?data.units.map(u=>card(u).replace('</article>',data.canEdit?'<button class="btn" type="button" data-rb-edit="'+esc(u.id)+'">Detail jednotky</button></article>':'</article>')).join(''):'<p>Žádné jednotky.</p>';
+   try{data=await db.request(requestPath+(job?'/job':'')+'?'+query,{cache:'no-store'});}catch(e){if(current()){records.textContent=e.message;records.setAttribute('role','alert');}return;}
+   if(!current())return;
+   records.innerHTML=data.units.length?data.units.map(u=>card(u).replace('</article>',data.canEdit?'<button class="btn" type="button" data-rb-edit="'+esc(u.id)+'">Detail jednotky</button>'+(job?'<button class="btn" type="button" data-rb-unlink="'+esc(u.id)+'">Odpojit jednotku</button>':'')+'</article>':'</article>')).join(''):'<p>Žádné jednotky.</p>';
    if(data.next!==null&&data.next!==undefined)records.insertAdjacentHTML('beforeend','<button type="button" class="btn" data-rb-next>Další jednotky</button>');
    if(offset)records.insertAdjacentHTML('beforeend','<button type="button" class="btn" data-rb-prev>Předchozí jednotky</button>');
    records.querySelector('[data-rb-next]')?.addEventListener('click',guarded(()=>draw(q,unassigned,data.next)));
    records.querySelector('[data-rb-prev]')?.addEventListener('click',guarded(()=>draw(q,unassigned,Math.max(0,offset-100))));
-   records.querySelectorAll('[data-rb-edit]').forEach(button=>button.onclick=guarded(()=>edit(data.units.find(u=>u.id===button.dataset.rbEdit),opts,()=>open(opts,back))));
+   records.querySelectorAll('[data-rb-edit]').forEach(button=>button.onclick=guarded(()=>edit(data.units.find(u=>u.id===button.dataset.rbEdit),opts,reopen)));
+   records.querySelectorAll('[data-rb-unlink]').forEach(button=>button.onclick=guarded(async()=>{
+    if(!until()||!confirm('Odpojit jednotku od zakázky?'))return;
+    button.disabled=true;try{await db.request(requestPath+'/job',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({jobId:opts.jobId,unitId:button.dataset.rbUnlink})});if(until()){link.replaceChildren();await draw();}}finally{button.disabled=false;}
+   }));
+   const positioned=data.units.filter(u=>Number.isFinite(u.latitude)&&Number.isFinite(u.longitude));
+   if(!job&&positioned.length&&globalThis.L){
+    records.insertAdjacentHTML('afterbegin','<details data-rb-map><summary>Mapa zobrazených jednotek</summary><div data-rb-map-pins style="height:min(380px,55vh)"></div></details>');
+    const details=records.querySelector('[data-rb-map]');
+    details.addEventListener('toggle',()=>{
+     if(!current())return;
+     if(!details.open){clearMap();return;}
+     clearMap();
+     const maps=globalThis.L;
+     markerMap=maps.map(details.querySelector('[data-rb-map-pins]'),{scrollWheelZoom:false}).fitBounds(positioned.map(u=>[u.latitude,u.longitude]),{padding:[24,24],maxZoom:17});
+     maps.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(markerMap);
+     for(const u of positioned){const label=document.createElement('span');label.textContent=u.name;label.dataset.noI18n='';maps.circleMarker([u.latitude,u.longitude],{radius:6}).addTo(markerMap).bindTooltip(label);}
+    });
+   }
    if(job&&data.canEdit){
     const choices=data.available.filter(u=>!data.units.some(row=>row.id===u.id));
     if(choices.length){
-     link.innerHTML=`<form data-rb-assign><label>Propojit jednotku<select name="unitId" required>${choices.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Propojit se zakázkou</button></form>`;
+     link.innerHTML=`<form data-rb-assign><label class="field">Propojit jednotku<select name="unitId" required>${choices.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Propojit se zakázkou</button></form>`;
      link.querySelector('form').onsubmit=guarded(async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await post(requestPath+'/job',{jobId:opts.jobId,unitId:new FormData(e.target).get('unitId')});if(until()){link.replaceChildren();await draw();}}finally{button.disabled=false;}});
     }
    }
@@ -49,16 +72,16 @@ export function createRainBirdUI({db,esc,getSession,modal,showModal,toast,onJob}
  }
  async function edit(unit,opts,back){
   if(!rainBirdAllowed(getSession(),true))return;
-  const ticket=++epoch,who=stamp(),same=()=>ticket===epoch&&who===stamp()&&root.isConnected&&modal.open;
-  const root=frame('Detail jednotky',`<form data-rb-form>
-  ${fields.map(([name,label,len])=>`<label>${label}<input name="${name}" maxlength="${len}" ${name==='name'?'required':''} value="${esc(unit?.[name]??'')}"></label>`).join('')}
-  <label>Datum instalace<input type="date" name="installed" value="${esc(unit?.installed??'')}"></label>
-  <label>Zeměpisná šířka<input type="number" step="any" name="latitude" min="-90" max="90" value="${esc(unit?.latitude??'')}"></label>
-  <label>Zeměpisná délka<input type="number" step="any" name="longitude" min="-180" max="180" value="${esc(unit?.longitude??'')}"></label>
-  <label>Zavlažovací sekce (jedna na řádek)<textarea name="sections" maxlength="10100">${esc(unit?.sections?.join('\n')??'')}</textarea></label>
-  <label>Poznámky<textarea name="notes" maxlength="2000">${esc(unit?.notes??'')}</textarea></label>
-  <div data-rb-customer>${!opts.customerId&&!opts.jobId?'<label>Hledat zákazníka<input name="customerSearch" type="search" maxlength="100"></label><button class="btn" type="button" data-rb-find>Najít zákazníka</button><label>Zákazník<select name="customerId"></select></label>':''}</div>
-  <button class="btn primary" type="submit">Uložit</button>
+  clearMap();const ticket=++epoch,who=stamp(),same=()=>ticket===epoch&&who===stamp()&&root.isConnected&&modal.open;
+  const root=frame('Detail jednotky',`<form data-rb-form><div class="form-grid">
+  ${fields.map(([name,label,len])=>`<label class="field">${label}<input name="${name}" maxlength="${len}" ${name==='name'?'required':''} value="${esc(unit?.[name]??'')}"></label>`).join('')}
+  <label class="field">Datum instalace<input type="date" name="installed" value="${esc(unit?.installed??'')}"></label>
+  <label class="field">Zeměpisná šířka<input type="number" step="any" name="latitude" min="-90" max="90" value="${esc(unit?.latitude??'')}"></label>
+  <label class="field">Zeměpisná délka<input type="number" step="any" name="longitude" min="-180" max="180" value="${esc(unit?.longitude??'')}"></label>
+  <label class="field">Zavlažovací sekce (jedna na řádek)<textarea name="sections" maxlength="10100">${esc(unit?.sections?.join('\n')??'')}</textarea></label>
+  <label class="field">Poznámky<textarea name="notes" maxlength="2000">${esc(unit?.notes??'')}</textarea></label>
+  <div data-rb-customer>${!opts.customerId&&!opts.jobId?'<label class="field">Hledat zákazníka<input name="customerSearch" type="search" maxlength="100"></label><button class="btn" type="button" data-rb-find>Najít zákazníka</button><label class="field">Zákazník<select name="customerId"></select></label>':''}</div>
+  </div><button class="btn primary" type="submit">Uložit</button>
   </form>${unit?'<section><h3>Související zakázky</h3><div data-rb-history></div></section>':''}`,back);
   const form=root.querySelector('form'),select=form.elements.customerId;
   let picked=opts.customerId??unit?.customerId??null;
@@ -83,5 +106,5 @@ export function createRainBirdUI({db,esc,getSession,modal,showModal,toast,onJob}
    history.querySelectorAll('[data-rb-job]').forEach(x=>x.onclick=guarded(()=>onJob(x.dataset.rbJob)));
   }catch(e){if(same())history.textContent=e.message;}}
  }
- return {open, settingsMarkup:()=>rainBirdAllowed(getSession(),true)?'<section class="card"><h3>Závlahové systémy</h3><p>Evidence jednotek Rain Bird a přístup do IQ4.</p><button class="btn" type="button" data-rb-settings>Závlahové systémy</button></section>':''};
+ return {open, clear:clearMap, settingsMarkup:()=>rainBirdAllowed(getSession(),true)?'<section class="card"><h3>Závlahové systémy</h3><p>Evidence jednotek Rain Bird a přístup do IQ4.</p><button class="btn" type="button" data-rb-settings>Závlahové systémy</button></section>':''};
 }

@@ -10,7 +10,7 @@ test('manual registry: auth, duplicates, versions, job visibility and history',a
  CREATE TABLE members(user_id TEXT PRIMARY KEY,role TEXT);
  CREATE TABLE customers(id TEXT PRIMARY KEY,name TEXT,deleted INTEGER);
  CREATE TABLE jobs(id TEXT PRIMARY KEY,title TEXT,job_type TEXT,service_operation TEXT,status TEXT,due_date TEXT,customer_id TEXT,discipline TEXT,deleted INTEGER,assigned_to TEXT,assigned_users TEXT,service_approval TEXT);
- CREATE TABLE workspaces(state TEXT);
+ CREATE TABLE workspaces(id TEXT,state TEXT,authorization_revision INTEGER);
  CREATE TABLE workspace_organizations(id TEXT,discipline TEXT);
  CREATE TABLE workspace_organization_policies(organization_id TEXT,active INTEGER,expires_at INTEGER,features TEXT);
  CREATE TABLE member_disciplines(user_id TEXT,discipline TEXT);
@@ -18,14 +18,14 @@ test('manual registry: auth, duplicates, versions, job visibility and history',a
  INSERT INTO members VALUES ('owner','owner'),('worker','worker'),('other','worker');
  INSERT INTO customers VALUES('c-i','Test Irrigation',0),('c-g','Test Garden',0),('c-2','Other Irrigation',0);
  INSERT INTO jobs VALUES('i','Irrigation','service','maintenance','done','2026-12-01','c-i','irrigation',0,'worker','[]','confirmed'),('g','Garden','service','maintenance','done','2026-12-01','c-i','garden',0,'worker','[]','confirmed'),('wrong','Another customer','service','maintenance','done','2026-12-01','c-2','irrigation',0,'worker','[]','confirmed');
- INSERT INTO workspaces VALUES('active');
+ INSERT INTO workspaces VALUES('w','active',1);
  INSERT INTO workspace_organizations VALUES('i','irrigation'),('g','garden');
  INSERT INTO workspace_organization_policies VALUES('i',1,9999999999999,'{"jobs":true,"customers":true}'),('g',1,9999999999999,'{"jobs":true,"customers":true}');
  INSERT INTO member_disciplines VALUES('worker','irrigation'),('other','irrigation');
  INSERT INTO customer_disciplines VALUES('c-i','irrigation'),('c-i','garden'),('c-g','garden'),('c-2','irrigation');`);
  sql.exec(readFileSync(new URL('../drizzle/0094_irrigation_registry.sql',import.meta.url),'utf8'));
  const DB={prepare(sqlText){return {bind(...args){const s=sql.prepare(sqlText);return {first:()=>s.get(...args)??null,all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})};}};}};
- const owner={role:'owner',user_id:'owner',_workspace:{disciplines:['irrigation','garden'],selectedDiscipline:'irrigation'}};
+ const owner={role:'owner',user_id:'owner',_workspace:{disciplines:['irrigation','garden'],selectedDiscipline:'irrigation',workspaceId:'w',authorizationVersion:1}};
  const worker={role:'worker',user_id:'worker',_workspace:{disciplines:['irrigation'],selectedDiscipline:'irrigation'}};
  const other={...worker,user_id:'other'};
  const request=(suffix='',data,m=owner)=>handleRainBird(new Request('https://test.invalid/api/irrigation-units'+suffix,data?{method:'POST',body:JSON.stringify(data)}:{}),{DB},m,{features:{},body:req=>req.json(),json:value=>value,fail:(status,message)=>{throw Object.assign(Error(message),{status});}});
@@ -49,5 +49,11 @@ test('manual registry: auth, duplicates, versions, job visibility and history',a
  await assert.rejects(request('',{...model,id:unit.id,version:1}),{status:409});
  await assert.rejects(request('',{...model,id:unit.id,version:2,customerId:'c-2'}),{status:409});
  assert.equal((await request('?q=renamed')).units.length,1);
+ const del=(unitId,m=owner)=>handleRainBird(new Request('https://test.invalid/api/irrigation-units/job',{method:'DELETE',body:JSON.stringify({jobId:'i',unitId})}),{DB},m,{features:{},body:req=>req.json(),json:value=>value,fail:(status,message)=>{throw Object.assign(Error(message),{status});}});
+ await assert.rejects(del(unit.id,worker),{status:404});
+ sql.exec("UPDATE workspaces SET authorization_revision=2");
+ await assert.rejects(del(unit.id),{status:404});
+ assert.equal((await del(unit.id,{...owner,_workspace:{...owner._workspace,authorizationVersion:2}})).ok,true);
+ assert.equal((await request('/job?jobId=i',null,worker)).units.length,0);
  sql.close();
 });

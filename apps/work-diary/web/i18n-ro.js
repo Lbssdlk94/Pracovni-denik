@@ -10289,4 +10289,8 @@ export const ROMANIAN_CATALOG={
 "Nejprve uložte rozepsané změny.":"Salvați mai întâi modificările în curs.",
 "Záznam byl změněn. Obnovte seznam.":"Înregistrarea a fost modificată. Reîncărcați lista.",
 "Model":"Model",
+
+"Odpojit jednotku":"Desprinde unitatea",
+"Odpojit jednotku od zakázky?":"Desprindeți unitatea de lucrare?",
+"Mapa zobrazených jednotek":"Harta unităților afișate",
 };

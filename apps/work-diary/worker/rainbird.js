@@ -12,6 +12,8 @@ export async function handleRainBird(request,env,m,{body,json,fail,features}){
  const customer=async id=>valid(id)?one('SELECT c.id,c.name FROM customers c WHERE c.id=? AND c.deleted=0'+customerGate,id):null;
  const unitGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql('u.discipline','actor','customers')+")";
  const jobById=async id=>valid(id)?one("SELECT j.id,j.customer_id FROM jobs j WHERE j.id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+" AND "+workspaceJobScope(),id,actor):null;
+ const managerGate="EXISTS(SELECT 1 FROM members rb_actor WHERE rb_actor.user_id=? AND rb_actor.role IN ('owner','administrator','admin'))"+(m._workspace?" AND EXISTS(SELECT 1 FROM workspaces rb_ws WHERE rb_ws.id="+ "?" +" AND rb_ws.state='active' AND rb_ws.authorization_revision=?)":"");
+ const managerArgs=m._workspace?[actor,m._workspace.workspaceId,m._workspace.authorizationVersion]:[actor];
  const unitById=(id)=>one("SELECT u.* FROM irrigation_units u WHERE u.id=? AND "+unitGate+" AND (u.customer_id IS NULL OR EXISTS (SELECT 1 FROM customers c WHERE c.id=u.customer_id AND c.deleted=0"+customerGate+"))",id,actor);
  const safeView=(r,{full=true}={})=>({id:r.id,name:r.name,model:r.model,address:r.address,latitude:r.latitude,longitude:r.longitude,sections:JSON.parse(r.sections),...(full?{customerId:r.customer_id,serial:r.serial,externalId:r.external_id,wifi:r.wifi,installed:r.installed,notes:r.notes,version:r.version}:{} )});
  if(path==='/api/irrigation-units/job'&&method==='GET'){
@@ -36,8 +38,17 @@ export async function handleRainBird(request,env,m,{body,json,fail,features}){
   const b=await body(request,3000);if(!valid(b?.unitId))return no();
   const job=await jobById(b.jobId), unit=await unitById(b.unitId);
   if(!job||!unit||!job.customer_id||job.customer_id!==unit.customer_id||!await customer(job.customer_id))return no();
-  const gate="SELECT u.id,j.id,?,? FROM irrigation_units u JOIN jobs j ON j.customer_id=u.customer_id JOIN customers c ON c.id=u.customer_id AND c.deleted=0 WHERE u.id=? AND j.id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+customerGate+" AND "+unitGate;
-  await stmt("INSERT OR IGNORE INTO irrigation_unit_jobs(unit_id,job_id,linked_at,linked_by) "+gate,Date.now(),actor,unit.id,job.id,actor).run();
+  const gate="SELECT u.id,j.id,?,? FROM irrigation_units u JOIN jobs j ON j.customer_id=u.customer_id JOIN customers c ON c.id=u.customer_id AND c.deleted=0 WHERE u.id=? AND j.id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+customerGate+" AND "+unitGate+" AND "+managerGate;
+  await stmt("INSERT OR IGNORE INTO irrigation_unit_jobs(unit_id,job_id,linked_at,linked_by) "+gate,Date.now(),actor,unit.id,job.id,actor,...managerArgs).run();
+  if(!await one("SELECT 1 FROM irrigation_unit_jobs WHERE unit_id=? AND job_id=?",unit.id,job.id))return no();
+  return json({ok:true});
+ }
+ if(path==='/api/irrigation-units/job'&&method==='DELETE'){
+  const b=await body(request,3000);if(!valid(b?.unitId))return no();
+  const job=await jobById(b.jobId),unit=await unitById(b.unitId);
+  if(!job||!unit||job.customer_id!==unit.customer_id||!await customer(job.customer_id))return no();
+  const result=await stmt("DELETE FROM irrigation_unit_jobs WHERE unit_id=? AND job_id=? AND "+managerGate+" AND EXISTS(SELECT 1 FROM irrigation_units u JOIN jobs j ON j.customer_id=u.customer_id JOIN customers c ON c.id=u.customer_id AND c.deleted=0 WHERE u.id=irrigation_unit_jobs.unit_id AND j.id=irrigation_unit_jobs.job_id AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+customerGate+" AND "+unitGate+")",unit.id,job.id,...managerArgs,actor).run();
+  if(!result.meta.changes)return no();
   return json({ok:true});
  }
  if(path==='/api/irrigation-units/history'&&method==='GET'){
@@ -55,15 +66,14 @@ export async function handleRainBird(request,env,m,{body,json,fail,features}){
   const owner=b.customerId??null;if(owner&&!await customer(owner))return no();
   const sections=JSON.stringify(b.sections.map(s=>s.trim())), stamp=Date.now();
   const id=b.id??crypto.randomUUID();if(!valid(id))return no();
-  const actorGate="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))";
   const ownerGate="(? IS NULL OR EXISTS(SELECT 1 FROM customers c WHERE c.id=? AND c.deleted=0"+customerGate+"))";
   if(b.id){
    const old=await unitById(id);if(!old)return no();
    if(!Number.isSafeInteger(b.version)||b.version!==old.version)fail(409,'Záznam byl změněn. Obnovte seznam.');
-   const result=await stmt("UPDATE irrigation_units SET name=?,model=?,serial=?,external_id=?,wifi=?,address=?,latitude=?,longitude=?,sections=?,installed=?,notes=?,customer_id=?,updated_at=?,updated_by=?,version=version+1 WHERE id=? AND version=? AND "+actorGate+" AND "+ownerGate+" AND (customer_id IS ? OR NOT EXISTS(SELECT 1 FROM irrigation_unit_jobs WHERE unit_id=irrigation_units.id)) AND NOT EXISTS(SELECT 1 FROM irrigation_units x WHERE x.id<>? AND ((?<>'' AND x.external_id=? COLLATE NOCASE) OR (?<>'' AND x.serial=? COLLATE NOCASE)))",name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,owner,stamp,actor,id,b.version,actor,owner,owner,owner,id,external,external,serial,serial).run();
+   const result=await stmt("UPDATE irrigation_units SET name=?,model=?,serial=?,external_id=?,wifi=?,address=?,latitude=?,longitude=?,sections=?,installed=?,notes=?,customer_id=?,updated_at=?,updated_by=?,version=version+1 WHERE id=? AND version=? AND "+managerGate+" AND "+ownerGate+" AND (customer_id IS NULL OR EXISTS(SELECT 1 FROM customers c WHERE c.id=irrigation_units.customer_id AND c.deleted=0"+customerGate+")) AND EXISTS(SELECT 1 FROM irrigation_units u WHERE u.id=irrigation_units.id AND "+unitGate+") AND (customer_id IS ? OR NOT EXISTS(SELECT 1 FROM irrigation_unit_jobs WHERE unit_id=irrigation_units.id)) AND NOT EXISTS(SELECT 1 FROM irrigation_units x WHERE x.id<>? AND ((?<>'' AND x.external_id=? COLLATE NOCASE) OR (?<>'' AND x.serial=? COLLATE NOCASE)))",name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,owner,stamp,actor,id,b.version,...managerArgs,owner,owner,actor,owner,id,external,external,serial,serial).run();
    if(!result.meta.changes)fail(409,'Záznam nelze uložit: zkontrolujte duplicitu, přiřazení a verzi.');
   }else{
-   const result=await stmt("INSERT OR IGNORE INTO irrigation_units(id,customer_id,name,model,serial,external_id,wifi,address,latitude,longitude,sections,installed,notes,updated_at,updated_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+actorGate+" AND "+ownerGate,id,owner,name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,stamp,actor,actor,owner,owner).run();
+   const result=await stmt("INSERT OR IGNORE INTO irrigation_units(id,customer_id,name,model,serial,external_id,wifi,address,latitude,longitude,sections,installed,notes,updated_at,updated_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+managerGate+" AND "+ownerGate,id,owner,name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,stamp,actor,...managerArgs,owner,owner).run();
    if(!result.meta.changes)fail(409,'Záznam nelze uložit: zkontrolujte duplicitu, přiřazení a verzi.');
   }
   return json({unit:safeView(await unitById(id))});
