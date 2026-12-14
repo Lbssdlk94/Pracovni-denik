@@ -142,12 +142,86 @@ export async function refreshRecords({reconnect=true}={}){
 }
 // A failed photo/upload is independent of loading jobs, customers and gardens.
 // No queue is removed here: each sender acknowledges only its own operation ID.
+// Device queue is separate from cached settings, which are cleared on logout.
+// Minimize stored data: payment fields and IDs only, no customer or session data.
+function paymentAccount(){
+ const s=session();
+ if(!s?.user?.id||previewRole||workspaceBlocked)return null;
+ return JSON.stringify([s.user.id,s.installation?.id,s.workspace?.workspaceId]);
+}
+async function paymentLocal(mode,action){
+ const db=await new Promise((resolve,reject)=>{
+  const req=indexedDB.open('work-diary-payments-v1',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('pending');
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });
+ try{
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('pending',mode),req=action(tx.objectStore('pending'));
+   tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);
+  });
+ }finally{db.close();}
+}
+async function paymentRows(){
+ const account=paymentAccount();
+ if(!account||typeof indexedDB==='undefined')return [];
+ return paymentLocal('readonly',s=>s.getAll(IDBKeyRange.bound(account+'/',account+'/\uffff')));
+}
+export async function waitingPayment(jobId){
+ const account=paymentAccount();
+ return account?paymentLocal('readonly',s=>s.get(account+'/'+jobId)):null;
+}
+async function sendPaymentRow(row){
+ if(row.account!==paymentAccount()||!navigator.onLine||row.blocked)return false;
+ const key=row.account+'/'+row.payload.jobId;
+ try{
+  await request('/api/job-payments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(row.payload)});
+ }catch(e){
+  if(e.status>=400&&e.status<500&&![408,425,429].includes(e.status)){
+   await paymentLocal('readwrite',s=>{
+    const r=s.get(key);r.onsuccess=()=>{if(r.result?.payload.operationId===row.payload.operationId)s.put({...row,blocked:true,status:e.status},key);};return r;
+   });
+   throw e;
+  }
+  return false;
+ }
+ await paymentLocal('readwrite',s=>{
+  const r=s.get(key);r.onsuccess=()=>{if(r.result?.payload.operationId===row.payload.operationId)s.delete(key);};return r;
+ });
+ return true;
+}
+export async function saveJobPayment(payload){
+ checkOfflineWrite();
+ const account=paymentAccount();
+ if(!account||!identity?.user?.id)throw workspaceResetError();
+ const row={account,payload:{...payload,paymentActor:identity.user.id,paymentInstallation:identity.installation?.id||null},created:Date.now()};
+ await paymentLocal('readwrite',s=>s.add(row,account+'/'+payload.jobId));
+ return sendPaymentRow(row);
+}
+export async function reconcilePayment(jobId,operationId,discard=false){
+ const row=await waitingPayment(jobId);
+ if(!row||row.payload.operationId!==operationId||row.account!==paymentAccount())return;
+ if(discard&&row.blocked){
+  return paymentLocal('readwrite',s=>{
+   const k=row.account+'/'+jobId,r=s.get(k);
+   r.onsuccess=()=>{if(r.result?.blocked&&r.result.payload.operationId===operationId)s.delete(k);};return r;
+  });
+ }
+ return sendPaymentRow({...row,blocked:false});
+}
+async function syncPayments(){
+ for(const row of await paymentRows()){
+  if(row.blocked)continue;
+  try{await sendPaymentRow(row);}catch(e){if(!e.status)throw e;}
+ }
+}
+
 export async function syncPendingChanges(){
  if(previewRole)return;
  if(!identity||workspaceBlocked||!navigator.onLine||identity.license&&!identity.license.active)return;
  if(pendingSyncFlight)return pendingSyncFlight;
  const task=(async()=>{
-  for(const send of [()=>featureEnabled('service',identity?.features)&&syncServices(),()=>syncServiceWork(),()=>featureEnabled('defects',identity?.features)&&syncDefects(),async()=>{
+  for(const send of [syncPayments,()=>featureEnabled('service',identity?.features)&&syncServices(),()=>syncServiceWork(),()=>featureEnabled('defects',identity?.features)&&syncDefects(),async()=>{
     for(const pending of (await getRecords()).filter(r=>r._pending&&!r._conflict)){
       if(!identity.permissions.write||!featureEnabled('shafts',identity.features)||identity.license&&!identity.license.modules.shafts)break;
       try{await upload(pending);}catch(error){if(error.status===409||error.code==='garden_missing')await put({...pending,_conflict:true});else throw error;}
@@ -225,7 +299,7 @@ export async function pendingJobChanges(){
  if(who!==identity?.user?.id||role!==identity?.user?.role||previewRole||await getSetting('locked'))return [];
  return rows.filter(r=>r.ownerId===who&&(r.pending||r.kind==='jobTimeDeferred')).map(r=>({id:r.id,jobId:r.jobId||null,entryId:r.entryId||null,kind:r.kind||'service',conflict:!!r.conflict,blocked:!!r.blocked||!!r.revoked,error:r.error||''}));
 }
-export async function pendingSummary(cachedRecords=null){const [rawWork,rawShafts,rawServices,rawDefects]=await Promise.all([allServiceWork(),cachedRecords||getRecords(),allServices(),allDefectEntries()]);const work=rawWork.filter(w=>w.pending||w.kind==='jobTimeDeferred');const shafts=rawShafts.filter(s=>s._pending),services=rawServices.filter(s=>s._pending);const defects=rawDefects.filter(d=>d.pending);return {defects:defects.length,total:shafts.length+services.length+work.length+defects.length,services:services.length,serviceWork:work.length,conflicts:shafts.filter(s=>s._conflict).length+services.filter(s=>s._conflict).length+work.filter(w=>w.conflict).length+defects.filter(d=>d.conflict).length,blocked:services.filter(s=>s._blocked).length+work.filter(w=>w.blocked).length+defects.filter(d=>d.blocked).length};}
+export async function pendingSummary(cachedRecords=null){const payments=await paymentRows();const [rawWork,rawShafts,rawServices,rawDefects]=await Promise.all([allServiceWork(),cachedRecords||getRecords(),allServices(),allDefectEntries()]);const work=rawWork.filter(w=>w.pending||w.kind==='jobTimeDeferred');const shafts=rawShafts.filter(s=>s._pending),services=rawServices.filter(s=>s._pending);const defects=rawDefects.filter(d=>d.pending);return {defects:defects.length,total:payments.length+shafts.length+services.length+work.length+defects.length,services:services.length,serviceWork:work.length,conflicts:shafts.filter(s=>s._conflict).length+services.filter(s=>s._conflict).length+work.filter(w=>w.conflict).length+defects.filter(d=>d.conflict).length,blocked:payments.filter(p=>p.blocked).length+services.filter(s=>s._blocked).length+work.filter(w=>w.blocked).length+defects.filter(d=>d.blocked).length};}
 const serviceFlights=new Map();let servicesSync;
 async function sendService(id){if(serviceFlights.has(id))return serviceFlights.get(id);const task=(async()=>{const sent=await serviceGet(id);if(!sent?._pending||sent._conflict||sent._blocked)return sent;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const data=await request(servicePath(sent.gardenId)+'/'+encodeURIComponent(id),{method:'PUT',signal:controller.signal,headers:{'content-type':'application/json'},body:JSON.stringify({version:sent.version||0,mutationId:sent._mutationId,discipline:sent.discipline,date:sent.date,work:sent.work,parts:sent.parts,notes:sent.notes})});return await changeService(id,current=>{if(!current)return data.service;if(current._mutationId===sent._mutationId)return {...data.service,_pending:false,_conflict:false};if(current._pending&&current.version===sent.version)return {...current,version:data.service.version};return current;});}catch(error){await changeService(id,current=>{if(!current||current._mutationId!==sent._mutationId)return current;if(error.status===409)return {...current,_conflict:true,_error:error.message,_remote:undefined};if(error.status&&error.status<500)return {...current,_blocked:true,_blockedReason:[401,403].includes(error.status)?'permission':'validation',_error:error.message};return current;});throw error;}finally{clearTimeout(timer);}})();serviceFlights.set(id,task);try{return await task;}finally{serviceFlights.delete(id);}}
 function validateServiceInput(value){const date=new Date(value.date+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(value.date)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value.date||Number(value.date.slice(0,4))<1000)throw new Error('Vyberte platné datum servisu.');for(const [key,max] of [['work',4000],['parts',2000],['notes',2000]])if(typeof value[key]!=='string'||value[key].length>max||(key==='work'&&!value[key].trim()))throw new Error('Zkontrolujte vyplněné údaje servisu.');}

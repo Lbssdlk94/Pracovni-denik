@@ -20,8 +20,8 @@ try{
  if(await page.locator('[data-device-later]').isVisible())await page.locator('[data-device-later]').click();
  await page.waitForTimeout(1700);if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
  await page.evaluate(async()=>{
-  const db=await import('/cloud.js?v=finance-v086');await db.connect();
-  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=eet-prep-v1');
+  const db=await import('/cloud.js?v=eet-dispatch-v2');await db.connect();
+  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=eet-dispatch-v2');
   const host=document.createElement('section');host.id='qa-payment-host';host.className='office-detail';const heading=document.createElement('h2');heading.textContent='QA – testovací zakázka (syntetické údaje)';document.body.replaceChildren(heading,host);
   const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
   mountJobPayments(host,{job:{id:'qa-finance'},db,getSession:()=>session,esc,toast:()=>{}});
@@ -35,7 +35,7 @@ try{
  await page.locator('[data-payment-contact]').nth(1).selectOption('onsite');
  mkdirSync('.qa/web-0.8.6',{recursive:true});await page.screenshot({path:'.qa/web-0.8.6/job-payment-edit-390.png',fullPage:true});
  await page.locator('[name=confirmed]').check();await page.locator('#qa-payment-host button[type=submit]').click();
- await page.locator('[data-job-payments-new]').waitFor();
+ await page.locator('[data-eet-preview] tbody tr:nth-child(2)').waitFor({state:'attached',timeout:8000});
  const result=await call('/api/job-payments?jobId=qa-finance');
  assert.equal(result.items.length,2);assert.equal(result.items.reduce((n,p)=>n+p.amountMinor,0),5000);
  assert.deepEqual(result.items.find(p=>p.method==='card').eet,{mode:'preview',time:'12:15:00',contact:'onsite'});
@@ -43,9 +43,39 @@ try{
  await page.keyboard.press('Enter');
  await page.locator('[data-eet-preview] table').waitFor();
  for(const lang of ['ro-MD','cs']){
- await page.evaluate(async lang=>(await import('/i18n.js?v=eet-prep-v1')).setLanguage(lang),lang);
+ await page.evaluate(async lang=>(await import('/i18n.js?v=eet-dispatch-v2')).setLanguage(lang),lang);
  assert.match(await page.locator('[data-eet-preview]').innerText(),lang==='cs'?/Na místě/:/La fața locului/i);
  for(const width of [320,390,430,768,1440,1920]){await page.setViewportSize({width,height:900});await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);if(width===390||width===1440)await page.screenshot({path:'.qa/web-0.8.6/job-payments-'+width+'.png',fullPage:true});}
+ }
+ await context.setOffline(true);
+ await page.locator('[data-job-payments-new]').click();
+ await page.locator('[data-payment-amount]').first().fill('45');
+ await page.locator('[data-payment-time]').first().fill('00:00:00');
+ await page.locator('[name=confirmed]').check();
+ await page.locator('#qa-payment-host button[type=submit]').click();
+ await page.locator('[data-send-local]').waitFor({timeout:5000});
+ assert.equal((await call('/api/job-payments?jobId=qa-finance')).items.length,2);
+ await context.setOffline(false);
+ await page.evaluate(async()=>{const db=await import('/cloud.js?v=eet-dispatch-v2');await db.syncPendingChanges();await db.syncPendingChanges();});
+ assert.equal((await call('/api/job-payments?jobId=qa-finance')).items.length,3);
+ await page.evaluate(async()=>{
+  const db=await import('/cloud.js?v=eet-dispatch-v2'),{createOfficeFinanceUI}=await import('/office-finance-ui.js?v=eet-dispatch-v2');
+  const host=document.querySelector('#qa-payment-host'),session=await db.request('/api/me');
+  const ui=createOfficeFinanceUI({db,getSession:()=>session,getData:()=>({items:[],report:{}}),getMonth:()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}).slice(0,7),
+   esc:v=>String(v??'').replaceAll('<','&lt;'),onPaint:()=>{host.innerHTML=ui.markup();ui.bind(host);}});
+  host.innerHTML=ui.markup();ui.bind(host);
+ });
+ await page.locator('[data-finance-view=eet]').click();
+ await page.locator('[data-eet-refresh]').waitFor({timeout:5000});
+ assert.equal(await page.locator('[data-eet-action=detail]').count()>0,true);
+ for(const lang of ['ro-MD','cs']){
+  await page.evaluate(async lang=>(await import('/i18n.js?v=eet-dispatch-v2')).setLanguage(lang),lang);
+  assert.match(await page.locator('[data-eet-panel]').innerText(),lang==='cs'?/Odesílání vypnuto/:/Transmitere dezactivată/);
+  for(const width of [320,390,430,768,1440,1920]){
+   await page.setViewportSize({width,height:900});await page.waitForTimeout(80);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'EET overflow '+width);
+   if(lang==='cs'&&[390,1440].includes(width))await page.screenshot({path:'.qa/web-0.8.6/eet-'+width+'.png',fullPage:true});
+  }
  }
  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS payment editor with synthetic cash/card and real isolated Worker; 6 widths, cs and ro.');
 }finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await mf?.dispose();}

@@ -300,3 +300,15 @@ export const eetOutbox=sqliteTable('eet_outbox',{
    OR (${t.state}='test_confirmed' AND ${t.attempts}>0 AND ${t.dispatchAt} IS NULL AND ${t.messageId} IS NOT NULL AND ${t.testPok} IS NOT NULL AND ${t.testPok} LIKE '%-ff')
  )`)
 ]);
+
+export const eetDispatch=sqliteTable('eet_submissions',{
+ seq:integer('seq').primaryKey({autoIncrement:true}),
+ op:text('op').notNull().references(()=>eetOutbox.operationId),
+ kind:text('kind').notNull(),profile:text('profile').notNull(),amount:integer('amount').notNull(),
+ occurred:text('occurred').notNull(),actor:text('actor').notNull(),reason:text('reason').notNull(),
+ created:integer('created').notNull(),state:text('state').notNull().default('pending'),
+ due:integer('due').notNull(),attempts:integer('attempts').notNull().default(0),
+ uuid:text('uuid'),pok:text('pok'),confirmed:integer('confirmed'),notice:text('notice')
+},t=>[uniqueIndex('eet_submissions_entry').on(t.op,t.kind),index('eet_pending').on(t.state,t.due),
+ check('eet_kind',sql`(${t.kind} IN ('sale','replace') AND ${t.amount}>0) OR (${t.kind}='void' AND ${t.amount}<0)`),
+ check('eet_confirm',sql`(${t.state} IN ('pending','sending','retry','blocked') AND ${t.pok} IS NULL) OR (${t.state}='confirmed' AND ${t.pok} IS NOT NULL AND ${t.confirmed} IS NOT NULL)`)]);

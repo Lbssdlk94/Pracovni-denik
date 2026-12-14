@@ -1,7 +1,7 @@
-import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=eet-prep-v1';
+import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=eet-dispatch-v2';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=eet-prep-v1';
-import {mountJobInvoices} from './job-invoices-ui.js?v=eet-prep-v1';
+import {getLocale} from './i18n.js?v=eet-dispatch-v2';
+import {mountJobInvoices} from './job-invoices-ui.js?v=eet-dispatch-v2';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);
@@ -64,7 +64,7 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
   const items=all.items||[],report=all.report||{},records=all.records||[];
   if(personal)return `<div class="finance-panel"><div data-personal-cash></div><h2>Moje nákupní zálohy</h2><button class="btn" data-finance-balances>Vyúčtování pracovníka</button><p class="office-explanation">Svěřené firemní prostředky a vyúčtované nákupy. Vratku nebo doplatek potvrzuje správce.</p>${advanceTable(items.filter(r=>r.kind==='advance'),true)}<h3>Výdaje ke schválení</h3><p>Do vyúčtovaných nákupů se započítají až po schválení správcem.</p>${table(['Co jsem platil','Datum','Částka','Stav'],(all.pendingExpenses||[]).map(p=>'<tr><td><button class="office-record-link" data-finance-expense-id="'+esc(p.id)+'">'+esc(p.title)+'</button></td><td>'+esc(p.paidOn)+'</td><td>'+ofMoney(p.actualMinor)+'</td><td>Čeká na schválení</td></tr>').join(''))}</div>`;
   if(!manager())return '';
-  const navigation=[['overview','Přehled'],['contracts','Zakázky'],['payments','Pokladna a platby'],['bills','Pohledávky a závazky'],['advances','Zálohy pracovníků'],['recurring','Pravidelné platby'],['transactions','Transakce']];
+  const navigation=[['overview','Přehled'],['contracts','Zakázky'],['payments','Pokladna a platby'],...(manager()?[['eet','EET 2.0']]:[]),['bills','Pohledávky a závazky'],['advances','Zálohy pracovníků'],['recurring','Pravidelné platby'],['transactions','Transakce']];
   let content='';
   if(view==='overview'){
    const actual=report.monthly?.[month]||{income:0,expense:0};
@@ -72,6 +72,8 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
    const periods=Object.keys(report.monthly||{}).filter(m=>m<=month).sort().reverse().slice(0,6);
    content=`<div class="office-metrics"><article><span>Přijato v měsíci</span><strong>${ofMoney(actual.income)}</strong></article><article><span>Zaplaceno v měsíci</span><strong>${ofMoney(actual.expense)}</strong></article><article><span>Zákazníci mají zaplatit</span><strong>${ofMoney(report.receivables)}</strong><small>Všechny neuhrazené pohledávky</small></article><article><span>Firma má zaplatit</span><strong>${ofMoney(report.payables)}</strong><small>Všechny neuhrazené závazky</small></article></div><section class="finance-balance-summary"><div><span>Rozdíl příjmů a výdajů</span><strong>${ofMoney(actual.income-actual.expense)}</strong><small>Nejde o účetní zisk ani zůstatek banky.</small></div><div class="finance-quick-actions"><button type="button" class="btn primary" data-finance-new-payment>+ Příjem / výdaj</button><button type="button" class="btn" data-finance-new="bill">+ Doklad</button><button type="button" class="btn" data-finance-new="advance">+ Záloha</button></div></section><section class="finance-attention"><h2>Platby k vyřešení</h2>${table(['Doklad / protistrana','Splatnost','Zbývá','Akce'],due.map(r=>'<tr><td>'+link(r.id,r.data.title)+'<small>'+esc(r.data.counterparty)+'</small></td><td>'+esc(r.data.dueDate)+(r.data.dueDate<ofDay()?'<small class="office-error">Po splatnosti</small>':'')+'</td><td>'+ofMoney(r.data.amountMinor-r.data.paidMinor)+'</td><td>'+button('pay',r.id,'Zapsat úhradu')+'</td></tr>').join(''))}</section><div class="finance-grid"><section><h2>Výhled plateb</h2><p class="office-explanation">Očekávané platby a aktivní pravidelné platby. Předpoklad bez počátečního zůstatku.</p>${table(['Měsíc','Příjmy','Výdaje','Rozdíl'],Object.entries(report.forecast||{}).filter(([m])=>m>=month).sort(([a],[b])=>a.localeCompare(b)).slice(0,6).map(([m,v])=>'<tr><td>'+esc(m)+'</td><td>'+ofMoney(v.income)+'</td><td>'+ofMoney(v.expense)+'</td><td>'+ofMoney(v.income-v.expense)+'</td></tr>').join(''))}</section><section><h2>Porovnání měsíců</h2>${table(['Měsíc','Přijato','Zaplaceno','Rozdíl'],periods.map(m=>{const v=report.monthly[m];return '<tr><td>'+esc(m)+'</td><td>'+ofMoney(v.income)+'</td><td>'+ofMoney(v.expense)+'</td><td>'+ofMoney(v.income-v.expense)+'</td></tr>';}).join(''))}</section></div><details class="office-breakdown"><summary>Výsledek podle oborů v měsíci ${esc(month)}</summary>${table(['Obor','Přijato','Zaplaceno'],Object.entries(report.byDiscipline||{}).map(([d,v])=>'<tr><td>'+(d==='garden'?'Garden':'Závlaha')+'</td><td>'+ofMoney(v.income)+'</td><td>'+ofMoney(v.expense)+'</td></tr>').join(''))}</details>`;
    content+='<div data-finance-overview-extras></div>';
+  }else if(view==='eet'&&manager()){
+   content='<section data-eet-panel></section>';
   }else if(view==='payments'){
    content='<section class="finance-section-heading"><div><h2>Pokladna a platby zakázek</h2><p class="office-explanation">Přijaté platby zákazníků jsou součástí příjmů. Interní předání hotovosti se mezi příjmy nepočítá.</p></div><button class="btn primary" type="button" data-finance-job-payment-new>Zapsat platbu zakázky</button></section><div data-finance-cash></div><section data-finance-missing-receipts></section>';
   }else if(view==='contracts'){
@@ -97,11 +99,70 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
   const rows=accounts.balances||[],names=new Map(rows.map(row=>[row.userId,row.name]));
   showModal('Vyúčtování pracovníků','<div data-office-dialog>'+table(['Pracovník','Obor','Zálohy','Schválené nákupy','Zůstatek'],rows.map(row=>'<tr><td data-no-i18n>'+esc(row.name)+'</td><td>'+esc(({garden:'Garden',irrigation:'Závlaha'})[row.discipline]||'—')+'</td><td>'+ofMoney(row.advances)+'</td><td>'+ofMoney(row.purchases)+'</td><td>'+ofMoney(row.balance)+'</td></tr>').join(''))+'<h3>Historie vyrovnání</h3>'+table(['Datum','Pracovník','Operace','Částka'],history.items.map(row=>'<tr><td>'+esc(row.date)+'</td><td>'+esc(names.get(row.userId)||'Bývalý pracovník')+'</td><td>'+(row.direction==='returned'?'Vráceno firmě':'Doplaceno pracovníkovi')+'</td><td>'+ofMoney(row.amountMinor)+'</td></tr>').join(''))+'</div>');
  }
+ async function showEet(host,offset=0){
+  const who=scope(),month=getMonth(),live=()=>manager()&&scope()===who&&host.isConnected&&getMonth()===month;
+  host.innerHTML='<p role="status">Načítám přehled EET…</p>';
+  try{
+   const data=await db.request('/api/job-payments/eet?month='+encodeURIComponent(month)+'&offset='+offset);
+   if(!live())return;
+   const status={review:'Ke kontrole',held:'Pozastaveno',pending:'Ve frontě',sending:'Odesílání',retry:'Čeká na další pokus',blocked:'Odmítnuto',confirmed:'Potvrzeno'};
+   const reasons={time:'Chybí čas přijetí',contact:'Chybí způsob kontaktu',remote_review:'Platba na dálku',different_times:'Různé časy přijetí',amount:'Neplatná částka'};
+   const names={sale:'Tržba',void:'Storno',replace:'Oprava'};
+   const action=(id,i,label)=>'<button type="button" class="btn small" data-eet-action="'+id+'" data-index="'+i+'">'+label+'</button>';
+   const profiles=data.profiles.map(p=>'<article><span data-no-i18n>'+(p.discipline==='garden'?'Dr. Garden':'Dr. Závlaha')+'</span><strong>'+(p.enabled?'Odesílání zapnuto':'Odesílání vypnuto')+'</strong><small>'+(p.invalid?'Zkontrolujte certifikát a nastavení.':!p.configured?'Certifikát není nastaven.':'Platnost certifikátu'+' <span data-no-i18n>'+esc(new Date(p.expires).toLocaleDateString(getLocale()))+'</span>')+'</small>'+(p.expires<Date.now()+30*86400000?'<p role="alert">Brzy vyprší platnost certifikátu.</p>':'')+'</article>').join('');
+   host.innerHTML='<section class="finance-section-heading"><h2>EET 2.0</h2><button class="btn" data-eet-refresh>Obnovit přehled</button></section>'+
+    '<div class="office-metrics">'+profiles+'</div><p class="office-explanation">Čekající a problémové záznamy ze všech období'+' <strong>'+data.unresolved+'</strong></p>'+
+    '<div class="office-metrics"><article><span>Záznamy za měsíc</span><strong>'+data.stats.n+'</strong></article><article><span>Potvrzeno</span><strong>'+(data.stats.ok||0)+'</strong></article><article><span>Ke kontrole</span><strong>'+(data.stats.attention||0)+'</strong></article></div>'+
+    table(['Zakázka','Typ','Částka','Stav','POK','Akce'],data.items.map((r,i)=>{
+     const buttons=[action('detail',i,'Platby zakázky')];
+     if(r.active){
+      if(!r.seq&&r.issues.every(x=>['time','contact','remote_review'].includes(x)))buttons.push(action('release',i,'Předat do EET'));
+      if(r.state==='blocked')buttons.push(action('retry',i,'Opakovat'));
+      if(r.kind==='sale'&&r.state==='confirmed'&&!r.corrected)buttons.push(action('correct',i,'Opravit'),action('void',i,'Stornovat'));
+     }
+     return '<tr><td><div><strong data-no-i18n>'+esc(r.title)+'</strong><small data-no-i18n>'+esc(new Date(r.occurred||r.time||r.createdAt).toLocaleString(getLocale(),{timeZone:'Europe/Prague'}))+'</small></div></td><td>'+(names[r.kind]||'Tržba')+'</td><td>'+ofMoney(r.amount??r.total)+'</td><td>'+esc(status[r.state||r.initial]||'—')+
+      (!r.seq?r.issues.map(x=>'<small>'+esc(reasons[x]||'Ke kontrole')+'</small>').join(''):'')+
+      (r.notice?'<small>'+ (r.notice==='unverified'?'Chybí ověřená odpověď.':'Kód EET')+' <span data-no-i18n>'+esc(r.notice==='unverified'?'':r.notice)+'</span></small>':'')+
+      (r.reason&&r.reason!=='auto'?'<small data-no-i18n>'+esc(r.reason)+'</small>':'')+'</td><td data-no-i18n style="overflow-wrap:anywhere">'+esc(r.pok||'—')+'</td><td><div class="office-actions">'+buttons.join('')+'</div></td></tr>';
+    }).join(''))+'<div class="office-actions">'+(offset?'<button class="btn" data-back-page>Předchozí</button>':'')+(data.more?'<button class="btn" data-next-page>Další</button>':'')+'</div>';
+   host.querySelector('[data-eet-refresh]').onclick=()=>showEet(host,offset);
+   host.querySelector('[data-back-page]')?.addEventListener('click',()=>showEet(host,offset-50));
+   host.querySelector('[data-next-page]')?.addEventListener('click',()=>showEet(host,offset+50));
+   for(const button of host.querySelectorAll('[data-eet-action]'))button.onclick=()=>{
+    if(!live())return;
+    const r=data.items[Number(button.dataset.index)],action=button.dataset.eetAction;
+    if(action==='detail')return openJobPayments(r.jobId);
+    showModal(({void:'Stornovat',correct:'Opravit',release:'Předat do EET',retry:'Opakovat'})[action],'<form class="office-form" data-eet-confirm><strong data-no-i18n>'+esc(r.title)+' · '+ofMoney(r.amount??r.total)+'</strong><p>Změna se týká pouze EET. Pokladnu a fakturu zkontrolujte zvlášť.</p>'+
+      (action==='correct'?'<p>Po potvrzení storna odešleme novou částku.</p><label class="field">Správná částka v Kč<input name="price" inputmode="decimal" required></label>':'')+
+      (action==='release'&&!r.time?'<label class="field">Skutečný čas přijetí v místním čase zařízení<input type="datetime-local" name="occurred" step="1" required></label>':'')+
+      '<label class="field">Důvod<input name="reason" maxlength="200" required></label><label><input name="confirm" type="checkbox" required> Potvrzuji správnost údajů a odeslání do EET.</label><p role="alert"></p><button class="btn primary" type="submit">Potvrdit změnu</button></form>');
+    const form=modal.querySelector('[data-eet-confirm]');
+    form.onsubmit=async e=>{
+     e.preventDefault();if(!live())return;
+     const submit=form.querySelector('button');submit.disabled=true;
+     try{
+      const payload={op:r.op,seq:r.seq,action,confirm:form.elements.confirm.checked,reason:form.elements.reason.value};
+      if(form.elements.price)payload.amount=ofMinor(form.elements.price.value);
+      if(form.elements.occurred)payload.occurred=new Date(form.elements.occurred.value).toISOString().slice(0,19)+'Z';
+      await db.request('/api/job-payments/eet',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+      if(live()&&form.isConnected){modal.close();await showEet(host,offset);}
+     }catch(err){form.querySelector('[role=alert]').textContent=err.message;submit.disabled=false;}
+    };
+   };
+  }catch(e){if(live()){host.innerHTML='<p role="alert">'+esc(e.message)+'</p><button class="btn">Obnovit přehled</button>';host.querySelector('button').onclick=()=>showEet(host,offset);}}
+ }
  function bind(root){
+  const eet=root.querySelector('[data-eet-panel]');if(eet&&manager())showEet(eet);
   const cash=root.querySelector('[data-finance-cash]'),personalCash=root.querySelector('[data-personal-cash]');
   if(cash&&manager())mountCashAndTerminals(cash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh,focusTarget:cashTarget});
   if(personalCash)mountCashAndTerminals(personalCash,{db,getSession,esc,toast,getMonth,onChanged:onRefresh,personal:true,focusTarget:cashTarget});
-  const overview=root.querySelector('[data-finance-overview-extras]');if(overview&&manager())loadOverviewExtras(overview);
+  const overview=root.querySelector('[data-finance-overview-extras]');if(overview&&manager()){
+   loadOverviewExtras(overview);
+   const who=scope(),tab=root.querySelector('[data-finance-view=eet]');
+   if(tab)db.request('/api/job-payments/eet?summary=1&month='+encodeURIComponent(getMonth())).then(({attention})=>{
+    if(attention&&tab.isConnected&&who===scope()&&manager())tab.insertAdjacentHTML('beforeend',' <span class="office-status" role="status">Ke kontrole <strong data-no-i18n>'+Number(attention)+'</strong></span>');
+   }).catch(()=>{});
+  }
   const receipts=root.querySelector('[data-finance-missing-receipts]');if(receipts&&manager())loadMissingReceipts(receipts);
   root.querySelectorAll('[data-finance-job-payments]').forEach(b=>b.onclick=()=>openJobPayments(b.dataset.financeJobPayments));
   root.querySelector('[data-finance-job-payment-new]')?.addEventListener('click',choosePaymentJob);

@@ -26,7 +26,7 @@ export function paymentAmountMinor(value,{allowZero=false}={}){
 function eetPreview(items,esc){
  const labels={cash:'—',onsite:'Na místě',remote:'Na dálku',unknown:'Kontakt nezadán'};
  return '<details data-eet-preview><summary class="btn small">EET 2.0 · kontrola údajů</summary>'+
-  '<p class="office-explanation">Pouze příprava. Deník žádné tržby Finanční správě neodesílá.</p>'+
+  '<p class="office-explanation">Stav odeslání a potvrzení najdete ve Financích v části EET 2.0.</p>'+
   table(['Datum přijetí','Čas přijetí','Způsob platby','Kontakt','Částka'],items.map(row=>[
    text(row.date,esc),row.eet?.time?text(row.eet.time,esc):'Čas nezadán',
    esc(methods[row.method]||'—'),esc(labels[row.eet?.contact]||labels.unknown),money(row.amountMinor)
@@ -63,7 +63,26 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
  };
  async function load(){
   if(!live()||loading)return;const ticket=++generation;loading=true;data=null;render();
-  try{const result=await db.request('/api/job-payments?jobId='+encodeURIComponent(job.id),{signal});if(!live()||ticket!==generation)return;data=result;render();}
+  try{
+   const pending=db.waitingPayment?await db.waitingPayment(job.id):null;
+   if(!live()||ticket!==generation)return;
+   if(pending){
+    root.innerHTML='<p class="office-explanation" role="status">'+(pending.blocked?'Server platbu nepotvrdil. Před vyřazením místní kopie zkontrolujte historii plateb.':'Platba čeká v tomto zařízení na synchronizaci. Nezadávejte ji znovu.')+'</p><strong>'+money(pending.payload.payments.reduce((n,p)=>n+p.amountMinor,0))+'</strong><p data-no-i18n>'+esc(timestamp(pending.created))+'</p><button class="btn primary" data-send-local>Zkusit synchronizaci</button>'+(pending.blocked?'<button class="btn" data-clear-local>Vyřadit místní kopii</button>':'');
+    const retry=async discard=>{
+     if(!live()||discard&&!confirm('Ověřili jste stav platby na serveru a chcete odstranit jen místní kopii?'))return;
+     try{await db.reconcilePayment(job.id,pending.payload.operationId,discard);}catch(e){toast(e.message,true);}
+     await load();
+    };
+    root.querySelector('[data-send-local]').onclick=()=>retry(false);
+    root.querySelector('[data-clear-local]')?.addEventListener('click',()=>retry(true));
+    return;
+   }
+   if(db.saveJobPayment&&!navigator.onLine){
+    data={items:[],summary:{},canManage:false};render();
+    root.insertAdjacentHTML('afterbegin','<p class="office-explanation">Bez připojení. Historie a zůstatek nejsou dostupné. Zápis zůstane v zařízení do synchronizace.</p>');
+    return;
+   }
+   const result=await db.request('/api/job-payments?jobId='+encodeURIComponent(job.id),{signal});if(!live()||ticket!==generation)return;data=result;render();}
   catch(e){if(live()&&ticket===generation){root.innerHTML='<p class="office-error" role="alert">'+esc(e.message)+'</p><button type="button" class="btn" data-job-payments-retry>Obnovit platby</button>';root.querySelector('[data-job-payments-retry]').onclick=load;}}
   finally{if(ticket===generation)loading=false;}
  }
@@ -98,8 +117,11 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
     const payload={operationId,jobId:job.id,payments};
     if(sent&&JSON.stringify(sent)!==JSON.stringify(payload))throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');
     sent=payload;busy=true;button.disabled=true;alert.textContent='';
-    await submit(db,'',payload,signal);if(!live())return;toast('Přijaté platby uloženy.');await load();await onChanged();
-   }catch(e){if(live()&&form.isConnected){alert.textContent=e.message;if(e.status>=400&&e.status<500&&e.status!==409)sent=null;}}
+    const saved=db.saveJobPayment?await db.saveJobPayment(payload):await submit(db,'',payload,signal);
+    if(!live())return;
+    if(saved===false){await load();return;}
+    toast('Přijaté platby uloženy.');await load();await onChanged();
+   }catch(e){if(live()&&form.isConnected){if(db.waitingPayment&&await db.waitingPayment(job.id).catch(()=>null)){toast(e.message,true);await load();return;}alert.textContent=e.message;if(e.status>=400&&e.status<500&&e.status!==409)sent=null;}}
    finally{busy=false;if(button.isConnected)button.disabled=false;}
   };
  }

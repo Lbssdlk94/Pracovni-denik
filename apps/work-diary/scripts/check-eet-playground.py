@@ -100,7 +100,7 @@ def main():
     private = key.private_bytes(ser.Encoding.DER, ser.PrivateFormat.PKCS8, ser.NoEncryption())
     fixture = dict(receipt=args.receipt, key=base64.b64encode(private).decode(),
                    cert=base64.b64encode(cert.public_bytes(ser.Encoding.DER)).decode())
-    data = subprocess.run(['node', Path(__file__).with_name('eet-playground.mjs')],
+    data = subprocess.run(['node', Path(__file__).with_name('eet-worker-test.mjs' if args.receipt else 'eet-playground.mjs')],
                           input=json.dumps(fixture).encode(), stdout=subprocess.PIPE, check=True).stdout
     root = xml.fromstring(data)
     ds = '{http://www.w3.org/2000/09/xmldsig#}'
@@ -128,7 +128,8 @@ def main():
                       headers={'Content-Type': 'text/xml; charset=utf-8',
                                'SOAPAction': '"http://fs.gov.cz/eet/OdeslaniTrzby"'})
     with build_opener(NoRedirect).open(request, timeout=20) as response:
-        result = xml.fromstring(response.read(65536), xml.XMLParser(resolve_entities=False, no_network=True))
+        raw = response.read(65536)
+        result = xml.fromstring(raw, xml.XMLParser(resolve_entities=False, no_network=True))
     # The code-0 diagnostic is a Chyba message and is unsigned by design.
     # It must never enter the receipt path, including on signature failure.
     if args.receipt:
@@ -147,6 +148,8 @@ def main():
         confirmation = reply.find(v4 + 'Potvrzeni')
         require(confirmation is not None and confirmation.get('test') in ('true','1')
                 and confirmation.get('pok', '').lower().endswith('-ff'), 'Invalid Playground POK')
+        subprocess.run(['node', Path(__file__).with_name('eet-worker-test.mjs')],
+                       input=json.dumps(dict(xml=raw.decode(), uuid=header.get('uuid_zpravy'))).encode(), check=True)
         print('Playground test POK received')
         return
     error = reply.find(v4 + 'Chyba')

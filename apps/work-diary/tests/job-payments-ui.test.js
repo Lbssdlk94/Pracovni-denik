@@ -55,5 +55,5 @@ test('EET preview shows missing data without treating write time as receipt time
  assert.doesNotMatch(jobPaymentsMarkup(data,esc,{canWrite:true}),/data-eet-preview/);
  const view=jobPaymentsMarkup(data,esc,{canManage:true});
  assert.match(view,/Čas nezadán/);
- assert.match(view,/neodesílá/);
+ assert.match(view,/Stav odeslání/);
 });

@@ -1,44 +1,46 @@
-# EET 2.0 – kontrola podkladů k platbě
+# EET 2.0 v Pracovním deníku
 
-V detailu zakázky otevřete Platby zakázky. Při zápisu skutečné úhrady lze u každé části uvést místní čas v ČR a u karty nebo převodu také kontakt se zákazníkem. Správce rozbalí **EET 2.0 · kontrola údajů**. Příklad ukazuje společný zápis hotovosti bez času a karty na místě.
+[Telefon](eet-390.png) · [Počítač](eet-1440.png) · [Detail platby](job-payments-390.png)
 
-[Telefon](job-payments-390.png) · [Počítač](job-payments-1440.png)
+## Pracovník
 
-Deník zde pouze ukládá podklady. Neposuzuje daňovou povinnost, nevytváří podání, neodesílá tržby ani nepřijímá platby kartou. Zápis karty nadále vyžaduje terminál. Stávající postup evidence firmy musí zůstat zachovaný.
+U přijaté platby zadejte datum a skutečný čas v ČR, u karty nebo převodu také způsob kontaktu. Kombinovanou úhradu rozdělte do řádků stejné operace. Čas zápisu do deníku se nepoužívá jako náhradní čas přijetí. Zápis karty nadále předpokládá uskutečněnou platbu přes terminál.
 
-## Datový model
+Po potvrzení se požadavek nejprve uloží do IndexedDB pod účtem, instalací a pracovním prostorem. Bez připojení lze pokračovat v již dostupné zakázce, pokud tým dovoluje offline práci. Po návratu sítě se při synchronizaci aplikace opakuje stejný identifikátor operace. Nezadávejte tutéž platbu na jiném zařízení. Zařízení nemažte ani nečistěte data prohlížeče, dokud platba čeká. Do synchronizace je v dané zakázce na zařízení dostupný jediný čekající zápis. Při odmítnutí zkontrolujte historii na serveru před vyřazením místní kopie. Zavřený prohlížeč nemusí provést synchronizaci.
 
-- POST /api/job-payments přijímá v payments[] volitelné paymentTime (HH:mm nebo HH:mm:ss) a pro card a bank také contactMode (onsite nebo remote). Neuvedený kontakt zůstává neznámý.
-- Čas se vyhodnotí vůči date v Europe/Prague. Server odmítne budoucí, neexistující a dvojznačný čas. V office_records.data a události ukládá normalizovaný čas a odvozený paidAt v milisekundách UTC. receivedAt zůstává časem zápisu. Chybějící údaje se nedopočítávají ze starších plateb.
-- Správce dostane u přístupných plateb odvozený objekt eet s mode=preview, time a contact. Jde o kontrolu údajů. Předání hotovosti, vystavení faktury ani uzávěrka netvoří další platbu. Bez migrace a bez citlivých klíčů.
+## Správce
 
-## Technické podklady a testovací zpráva
+Ve Financích otevřete EET 2.0. Přehled se řídí měsícem původní úhrady. Počítadlo problematických záznamů v hlavních Financích zahrnuje i ostatní měsíce. Zobrazují se jen platby zakázky dostupné přihlášenému správci. Pozastaveno znamená, že záznam čeká bez odeslání. Potvrzeno vyžaduje ověřený produkční POK.
 
-Server vrací správci v přehledu plateb zakázky pole `eetDrafts`. Seskupuje části jedné operace podle `operation_id`. Pokud mají stejný ověřený čas přijetí a jde o hotovost nebo kartu či převod na místě, vytvoří návrh částky a času pro XML. Při chybějících údajích, různých časech, vzdálené platbě nebo překročení limitu částky vrací `candidate: null` a důvody v `issues`. Návrh nerozhoduje o daňovém režimu. Web tento nový výpočet zatím nezobrazuje.
+- U přijaté platby se ve stejné transakci uloží podklad do eet_outbox. Starší úhrady se automaticky nedoplňují. Faktury bez úhrady, interní předání peněz a uzávěrky nejsou nové tržby.
+- Automatický režim pokrývá běžnou přímou úhradu v Kč s úplným časem a kontaktem na místě nebo hotovostí. Společný čas všech částí je podmínkou automatického součtu. Platby na dálku, neznámý kontakt a chybějící údaje čekají na posouzení. Rozdílné časy a částky mimo rozsah zůstávají blokované. Před ručním odesláním ověřte, že má být evidována celá částka a že správně patří zvolenému subjektu. Formulář doplnění času používá časovou zónu zařízení.
+- Akce Stornovat odešle opačnou částku. Opravit vytvoří storno a navazující kladnou částku. Druhá zpráva počká na potvrzení první. Lze provést jednu takovou úpravu původní potvrzené tržby. Akce mění jen EET, nikoli fakturu, účetnictví nebo obsah pokladny. Důvod a identita správce se uchovají.
+- Nepodporované případy zahrnují částečná storna, řetězené opravy, pověření k evidenci za jiné subjekty a následné čerpání nebo zúčtování. Pro takové případy nepovolujte plošnou automatiku.
 
-### Izolované ověření
+## Nasazení a certifikáty
 
-Z [oficiálních podkladů](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni) stáhněte CAEET_Playground_2026_v1.zip a EETXMLSchema.xsd mimo repozitář. Použijte Node 24 a Python 3 s lxml a cryptography 42+. Nástroj kontroluje SHA-256 obou souborů a otisk veřejného testovacího certifikátu. Při změně podkladů nejprve ověřte novou verzi.
+1. Zálohujte D1 a před spuštěním Workeru použijte migrace 0093 a 0094 v obecném schématu. Pro Cloudflare použijte odpovídající vygenerovanou řadu 0028 a 0029. Řady nekombinujte. Výchozí stav je vypnuto.
+2. Pro každý subjekt ověřte EIČ, evidenční jednotku, vlastní jedinečné označení pokladny a datum zahájení. Připravte pokladní P12 a nezávisle ověřený veřejný certifikát produkčního podepisujícího serveru GFŘ. Před použitím ověřte řetězec a odvolání certifikátů. Klíče, hesla ani P12 nepatří do repozitáře, chatu, webu ani protokolů.
+3. Na důvěryhodném počítači použijte Python 3.11+ s cryptography 42+ a skript níže. Heslo se zadává skrytě. Nahraďte ukázkové parametry. Bez přepínače --install proběhne pouze místní kontrola.
 
 ```sh
-python scripts/check-eet-playground.py /tmp/CAEET_Playground_2026_v1.zip /tmp/EETXMLSchema.xsd
+python scripts/prepare-eet-secret.py /secure/company.p12 /secure/trusted-gfr.cer \
+  --installation INSTALACE --discipline irrigation --register PD01 \
+  --unit 1 --from-date 2027-01-01T00:00:00+01:00
 ```
 
-Bez přepínačů se kontroluje pouze lokální XML, kanonikalizace a podpis. Testovací klíč projde pamětí a není součástí aplikace. Oba síťové režimy používají pouze pevný syntetický příklad 100 Kč v hotovosti a 23,45 Kč kartou na pevné adrese Playgroundu.
+4. Po autorizaci přidejte --install JMENO_WORKERU. Skript předá obsah přes standardní vstup Wrangleru jako tajnou proměnnou EET_IRRIGATION nebo EET_GARDEN podle --discipline. Druhý obor používá garden. Ověřte správný účet a prostředí Wrangleru. Instalace může změnit nasazený Worker. Opakování nahradí profil. Ve Financích ověřte připravenost a expiraci. Zobrazuje se nejbližší konec platnosti obou certifikátů.
+5. Teprve po schválení ostrého provozu použijte u profilu --enable a na příslušném Workeru nastavte EET_LIVE na 1. Přepínač --auto navíc povolí automatické řazení nových vhodných úhrad. Začněte ručním režimem. Dříve pozastavené položky se samy neuvolní. Produkční přenos nelze aktivovat před 1. lednem 2027 českého času.
+6. Zkontrolujte minutový plán Workeru. Změna EET_LIVE na 0 pozastaví nové pokusy. Při rotaci zachovejte stejné identifikátory. Změna identity pokladny zablokuje staré čekající záznamy, dokud se neobnoví původní správné nastavení.
 
-- `--playground` vyžaduje diagnostickou zprávu Chyba s kódem 0. Tato odpověď není podepsaná a nikdy se neuzná jako potvrzení tržby.
-- `--playground --receipt` vyžaduje testovací POK s koncovkou `-ff`, příznak test, odpovídající UUID a schéma. Ověřuje podpis přímo nad čteným tělem SOAP včetně vazby na konkrétní testovací certifikát. Otisk certifikátu byl získán z první odpovědi Playgroundu přes HTTPS. Při výměně certifikátu kontrola selže, dokud není nový certifikát ověřen. Toto není produkční validace certifikační cesty a odvolání certifikátu.
+Odeslání probíhá po zápisu a opakovaně plánovačem. Po výpadku zůstává stejné číslo tržby a čas, každý pokus má nové UUID. Odpověď musí mít správný podpis, vazbu na tělo SOAP, časově platný certifikát s nastaveným otiskem, shodné UUID a produkční formát POK. Kontrola otiskem nenahrazuje správu důvěryhodných certifikátů ani kontrolu jejich odvolání. Sledujte odmítnutí, výpadky a výměny certifikátů. Chybná odpověď nikdy nevytvoří potvrzenou tržbu.
 
-Dne 14. 12. 2026 prošly oba režimy. Síťový test nečte ani nemění firemní databázi.
+## Izolované ověření
 
-## Serverová fronta
+Použijte Node 24, npm ci, Python s lxml a cryptography. Z [oficiálních podkladů](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni) stáhněte CAEET_Playground_2026_v1.zip a EETXMLSchema.xsd mimo repozitář. Nástroj kontroluje SHA-256 obou souborů a otisk veřejného testovacího certifikátu.
 
-Před spuštěním upraveného Workeru aplikujte migraci 0093. Nová úhrada zakázky, zápis do eet_outbox a případné snížení zůstatku faktury tvoří jednu transakci. Opakování stejného požadavku se stejným operationId nezaloží druhý záznam. Nové záznamy zůstávají pozastavené (held) nebo ke kontrole (review). Staré platby se nedoplňují. Fronta se neuplatní u interního předání hotovosti. API vrací správcům stav queueState u návrhů, bez automatického odeslání. Pokud mobil ztratí signál před doručením požadavku, server ještě platbu nezná.
+```sh
+python scripts/check-eet-playground.py /tmp/CAEET_Playground_2026_v1.zip /tmp/EETXMLSchema.xsd --playground --receipt
+```
 
-Modul worker/eet-test-queue.js je určen pouze pro izolované testy a není v sestavení Workeru. Zkouší souběh zpracovatelů, vypršení rezervace, prodlevu před opakováním a uložení simulovaného POK. Každý pokus dostane vlastní UUID. Podpis síťové odpovědi ověřuje samostatný test výše.
-
-## Před spuštěním
-
-Ověřit daňový subjekt, evidenční jednotku a pokladnu každé firmy, způsob určení okamžiku tržby a výjimky. Doplnit číslování, schválení pravidel pro kombinované platby, opravy, lokální offline uložení na telefonu a automatické zpracování serverové fronty, správu certifikátů, produkční podpis XML, ověřování podpisu odpovědi a kontrolu potvrzení POK. Na Playgroundu propojit celou frontu s ověřováním odpovědí a otestovat chybové odpovědi. Oddělit test a produkci.
-
-Případnou platební bránu vést samostatně mimo terminálové uzávěrky. Uložit vazbu obchodníka, zakázky a transakce. Po oznámení z brány ověřit serverově stav, částku a měnu. Zaúčtovat jednou i při opakovaném oznámení. Návrat zákazníka z brány sám platbu nepotvrzuje.
+Bez obou přepínačů se kontroluje pouze lokální XML. Samotné --playground vyžaduje diagnostiku s kódem 0. Kombinace s --receipt používá podepisování a ověření Workeru, vyžaduje testovací POK s koncovkou -ff, příznak test a odpovídající UUID. Testovací otisk vychází z první odpovědi Playgroundu přes HTTPS. Síťový test používá jen pevný syntetický příklad 123,45 Kč, nečte ani nemění firemní databázi. Modul eet-test-queue.js zůstává samostatnou testovací simulací. Produkční plánovač používá eet-service.js a tabulku eet_submissions.

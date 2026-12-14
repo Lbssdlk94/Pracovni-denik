@@ -281,3 +281,56 @@ test('Isolated test queue handles a race, outage, lost lease, stale UUID and dup
   assert.equal(f.db.prepare("SELECT test_pok FROM eet_outbox WHERE operation_id='normal'").get().test_pok,pok);
  }finally{f.db.close();}
 });
+
+test('Finance EET scope, disabled defaults, missing time, actor binding and preview restrictions',async()=>{
+ const f=setup(),path='/eet?month='+date.slice(0,7);
+ try{
+  const b={jobId:'job',operationId:'report-test',payments:[{method:'cash',amountMinor:1000,date}]};
+  await assert.rejects(f.call('',tech,'POST',{...b,paymentActor:'other'}),{status:403});
+  await assert.rejects(f.call('',tech,'POST',{...b,paymentInstallation:'elsewhere'}),{status:403});
+  await f.call('',tech,'POST',b);
+  for(const user of [tech,reader])await assert.rejects(f.call(path,user),{status:403});
+  const data=await f.call(path);
+  assert.equal(data.stats.n,1);assert.equal(data.unresolved,1);
+  assert.equal(data.items[0].total,1000);assert.equal(data.items[0].active,false);
+  assert.deepEqual(data.items[0].issues,['time']);
+  await assert.rejects(f.call('/eet',owner,'POST',{op:'report-test',action:'release',confirm:true,reason:'demo'}),{status:409});
+  assert.equal(f.db.prepare('select count(*) n from eet_submissions').get().n,0);
+  assert.equal((await f.call(path,{...owner,_workspace:{disciplines:['irrigation']}})).items.length,0);
+ }finally{f.db.close();}
+});
+
+test('Dispatch retries with a new UUID, preserves receipt number, cancels before replacement and binds the profile',async()=>{
+ const {runEet,eetPanel}=await import('../worker/eet-service.js');
+ const f=setup(),real=Date;
+ let now=Date.parse('2027-03-10T12:00:00Z');
+ globalThis.Date=class extends real{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}};
+ try{
+  const config={discipline:'garden',installation:f.env.INSTALLATION_ID,enabled:true,auto:true,unit:'1',register:'A',from:'2027-01-01T00:00:00Z',eic:'CZ12345678'};
+  f.env.EET_LIVE='1';f.env.EET_GARDEN=JSON.stringify(config);
+  const sent=[],wire={credentials:async()=>({expires:now+86400000}),transmit:async(c,r)=>{
+   sent.push(r);if(sent.length===1)throw Error('timeout');
+   return {pok:crypto.randomUUID()+'-01',notice:null};
+  }};
+  const op='correct-me';
+  const save={jobId:'job',operationId:op,payments:[{method:'cash',amountMinor:12345,date:'2027-03-09',paymentTime:'10:00'}]};
+  await f.call('',tech,'POST',save);
+  await f.call('',tech,'POST',save);
+  const run=()=>runEet(f.env,wire);
+  await Promise.all([run(),run()]);assert.equal(sent.length,1);
+  await run();assert.equal(sent.length,1);
+  now+=60000;
+  f.env.EET_GARDEN=JSON.stringify({...config,register:'B'});
+  await run();assert.equal(sent.length,1);
+  f.env.EET_GARDEN=JSON.stringify(config);
+  await run();assert.equal(sent.length,2);
+  assert.equal(sent[0].seq,sent[1].seq);assert.notEqual(sent[0].uuid,sent[1].uuid);
+  const correct=()=>eetPanel(req('/api/job-payments/eet','POST',{op,seq:sent[0].seq,action:'correct',amount:7500,confirm:true,reason:'wrong amount'}),f.env,owner,h,wire);
+  await correct();await assert.rejects(correct(),{status:409});
+  await run();assert.equal(sent.length,3);assert.equal(sent[2].amount,-12345);
+  await run();assert.equal(sent.length,4);assert.equal(sent[3].amount,7500);
+  await run();assert.equal(sent.length,4);
+  assert.equal(f.db.prepare("select count(*) n from eet_submissions where state='confirmed'").get().n,3);
+  assert.equal((await f.call('?jobId=job')).summary.paidMinor,12345);
+ }finally{globalThis.Date=real;f.db.close();}
+});

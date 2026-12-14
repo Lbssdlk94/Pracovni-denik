@@ -1,3 +1,4 @@
+import {eetAuto,eetPanel,runEet} from './eet-service.js';
 import {eetDrafts,eetHoldStatement} from './eet-draft.js';
 import {officeOne,officeAll,officeManager,officeScope,officeDiscipline,officeJob,officeDate,officeToday,officeMoney} from './team-office.js';
 import {workspaceJobScope} from './workspace-policy.js';
@@ -113,6 +114,7 @@ async function actionBatch(env,m,op,kind,payload,guard,args,statements,fail){
 }
 async function savePayments(request,env,m,h){
  const {fail,json,body,validId,cleanText}=h,b=bodyObject(await body(request,30000),fail),op=uniqueId(b.operationId,h),job=await scopedJob(env,m,validId(b.jobId),fail),manager=officeManager(m);
+ if((b.paymentActor&&b.paymentActor!==m.user_id)||(b.paymentInstallation&&b.paymentInstallation!==env.INSTALLATION_ID))fail(403,'Oprávnění se změnila. Obnovte přístup.');
  if(!Array.isArray(b.payments)||!b.payments.length||b.payments.length>12)fail(400,'Zadejte jednu až dvanáct dílčích plateb.');
  const payload={jobId:job.id,payments:b.payments.map(input=>{
   const p=bodyObject(input,fail);if(!['cash','card','bank'].includes(p.method))fail(400,'Vyberte skutečně přijatou platbu.');
@@ -144,8 +146,12 @@ async function savePayments(request,env,m,h){
   stmts.push(env.DB.prepare('UPDATE office_finance SET data=?,status=?,version=version+1,updated_at=?,operation_id=? WHERE id=? AND version=?').bind(JSON.stringify(next),status,now,'jobpay-'+op,id,item.bill.version));
   stmts.push(env.DB.prepare("INSERT INTO office_finance_events(id,record_id,actor_id,action,before_data,after_data,at) VALUES(?,?,?,'pay',?,?,?)").bind('jobpay-'+op+'-'+id,id,m.user_id,JSON.stringify({status:item.bill.status,data:item.before}),JSON.stringify({status,data:next}),now));
  }
+ const [draft]=eetDrafts(outboxRows);
  stmts.push(eetHoldStatement(env.DB,op,job,now,outboxRows));
+ const dispatch=eetAuto(env,op,job.discipline,draft,m.user_id,now);
+ if(dispatch)stmts.push(dispatch);
  const replayed=await actionBatch(env,m,op,'payment',payload,predicates.join(' AND '),args,stmts,fail);
+ if(dispatch&&!replayed)h.waitUntil?.(runEet(env));
  return json({...await jobView(env,m,job,fail),replayed});
 }
 async function cashView(env,m,fail){
@@ -202,6 +208,7 @@ export async function handleJobPayments(request,env,m,h){
  const {fail,json,validId}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(request.headers.get('x-work-diary-preview-role')||!jobPaymentRoles.includes(m.role))fail(403,'Platby nejsou v této roli dostupné.');
  await readActor(env,m,fail);
+ if(path==='/api/job-payments/eet')return eetPanel(request,env,m,h);
  if(path==='/api/job-payments'&&method==='GET')return json(await jobView(env,m,await scopedJob(env,m,validId(url.searchParams.get('jobId')),fail),fail));
  if(path==='/api/job-payments'&&method==='POST')return savePayments(request,env,m,h);
  if(path==='/api/job-payments/cash'&&method==='GET')return json(await cashView(env,m,fail));
