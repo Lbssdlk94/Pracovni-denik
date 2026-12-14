@@ -1,5 +1,10 @@
 # Změny webové aplikace
 
+## 0.9.19 – Evidence Rain Bird
+
+- Ruční evidence závlahových jednotek Dr. Závlaha včetně propojení se zákazníky a jejich zakázkami.
+- Ověřený vstup do portálu IQ4. Bez automatické synchronizace a vzdáleného ovládání.
+
 ## Připraveno k ověření – Moje směna
 - Mobilní směna pracovníka, čtenářský přehled a volitelný přepínač pro správce.
 - Osobní docházka, nezávislé posádky na stejné návštěvě a cesta pro materiál bez přestávky.

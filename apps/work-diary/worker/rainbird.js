@@ -1,0 +1,72 @@
+import {workspaceDisciplineSql,workspaceJobScope} from './workspace-policy.js';
+const rbManagerRoles=['owner','administrator','admin'];
+export async function handleRainBird(request,env,m,{body,json,fail,features}){
+ const url=new URL(request.url),path=url.pathname,method=request.method;
+ const db=env.DB, stmt=(sql,...args)=>db.prepare(sql).bind(...args),one=(sql,...args)=>stmt(sql,...args).first();
+ const many=async(sql,...args)=>(await stmt(sql,...args).all()).results;
+ const manager=rbManagerRoles.includes(m.role), actor=m.user_id;
+ const no=()=>fail(404,'Závlahový systém není dostupný.');
+ if(features.jobs===false||features.customers===false||env.WORKSPACE_ORGANIZATION_DISCIPLINE==='garden'||m._workspace&&(!m._workspace.disciplines.includes('irrigation')||m._workspace.selectedDiscipline==='garden'))return no();
+ const valid=x=>typeof x==='string'&&/^[-\w]{1,100}$/.test(x);
+ const customerGate=m._workspace?" AND EXISTS (SELECT 1 FROM customer_disciplines cd WHERE cd.customer_id=c.id AND cd.discipline='irrigation')":"";
+ const customer=async id=>valid(id)?one('SELECT c.id,c.name FROM customers c WHERE c.id=? AND c.deleted=0'+customerGate,id):null;
+ const unitGate="EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND "+workspaceDisciplineSql('u.discipline','actor','customers')+")";
+ const jobById=async id=>valid(id)?one("SELECT j.id,j.customer_id FROM jobs j WHERE j.id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+" AND "+workspaceJobScope(),id,actor):null;
+ const unitById=(id)=>one("SELECT u.* FROM irrigation_units u WHERE u.id=? AND "+unitGate+" AND (u.customer_id IS NULL OR EXISTS (SELECT 1 FROM customers c WHERE c.id=u.customer_id AND c.deleted=0"+customerGate+"))",id,actor);
+ const safeView=(r,{full=true}={})=>({id:r.id,name:r.name,model:r.model,address:r.address,latitude:r.latitude,longitude:r.longitude,sections:JSON.parse(r.sections),...(full?{customerId:r.customer_id,serial:r.serial,externalId:r.external_id,wifi:r.wifi,installed:r.installed,notes:r.notes,version:r.version}:{} )});
+ if(path==='/api/irrigation-units/job'&&method==='GET'){
+  const job=await jobById(url.searchParams.get('jobId'));if(!job)return no();
+  const rows=await many("SELECT u.* FROM irrigation_units u JOIN irrigation_unit_jobs link ON link.unit_id=u.id WHERE link.job_id=? AND u.customer_id=? AND "+unitGate+" ORDER BY u.name",job.id,job.customer_id,actor);
+  const available=manager&&job.customer_id&&await customer(job.customer_id)?await many("SELECT u.id,u.name FROM irrigation_units u WHERE u.customer_id=? AND "+unitGate+" ORDER BY u.name LIMIT 500",job.customer_id,actor):[];
+  return json({units:rows.map(r=>safeView(r,{full:manager})),available,canEdit:manager});
+ }
+ if(!manager)return no();
+ if(path==='/api/irrigation-units'&&method==='GET'){
+  const customerId=url.searchParams.get('customerId');if(customerId&&!await customer(customerId))return no();
+  const q=(url.searchParams.get('q')||'').trim().slice(0,100).toLowerCase();
+  const offsetText=url.searchParams.get('offset')||'0';const offset=/^\d{1,7}$/.test(offsetText)?Number(offsetText):0;
+  let filter="WHERE "+unitGate+" AND (u.customer_id IS NULL OR (c.id IS NOT NULL AND c.deleted=0"+customerGate+"))";
+  const args=[actor];if(customerId){filter+=" AND u.customer_id=?";args.push(customerId);}
+  if(url.searchParams.get('unassigned')==='1')filter+=" AND u.customer_id IS NULL";
+  if(q){filter+=" AND instr(lower(u.name||' '||u.model||' '||u.address||' '||COALESCE(c.name,'')),?)>0";args.push(q);}
+  const rows=await many("SELECT u.*,c.name customer_name FROM irrigation_units u LEFT JOIN customers c ON c.id=u.customer_id "+filter+" ORDER BY u.name,u.id LIMIT 101 OFFSET ?",...args,offset);
+  return json({units:rows.slice(0,100).map(r=>({...safeView(r),customerName:r.customer_name})),next:rows.length>100?offset+100:null,canEdit:true});
+ }
+ if(path==='/api/irrigation-units/job'&&method==='POST'){
+  const b=await body(request,3000);if(!valid(b?.unitId))return no();
+  const job=await jobById(b.jobId), unit=await unitById(b.unitId);
+  if(!job||!unit||!job.customer_id||job.customer_id!==unit.customer_id||!await customer(job.customer_id))return no();
+  const gate="SELECT u.id,j.id,?,? FROM irrigation_units u JOIN jobs j ON j.customer_id=u.customer_id JOIN customers c ON c.id=u.customer_id AND c.deleted=0 WHERE u.id=? AND j.id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+customerGate+" AND "+unitGate;
+  await stmt("INSERT OR IGNORE INTO irrigation_unit_jobs(unit_id,job_id,linked_at,linked_by) "+gate,Date.now(),actor,unit.id,job.id,actor).run();
+  return json({ok:true});
+ }
+ if(path==='/api/irrigation-units/history'&&method==='GET'){
+  const id=url.searchParams.get('unitId');if(!valid(id)||!await unitById(id))return no();
+  const rows=await many("SELECT j.id,j.title,j.job_type,j.service_operation,j.status,j.due_date FROM irrigation_unit_jobs l JOIN irrigation_units u ON u.id=l.unit_id JOIN jobs j ON j.id=l.job_id AND j.customer_id=u.customer_id WHERE l.unit_id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+" AND "+workspaceJobScope()+" ORDER BY j.due_date DESC,j.id DESC LIMIT 100",id,actor);
+  return json({jobs:rows});
+ }
+ if(path==='/api/irrigation-units'&&method==='POST'){
+  const b=await body(request,20000);
+  if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['id','version','name','model','serial','externalId','wifi','address','latitude','longitude','sections','installed','notes','customerId'].includes(k)))fail(400,'Neplatný záznam.');
+  const field=(k,len)=>{const v=b[k]??'';if(typeof v!=='string'||v.length>len)fail(400,'Zkontrolujte zadané údaje.');return v.trim();};
+  const name=field('name',120),model=field('model',120),serial=field('serial',120),external=field('externalId',120),wifi=field('wifi',120),address=field('address',300),installed=field('installed',10),notes=field('notes',2000);
+  const latitude=b.latitude??null, longitude=b.longitude??null;
+  if(!name||installed&&!/^\d{4}-\d{2}-\d{2}$/.test(installed)||((latitude===null)!==(longitude===null))||latitude!==null&&(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180)||!Array.isArray(b.sections)||b.sections.length>100||b.sections.some(s=>typeof s!=='string'||!s.trim()||s.length>100))fail(400,'Zkontrolujte zadané údaje.');
+  const owner=b.customerId??null;if(owner&&!await customer(owner))return no();
+  const sections=JSON.stringify(b.sections.map(s=>s.trim())), stamp=Date.now();
+  const id=b.id??crypto.randomUUID();if(!valid(id))return no();
+  const actorGate="EXISTS(SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','administrator','admin'))";
+  const ownerGate="(? IS NULL OR EXISTS(SELECT 1 FROM customers c WHERE c.id=? AND c.deleted=0"+customerGate+"))";
+  if(b.id){
+   const old=await unitById(id);if(!old)return no();
+   if(!Number.isSafeInteger(b.version)||b.version!==old.version)fail(409,'Záznam byl změněn. Obnovte seznam.');
+   const result=await stmt("UPDATE irrigation_units SET name=?,model=?,serial=?,external_id=?,wifi=?,address=?,latitude=?,longitude=?,sections=?,installed=?,notes=?,customer_id=?,updated_at=?,updated_by=?,version=version+1 WHERE id=? AND version=? AND "+actorGate+" AND "+ownerGate+" AND (customer_id IS ? OR NOT EXISTS(SELECT 1 FROM irrigation_unit_jobs WHERE unit_id=irrigation_units.id)) AND NOT EXISTS(SELECT 1 FROM irrigation_units x WHERE x.id<>? AND ((?<>'' AND x.external_id=? COLLATE NOCASE) OR (?<>'' AND x.serial=? COLLATE NOCASE)))",name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,owner,stamp,actor,id,b.version,actor,owner,owner,owner,id,external,external,serial,serial).run();
+   if(!result.meta.changes)fail(409,'Záznam nelze uložit: zkontrolujte duplicitu, přiřazení a verzi.');
+  }else{
+   const result=await stmt("INSERT OR IGNORE INTO irrigation_units(id,customer_id,name,model,serial,external_id,wifi,address,latitude,longitude,sections,installed,notes,updated_at,updated_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+actorGate+" AND "+ownerGate,id,owner,name,model,serial,external,wifi,address,latitude,longitude,sections,installed,notes,stamp,actor,actor,owner,owner).run();
+   if(!result.meta.changes)fail(409,'Záznam nelze uložit: zkontrolujte duplicitu, přiřazení a verzi.');
+  }
+  return json({unit:safeView(await unitById(id))});
+ }
+ return no();
+}

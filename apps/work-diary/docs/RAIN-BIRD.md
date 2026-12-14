@@ -1,0 +1,9 @@
+# Evidence Rain Bird (0.9.19)
+
+Správce: Nastavení → integrace, nebo detail závlahového zákazníka → Závlahové systémy. Přidejte jednotku, vyhledejte podle názvu, modelu, adresy či zákazníka. Nepřiřazená jednotka se přiřadí vyhledáním zákazníka v detailu. K existující závlahové zakázce správce může připojit jednotku stejného zákazníka; pracovník vidí připojené jednotky jen na zakázkách, které mu byly přiděleny, bez sériového a externího identifikátoru či interních poznámek. Z detailu jednotky lze otevřít související zakázky, z polohy bod na OpenStreetMap.
+
+[IQ4](https://iq4.rainbird.com/) otevře oficiální přihlášení/portál, nikoli konkrétní jednotku. Uživatelem zmíněný stávající účet může jednotky ukazovat, ale to neověřuje oprávnění k API. Oficiální [BMS manual](https://www.rainbird.com/sites/default/files/media/documents/2024-06/iq4-bms-operation-manual.pdf) popisuje přístup přes autorizované předplatné; případné náklady musí potvrdit dodavatel. Bez ověřeného přístupu není import ani provozní telemetrie, alarmy a příkazy. Žádné tajné údaje, účty ani vendor požadavky tento modul neukládá a žádná závlaha se nespustí.
+
+Neověřené: odkazy přímo do konkrétní jednotky, fyzické zařízení, živý IQ4 účet. Agregovaná mapa jednotek, fotogalerie izolovaná podle firmy, automatické servisní milníky a přímé dotazy asistenta nejsou dodané v této první verzi. Související práce je ručně připojená a zobrazuje stav plánování; datum návštěvy se nevydává za datum skutečného servisu.
+
+Použijte izolovanou D1 a samostatný preview Worker s vypnutými integracemi. Nová migrace `0094_irrigation_registry` se při Cloudflare sestavení kopíruje jako `0029_irrigation_registry`. Neaplikovat na produkční D1 bez schválení. Před nasazením zkontrolujte kompatibilitu paralelní větve EET a přegenerujte číslování/migrační snapshot na finálním stromu.

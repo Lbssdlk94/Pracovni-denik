@@ -652,6 +652,13 @@
       "when": 1797060000000,
       "tag": "0092_field_crews",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "6",
+      "when": 1797272000000,
+      "tag": "0094_irrigation_registry",
+      "breakpoints": true
     }
   ]
 }
