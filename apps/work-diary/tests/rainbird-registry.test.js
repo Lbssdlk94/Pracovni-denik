@@ -73,3 +73,24 @@ test('manual registry: auth, duplicates, versions, job visibility and history',a
  assert.equal((await request('/job?jobId=i',null,worker)).units.length,0);
  sql.close();
 });
+
+test('Assistant projects only scoped Rain Bird fields and does not invent telemetry or service dates',async()=>{
+ const {visibleReadIntent,visibleRead}=await import('../worker/assistant-visible.js');
+ const unit={id:'u-1',name:'ESP Test',model:'ESP',customerId:'c-1',customerName:'Jan Novák',serial:'SERIAL-HIDDEN',notes:'NOTES-HIDDEN',sections:['First']};
+ let calls=[];
+ const read=async path=>{
+  calls.push(path);
+  return Response.json(path.includes('/history')?{jobs:[{title:'Kontrola',status:'done',due_date:'2026-12-01'}]}:{units:[unit]});
+ };
+ const ask=(q,context={},webRead=read)=>visibleRead(visibleReadIntent(q),{context,read:webRead,today:'2026-12-14'});
+ assert.match((await ask('Najdi jednotky zákazníka Novák')).reply,/ESP Test/);
+ assert.deepEqual(calls,['/api/irrigation-units?q=Nov%C3%A1k','/api/irrigation-units?customerId=c-1']);calls=[];
+ assert.doesNotMatch((await ask('Ukaž závlahové jednotky této zakázky',{jobId:'job-1'})).reply,/SERIAL-HIDDEN|NOTES-HIDDEN|First/);
+ assert.deepEqual(calls,['/api/irrigation-units/job?jobId=job-1']);calls=[];
+ assert.match((await ask('Kdy byl poslední servis jednotky ESP Test?')).reply,/Plánovaný termín není doklad/);
+ assert.deepEqual(calls,['/api/irrigation-units?q=ESP%20Test','/api/irrigation-units/history?unitId=u-1']);calls=[];
+ assert.match((await ask('Které jednotky hlásí poruchu?')).reply,/nepřebírá provozní údaje/);
+ assert.match((await ask('Ukaž závlahové jednotky této zakázky',{jobId:'../me'})).reply,/konkrétní zakázku/);
+ assert.match((await ask('Ukaž závlahové jednotky',{},async()=>Response.json({}, {status:404}))).reply,/oprávněním/);
+ assert.equal(visibleReadIntent('Spusť závlahu na 20 minut'),null);
+});
