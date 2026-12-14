@@ -46,5 +46,32 @@ try {
  assert.equal(saved.payments[0].amountMinor,4000);
  assert.equal(saved.payments[0].tenderedMinor,undefined);
  assert.deepEqual(errors,[]);
+ await p.evaluate(async()=>{
+  const {mountPractice,bleSlip}=await import('/receipt-tools.js?v=pay-followup-v1');
+  const main=document.querySelector('main');
+  main.replaceChildren();main.className='office-detail';main.style.cssText='max-width:640px;margin:auto;padding:16px';
+  const heading=document.createElement('h2');heading.textContent='Pokladna technika';main.append(heading);
+  const chunks=[];
+  const ch={properties:{write:true},writeValueWithResponse:async a=>chunks.push(...a)};
+  const gatt={connect:async()=>({getPrimaryService:async()=>({getCharacteristic:async()=>ch})}),disconnect:()=>{},connected:true};
+  Object.defineProperty(navigator,'bluetooth',{value:{requestDevice:async()=>({gatt})}});
+  await bleSlip(['Příjem 100 Kč','\x1bTest']);
+  if(new TextDecoder().decode(Uint8Array.from(chunks))!=='Prijem 100 Kc\n Test\n\n\n')throw Error('printer output');
+  mountPractice(main);
+  window.record=null;
+ });
+ for(const name of ['design-tokens','style','team-office','responsive-workspace'])await p.addStyleTag({content:readFileSync('web/'+name+'.css','utf8')});
+ await p.locator('summary').click();
+ await p.locator('input').nth(1).fill('250');
+ await p.getByText('Vyzkoušet platbu').click();
+ assert.match(await p.locator('[role=status]').innerText(),/250,00/);
+ assert.equal(await p.evaluate(()=>window.record),null);
+ for(const width of [320,390,430,768,1440,1920]){
+  await p.setViewportSize({width,height:844});
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  if([390,1440].includes(width))await p.screenshot({path:'.qa/web-0.8.6/practice-'+width+'.png'});
+ }
+ await p.getByText('Vymazat zkoušku').click();
+ assert.equal(await p.locator('[data-trial] button').count(),0);
  console.log('PASS combined cash + QR, change, downloaded and shared identical receipt PDF');
 }finally{await browser.close();}

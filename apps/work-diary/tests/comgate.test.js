@@ -28,7 +28,7 @@ function setup(t,mode){
   return Response.json(status);
  });
  const count=table=>db.prepare('SELECT count(*) n FROM '+table).get().n;
- return {db,send,create,notify,status,mock,count};
+ return {env,db,send,create,notify,status,mock,count};
 }
 test('Comgate test mode never populates income or EET, duplicate links and permission changes blocked',async t=>{
  const {send,create,notify,status,mock,count}=setup(t,'test');
@@ -85,4 +85,33 @@ test('Only the precise push endpoint accepts a public POST for validation',async
  const post=path=>api(new Request('https://zavlahy.test/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),env,{});
  assert.equal((await post('comgate/notify')).status,400);
  assert.equal((await post('job-payments')).status,403);
+});
+test('Scheduled check recovers missing notification once, refunds reserve amounts and never retry uncertainty',async t=>{
+ const {env,db,send,create,status,mock,count}=setup(t,'live');
+ const {pollComgate,cgPaid}=await import('../worker/comgate.js');
+ await send(create);db.exec("UPDATE comgate_payments SET created_at=1");
+ status.status='PAID';
+ await Promise.all([pollComgate(env),pollComgate(env)]);
+ assert.equal(count('office_records'),1);
+ assert.equal(mock.mock.callCount(),2);
+ const request={action:'refund',reserved:0,id:create.id,refundId:'rf-'+crypto.randomUUID(),mode:'live',amountMinor:4000,reason:'demo',confirm:true};
+ await assert.rejects(send(request),{status:403});
+ const boss={user_id:'manager',role:'owner'};
+ db.exec("INSERT INTO members(user_id,email,name,role,created_at) VALUES('manager','manager@example.test','Test','owner',1)");
+ mock.mock.mockImplementation(async(url,opts)=>{
+  assert.equal(url,'https://payments.comgate.cz/v2.0/refund.json');
+  assert.deepEqual(JSON.parse(opts.body),{test:false,amount:4000,transId:status.transId,refId:request.refundId});
+  return Response.json({code:0});
+ });
+ assert.equal((await send(request,boss)).state,'accepted');
+ await assert.rejects(send(request,boss),{status:409});
+ await assert.rejects(send({...request,reserved:4000,refundId:'rf-'+crypto.randomUUID(),amountMinor:create.amountMinor},boss),{status:409});
+ mock.mock.mockImplementation(async()=>{throw Error('timeout');});
+ await assert.rejects(send({...request,refundId:'rf-'+crypto.randomUUID()},boss),{status:409});
+ const another=()=>send({...request,reserved:4000,refundId:'rf-'+crypto.randomUUID()},boss);
+ assert.equal((await another()).state,'unknown');
+ await assert.rejects(another(),{status:409});
+ const [row]=await cgPaid(env,{id:'job',discipline:'garden'});
+ assert.equal(row.reserved,8000);assert.equal(row.uncertain,1);
+ assert.equal(mock.mock.callCount(),4);
 });

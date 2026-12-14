@@ -1,4 +1,5 @@
-import {comgateMode,handleComgate} from './comgate.js';
+import {receiptContact,enqueueReceipt,matchReceipt} from './receipt-service.js';
+import {cgPaid,comgateMode,handleComgate} from './comgate.js';
 import {eetReport} from './eet-report.js';
 import {handleEetSettings} from './eet-settings.js';
 import {eetAuto,eetPanel,runEet} from './eet-service.js';
@@ -103,7 +104,10 @@ async function jobView(env,m,job,fail){
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {depositBalanceMinor:await eetBalance(env,job),comgateMode:comgateMode(env,job.discipline),job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows).map(d=>({...d,queueState:states.get(d.operationId)||null}))}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ const contact=await receiptContact(env,job.id,job.discipline);
+ const mail=await officeAll(env,'SELECT op,state FROM receipt_deliveries WHERE job=? AND discipline=?',job.id,job.discipline);
+ const mailStates=new Map(mail.map(r=>['jobpay-'+r.op,r.state]));
+ return {receiptToken:contact?.fingerprint||null,gatewayPayments:manager?await cgPaid(env,job):[],depositBalanceMinor:await eetBalance(env,job),comgateMode:comgateMode(env,job.discipline),job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows).map(d=>({...d,queueState:states.get(d.operationId)||null}))}:{}),items:rows.map(row=>({...paymentDTO(row,manager),mail:mailStates.get(row.operation_id)||null})),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);
@@ -131,6 +135,11 @@ async function savePayments(request,env,m,h){
   return {method:p.method,amountMinor,date,terminalId:terminal,formId,invoiceId,...paymentContext(p,date,fail)};
  })};
  const advance=await eetAdvance(env,job,b,payload,fail);
+ if(b.receiptToken){
+  if(!/^[a-f0-9]{64}$/.test(b.receiptToken))fail(400,'Neplatný příjemce.');
+  payload.receiptToken=b.receiptToken;
+ }
+ if(manager&&b.matchBill===true&&!payload.paymentPurpose&&!payload.payments.some(p=>p.invoiceId))payload.matchBill=true;
  const hash=await subHash(JSON.stringify(payload));
  if(await actionReplay(env,m,op,'payment',hash,fail))return json({...await jobView(env,m,job,fail),replayed:true});
  const forms=await formsForJob(env,job.id),invoiceRows=new Map(),predicates=[liveRole,liveJob,availableDiscipline],args=[m.user_id,m.role,job.id,job.discipline,m.user_id,job.discipline],stmts=[],now=Date.now();
@@ -157,6 +166,8 @@ async function savePayments(request,env,m,h){
  stmts.push(...advance.statements(op,now));
  const [draft]=eetDrafts(outboxRows);
  stmts.push(eetHoldStatement(env.DB,op,job,now,outboxRows));
+ if(payload.receiptToken)stmts.push(enqueueReceipt(env.DB,op,job.id,job.discipline,payload.receiptToken,now));
+ if(payload.matchBill)stmts.push(...matchReceipt(env.DB,op,job.id,job.discipline,m.user_id,payload.payments.reduce((n,p)=>n+p.amountMinor,0),now));
  const dispatch=eetAuto(env,op,job.discipline,draft,m.user_id,now);
  if(dispatch)stmts.push(dispatch);
  const replayed=await actionBatch(env,m,op,'payment',payload,predicates.join(' AND '),args,stmts,fail);

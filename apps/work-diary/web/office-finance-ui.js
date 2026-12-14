@@ -1,8 +1,8 @@
 import {mountEetSettings} from './eet-settings.js?v=eet-cash-v3';
-import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=eet-cash-v3';
+import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=pay-followup-v1';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=eet-cash-v3';
-import {mountJobInvoices} from './job-invoices-ui.js?v=eet-cash-v3';
+import {getLocale} from './i18n.js?v=pay-followup-v1';
+import {mountJobInvoices} from './job-invoices-ui.js?v=pay-followup-v1';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);
@@ -126,6 +126,16 @@ export function createOfficeFinanceUI({db,getSession,getData,getOptions,getMonth
      (cash?.balances?.length?'<details><summary class="btn">Aktuální hotovost u techniků</summary>'+table(['Pracovník','Obor','Hotovost'],cash.balances.map(x=>'<tr><td data-no-i18n>'+esc(x.ownerName)+'</td><td data-no-i18n>'+(x.discipline==='garden'?'Dr. Garden':'Dr. Závlaha')+'</td><td>'+ofMoney(x.balanceMinor)+'</td></tr>').join(''))+'</details>':'')+
      '<div class="office-actions"><button type="button" class="btn" data-report-csv>Export pro účetní (CSV)</button></div><p class="office-explanation">Příjmy jsou podle data platby. Opravy EET nemění pokladnu. Uzávěrka uloží stav bez blokace dalších zápisů.</p>'+
      d.closures.map((c,i)=>'<div class="note-box"><strong data-no-i18n>'+(c.discipline==='garden'?'Dr. Garden':'Dr. Závlaha')+'</strong> '+(c.closed?'Uzávěrka uložena':(c.history.length?'<p>Od poslední uzávěrky se příjmy změnily.</p>':'')+'<button class="btn" type="button" data-close-index="'+i+'">'+(period===month?'Měsíční uzávěrka':'Denní uzávěrka')+'</button>')+c.history.map(x=>'<p data-no-i18n>'+esc(new Date(x.created).toLocaleString(getLocale())+' · '+x.actor+' · '+ofMoney(x.total))+'</p>').join('')+'</div>').join('');
+    if(d.reconciliation){
+     const {discrepancies,awaiting}=d.reconciliation;
+     const labels={missing:'Chybí podklad EET',fiscal:'Rozdíl po opravách EET',gateway:'Nesoulad s Comgate',refund:'Ověřit vrácení peněz'};
+     const panel=document.createElement('details');
+     panel.open=discrepancies.length>0;
+     panel.innerHTML='<summary class="btn">Kontrola plateb · '+discrepancies.length+'</summary><p>Bez konečného potvrzení EET · '+awaiting+'</p>'+
+      '<p>Porovnání podle uložených stavů. Částky zahrnují celou operaci.</p>'+
+      (discrepancies.length?table(['Zakázka','Důvod','Přijato','Potvrzeno EET','Comgate','Vrácení ke kontrole'],discrepancies.map(r=>'<tr><td data-no-i18n>'+esc(r.title)+'<small>'+esc(r.op)+'</small></td><td>'+r.reasons.map(k=>'<small>'+labels[k]+'</small>').join('')+'</td><td>'+ofMoney(r.total)+'</td><td>'+(r.confirmations?ofMoney(r.net):'—')+'</td><td>'+(r.paid?ofMoney(r.paid):'—')+'</td><td>'+(r.refunds?ofMoney(r.refunds):'—')+'</td></tr>').join('')):'<p>Bez zjištěných rozdílů.</p>');
+     target.prepend(panel);
+    }
     target.querySelector('[data-report-csv]').onclick=async()=>{
      try{
       const data=await db.request(query+'&export=1');if(!valid())return;

@@ -1,4 +1,5 @@
-import {mountComgate} from './comgate-ui.js?v=eet-cash-v3';
+import {addPrintButtons,mountPractice,receiptOptions,receiptChoices} from './receipt-tools.js?v=pay-followup-v1';
+import {mountComgate} from './comgate-ui.js?v=pay-followup-v1';
 // Records money already received; never invokes a card terminal, bank or payment gateway.
 const money=v=>v==null?'—':new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format(v/100);
 const methods={cash:'Hotově',card:'Kartou',bank:'Bankovním převodem',qr:'QR platba na místě',gateway:'Comgate'};
@@ -108,11 +109,22 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
  const render=()=>{
   if(!live())return;
   root.innerHTML=data?jobPaymentsMarkup(data,esc,{canWrite:write(getSession),canManage:manage(getSession)&&data.canManage}):'<p role="status">Načítám platby zakázky…</p>';
+  if(data){
+   for(const b of root.querySelectorAll('[data-payment-pdf]')){
+    const row=data.items[Number(b.dataset.paymentPdf)];
+    addPrintButtons(b.parentElement,receiptLines(data,row,companies[row.discipline]));
+    if(row.mail){
+     const note=document.createElement('small');
+     note.textContent=({pending:'E-mail čeká na odeslání',failed:'E-mail se nepodařilo odeslat',sent:'E-mail odeslán'})[row.mail];
+     b.parentElement.after(note);
+    }
+   }
+  }
   if(data?.comgateMode)mountComgate(root,{job,data,db,esc,signal,live,load});
   for(const button of root.querySelectorAll('[data-payment-pdf],[data-payment-email]'))button.onclick=async()=>{
    if(!live())return;
    const row=data.items[Number(button.dataset.paymentPdf??button.dataset.paymentEmail)];
-   const lines=receiptLines(data,row,getSession()?.installation?.name);
+   const lines=receiptLines(data,row,companies[row.discipline]);
    if(button.hasAttribute('data-payment-email')){
     location.href='mailto:?subject='+encodeURIComponent(lines[0])+'&body='+encodeURIComponent(lines.join('\n'));return;
    }
@@ -164,6 +176,7 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
   const invoices=manage(getSession)&&data.canManage?(data.invoices||[]).filter(r=>r.remainingMinor>0):[],forms=data.forms||[];
   slot.innerHTML='<form class="office-form"><h3>Nová přijatá platba</h3><p>Kombinovanou platbu rozdělte do více řádků. Samotné vystavení faktury zde nezapisujte.</p><label class="field">Datum přijetí'+dateInput(today(),esc)+'</label><label class="field">Pracovní výkaz<select name="formId"><option value="">Bez výkazu</option>'+forms.map(r=>'<option value="'+safeId(r.id,esc)+'" data-no-i18n>'+esc(r.title)+'</option>').join('')+'</select></label><label class="field">Účel platby<select name="purpose"><option value="sale">Úhrada nebo doplatek</option><option value="deposit">Záloha</option>'+(data.depositBalanceMinor>0?'<option value="redeem">Doplatek s čerpáním zálohy</option>':'')+'</select></label>'+(data.depositBalanceMinor>0?'<label class="field" hidden>Čerpat ze zálohy v Kč<input name="redeem" inputmode="decimal" value="'+(data.depositBalanceMinor/100).toFixed(2)+'"></label>':'')+'<div data-job-payment-lines></div><button type="button" class="btn" data-time-now>Nastavit aktuální čas všem částem</button><div class="finance-document-totals" role="status" data-payment-status></div><button class="btn" type="button" data-job-payment-add>Přidat další způsob platby</button><label><input type="checkbox" name="confirmed" required>Potvrzuji skutečné přijetí uvedených plateb.</label><p role="alert" class="office-error"></p><div class="actions"><button type="submit" class="btn primary">Uložit přijaté platby</button><button type="button" class="btn" data-job-payment-cancel>Zrušit</button></div></form>';
   const form=slot.querySelector('form'),list=form.querySelector('[data-job-payment-lines]'),operationId=crypto.randomUUID();let busy=false,sent=null;
+  form.querySelector('[name=confirmed]').closest('label').insertAdjacentHTML('beforebegin',receiptOptions(data));
   function paymentLines(){
    return [...list.children].map(row=>{
     const method=row.querySelector('[data-payment-method]').value,tendered=row.querySelector('[data-payment-tendered]').value.trim();
@@ -223,7 +236,7 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
     if(!form.elements.confirmed.checked||!payments.length||payments.some(p=>p.method==='card'&&!p.terminalId))throw Error('Potvrďte přijetí plateb a u karty vyplňte terminál.');
     const totals=cashierSummary(paymentLines(),data.summary?.remainingMinor);
     if(totals.over&&!confirm('Platba je vyšší než zbývající částka. Opravdu ji chcete uložit?'))return;
-    const payload={operationId,jobId:job.id,payments};
+    const payload={operationId,jobId:job.id,payments,...receiptChoices(form,data)};
     if(form.elements.purpose.value==='deposit')payload.paymentPurpose='deposit';
     if(form.elements.purpose.value==='redeem'){
      payload.redeemMinor=paymentAmountMinor(form.elements.redeem.value);
@@ -257,7 +270,7 @@ export function cashPaymentsMarkup(data,esc,{canWrite=true}={}){
  return '<p class="office-explanation">Hotovost u techniků jsou přijaté peníze zákazníků. Předání firmě je interní přesun a nezvyšuje příjmy.</p><p class="office-explanation">Nepotvrzené předání zůstává v hotovosti technika.</p>'+
  (pending.length?'<section class="finance-attention"><h3>Předání k potvrzení</h3>'+pending.map(({r,i})=>'<article class="note-box"><p><strong>'+money(r.amountMinor)+'</strong> · '+text(r.ownerName,esc)+'</p><p>'+company(r)+' · '+(r.confirmationParty==='technician'?'Čeká na potvrzení technika':'Čeká na převzetí vedením')+'</p><button type="button" class="btn primary" data-cash-confirm="'+i+'">'+(r.confirmationParty==='technician'?'Potvrdit předání':'Potvrdit převzetí')+'</button></article>').join('')+'</section>':'')+
  '<div data-cash-editor></div><h3>Aktuální hotovost u techniků</h3>'+table(['Technik','Firma','Přijatá hotovost','Předáno firmě','Čeká na převzetí','Hotovost u technika','Akce'],balances.map((r,i)=>['<span data-no-i18n data-cash-user="'+esc(r.ownerId)+'" data-cash-discipline="'+esc(r.discipline)+'">'+text(r.ownerName,esc)+'</span>',company(r),money(r.receivedMinor),money(r.confirmedMinor),money(r.pendingMinor),money(r.balanceMinor),canWrite&&r.availableMinor>0?'<button type="button" class="btn small" data-cash-handover="'+i+'">Zapsat předání</button>':'—']),esc)+
- '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Zapsal','Potvrdil','Datum převzetí','Poznámka'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':r.confirmationParty==='technician'?'Čeká na potvrzení technika':'Čeká na převzetí vedením',text(r.createdByName,esc),text(r.confirmedByName,esc),r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc)]),esc);
+ '<h3>Historie předání hotovosti</h3>'+table(['Datum předání','Technik','Firma','Částka','Stav','Zapsal','Potvrdil','Datum převzetí','Poznámka','Potvrzení'],handover.map((r,i)=>[text(timestamp(r.createdAt),esc),text(r.ownerName,esc),company(r),money(r.amountMinor),r.status==='confirmed'?'Předáno firmě':r.confirmationParty==='technician'?'Čeká na potvrzení technika':'Čeká na převzetí vedením',text(r.createdByName,esc),text(r.confirmedByName,esc),r.status==='confirmed'?text(timestamp(r.confirmedAt),esc):'—',text(r.note,esc),r.status==='confirmed'?'<div class="actions" data-handover-slip="'+i+'"></div>':'—']),esc);
 }
 export function terminalPaymentsMarkup(data,esc,{canManage=false}={}){
  const groups=data.groups||[],history=data.history||[];
@@ -287,6 +300,11 @@ export function mountCashAndTerminals(root,{db,getSession,esc,toast=()=>{},getMo
  const paintCash=()=>{
   if(!live()||!cash)return;
   const data={...cash,balances:filterRows(cash.balances),handover:filterRows(cash.handover).sort((a,b)=>Number(b.canConfirm)-Number(a.canConfirm))};cashHost.innerHTML=cashPaymentsMarkup(data,esc,{canWrite:write(getSession)});
+  mountPractice(cashHost);
+  for(const node of cashHost.querySelectorAll('[data-handover-slip]')){
+   const r=data.handover[Number(node.dataset.handoverSlip)];
+   addPrintButtons(node,['Předání hotovosti',companies[r.discipline],r.id,r.ownerName,money(r.amountMinor),'Zapsal: '+r.createdByName,timestamp(r.createdAt),'Potvrdil: '+r.confirmedByName,timestamp(r.confirmedAt)]);
+  }
   if(focusPending){const target=[...cashHost.querySelectorAll('[data-cash-user]')].find(v=>v.dataset.cashUser===focusPending.userId&&(!focusPending.discipline||v.dataset.cashDiscipline===focusPending.discipline));if(target)target.closest('tr')?.scrollIntoView({block:'center'});focusPending=null;}
   cashHost.querySelectorAll('[data-cash-handover]').forEach(b=>b.onclick=()=>cashEditor(data.balances[Number(b.dataset.cashHandover)]));
   cashHost.querySelectorAll('[data-cash-confirm]').forEach(b=>b.onclick=()=>confirmCash(data.handover[Number(b.dataset.cashConfirm)]));
