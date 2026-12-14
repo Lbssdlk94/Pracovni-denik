@@ -328,6 +328,63 @@ async function auditCommit(env, row, summary, h){
   if(!result.meta.changes) h.fail(409,'Tohle potvrzení už není rozpracované. Zadejte příkaz znovu.');
 }
 
+// Fixed GET routes only. Do not retain financial results in chat history or
+// forward names, generated text, or financial data to a language provider.
+function assistantEetQuery(raw,today){
+ const s=foldCzech(raw).replace(/^prosim /,'').replace(/ prosim$/,'');
+ if(/^(?:(?:zkontroluj|ukaz|zobraz|over|jaky je|jak vypada)(?: mi)? )?(?:stav |prehled )?eet(?: 2(?: 0)?)?$/.test(s)||
+    /^(?:(?:ma nekdo|mame|jsou|ukaz|zobraz|vypis)(?: mi)? (?:nejake )?(?:neodeslane|cekajici|nepotvrzene) (?:trzby|platby)(?: v eet)?|kdo ma neodeslane trzby)$/.test(s))return {type:'status'};
+ const custody=s.match(/^kolik (?:penez |hotovosti )?ma ([a-z ]{2,64}?) (?:u sebe|v pokladne|v hotovosti)$/);
+ if(custody||/^(?:ukaz|zobraz|vypis)(?: mi)? (?:pokladny|hotovost u) (?:pracovniku|techniku)$/.test(s))return {type:'custody',person:custody?.[1]};
+ const selected=s.match(/ (?:za )?(20\d\d) (0[1-9]|1[0-2])$/);
+ const last=/ minuly mesic$/.test(s);
+ const month=selected?selected[1]+'-'+selected[2]:last?addDays(today.slice(0,7)+'-01',-1).slice(0,7):today.slice(0,7);
+ const phrase=s.replace(/ (?:za )?(?:tento mesic|minuly mesic|20\d\d (?:0[1-9]|1[0-2]))$/,'');
+ if(/^(?:priprav|ukaz|zobraz|vypis)(?: mi)? (?:mesicni )?(?:prehled|podklady|souhrn)(?: trzeb| eet)? pro ucetni$/.test(phrase))return {type:'accounting',period:month};
+ const day=/\bvcera\b/.test(phrase)?addDays(today,-1):today;
+ const base=phrase.replace(/\b(?:dnes|vcera|dnesni|vcerejsi)\b/g,'').replace(/ +/g,' ').trim();
+ if(phrase!==s&&base!==phrase)return null;
+ const period=phrase===s?day:month;
+ if(/^(?:kolik (?:jsme )?(?:prijali|vybrali|inkasovali) (?:v hotovosti|hotove)|kolik hotovosti jsme prijali)$/.test(base))return {type:'cash',period};
+ if(/^(?:kolik (?:jsme )?(?:prijali|utrzili|vybrali)|(?:ukaz|zobraz|spocitej|jake jsou|jake byly)(?: mi)? (?:prehled trzeb|trzby))$/.test(base))return {type:'sales',period};
+ return null;
+}
+async function assistantEetRead(q,m,h,preview,today){
+ const denied='Tento finanční přehled není ve vaší roli dostupný.';
+ if(!manager(m)||preview!==null||!on(h.features,'finances')||!on(h.features,'jobs')||!h.readVisible)return denied;
+ const route=q.type==='custody'?'cash':q.type==='status'?'eet?month='+today.slice(0,7):'eet-report?period='+q.period;
+ const r=await callJson(()=>h.readVisible('/api/job-payments/'+route));
+ if(!r.ok)return [401,403,404].includes(r.status)?denied:'Finance nelze načíst.';
+ const data=r.data;
+ if(q.type==='status'){
+  const lines=data.profiles.map(p=>[p.discipline==='garden'?'Dr. Garden':'Dr. Závlaha',p.invalid?'Zkontrolujte certifikát a nastavení.':!p.configured?'Certifikát není nastaven.':p.enabled?'Odesílání zapnuto':'Odesílání vypnuto'].join(' · '));
+  return ['EET 2.0',...lines,'Čekající a problémové záznamy ze všech období'+' · '+data.unresolved,
+   today.slice(0,7)+' · '+'Potvrzeno'+' '+(data.stats.ok||0)+' / '+data.stats.n+' · '+'Ke kontrole'+' '+(data.stats.attention||0),
+   'Platby v zařízeních bez připojení zatím nejsou v přehledu.'].join('\n');
+ }
+ if(q.type==='custody'){
+  const owners=new Map();
+  for(const item of data.balances){
+   const name=String(item.ownerName||'').replace(/[\r\n]/g,' ').trim();
+   if(q.person&&!(' '+foldCzech(name)+' ').includes(' '+q.person+' '))continue;
+   const owner=owners.get(item.ownerId)||{name,total:0,pending:0};
+   owner.total+=item.balanceMinor;owner.pending+=item.pendingMinor;owners.set(item.ownerId,owner);
+  }
+  if(!owners.size)return 'Pro tento dotaz nemám žádný záznam o hotovosti.';
+  if(q.person&&owners.size>1)return 'Upřesněte celé jméno pracovníka. Shoduje se více pokladen.';
+  const rows=[...owners.values()].map(o=>o.name+' · '+materialMoney(o.total)+(o.pending?' · '+'Čeká na předání'+' '+materialMoney(o.pending):''));
+  return ['Hotovost u techniků',...rows.slice(0,30),...(rows.length>30?['Celý přehled najdete ve Financích.']:[])].join('\n');
+ }
+ if(!Number.isSafeInteger(data.total)||!data.methods)return 'Finance nelze načíst.';
+ const amount=key=>materialMoney(data.methods[key]??0);
+ if(q.type==='cash')return q.period+' · '+'Přijatá hotovost'+' · '+amount('cash');
+ const summary=[q.period+' · '+'Přijaté platby zakázek'+' · '+materialMoney(data.total),
+  'Hotově'+' · '+amount('cash'),'Kartou'+' · '+amount('card'),'QR'+' · '+amount('qr'),
+  'Bankovním převodem'+' · '+amount('bank'),'Comgate'+' · '+amount('gateway'),
+  ...(data.methods.other?['Ostatní'+' · '+amount('other')]:[])].join('\n');
+ return q.type==='accounting'?{summary,exportMonth:q.period}:summary;
+}
+
 export async function handleAssistant(request, env, ctx, m, h){
   const body = await h.body(request, 2200000);
   if(!body||typeof body!=='object'||Array.isArray(body)) h.fail(400,'Neplatný příkaz.');
@@ -352,6 +409,11 @@ export async function handleAssistant(request, env, ctx, m, h){
   const draftWithoutSend=rawText.match(/^((?:rozpracuj|vytvo[řr]|p[řr]iprav|zalo[žz]|nachystej)\s+(?:mi\s+)?(?:(?:n[aá]vrh|koncept)\s+)?servisn[ií](?:ho)?\s+protokol(?:u)?\s+(?:u|k|pro)\s+[^,;.!?]{2,100}),?\s+(?:ale\s+)?(?:nepos[ií]lej(?:\s+(?:ho|jej))?|bez odesl[aá]n[ií])[.!?]?$/iu);
   const unsentProtocol=draftWithoutSend&&!context?.draftId&&!context?.plan&&!context?.protocol&&!assistantCzechGuard(draftWithoutSend[1])?assistantLanguageDraft(draftWithoutSend[1],today,context):null;
   const draftOnly=unsentProtocol?.intent==='protocol.draft'?unsentProtocol:null;
+  const eetQuery=!context?.draftId&&!context?.plan&&!context?.protocol&&assistantEetQuery(rawText,today);
+  if(eetQuery){
+    const value=await assistantEetRead(eetQuery,m,h,preview,today);
+    return h.json({...reply(mode,value.summary||value,{context,transientRead:true}),...(value.exportMonth?{eetMonth:value.exportMonth}:{})});
+  }
   const guard=draftOnly?null:assistantCzechGuard(rawText);
   const readAfterRefusal=guard?.intent==='assistant.refuse'&&!context?.draftId?assistantCzechReadAfterRefusal(rawText,today,context):null;
   if(guard&&!readAfterRefusal)return h.json(reply(mode,guard.params.reply,{context:{...context,readFocus:null}}));

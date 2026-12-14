@@ -1,7 +1,7 @@
-import {acceptJobHandoff} from './job-handoffs-ui.js?v=eet-dispatch-v2';
+import {acceptJobHandoff} from './job-handoffs-ui.js?v=eet-cash-v3';
 import {dialogHeaderActions} from './dialog.js?v=close-controls-v57';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=eet-dispatch-v2';
+import {getLocale} from './i18n.js?v=eet-cash-v3';
 import {playFeedback} from './feedback-sound.js?v=team-upgrades-v46';
 const bellSVG='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
 export function createNotificationsUI({db,esc,getSession,isOnline,onOpenTarget,toast}){
@@ -43,6 +43,7 @@ export function createNotificationsUI({db,esc,getSession,isOnline,onOpenTarget,t
  function category(n){
   const k=String(n.kind||'');
   if(k==='dispatch_message')return ['dispatch','Dispečink','M4 4h16v12H9l-5 4z'];
+  if(k==='eet_alert')return ['office','EET 2.0','M5 3h14v18l-3-2-4 2-4-2-3 2V3zm3 5h8M8 12h8M8 16h4'];
   if(k==='stock_alert')return ['stock','Sklad','M3 7 12 3l9 4v13H3zM3 7l9 5 9-5M12 12v8'];
   if(/^inquiry_/.test(k))return ['inquiry','Poptávky','M3 5h18v14H3zM3 5l9 8 9-8'];
   if(/^attendance_/.test(k))return ['travel','Docházka','M3 5h12v12H3zM15 9h4l3 4v4h-7M6 17v3m13-3v3'];

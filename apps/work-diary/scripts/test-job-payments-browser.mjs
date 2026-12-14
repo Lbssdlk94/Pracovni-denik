@@ -21,7 +21,7 @@ try{
  await page.waitForTimeout(1700);if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
  await page.evaluate(async()=>{
   const db=await import('/cloud.js?v=eet-dispatch-v2');await db.connect();
-  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=eet-dispatch-v2');
+  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=eet-cash-v3');
   const host=document.createElement('section');host.id='qa-payment-host';host.className='office-detail';const heading=document.createElement('h2');heading.textContent='QA – testovací zakázka (syntetické údaje)';document.body.replaceChildren(heading,host);
   const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
   mountJobPayments(host,{job:{id:'qa-finance'},db,getSession:()=>session,esc,toast:()=>{}});
@@ -43,7 +43,7 @@ try{
  await page.keyboard.press('Enter');
  await page.locator('[data-eet-preview] table').waitFor();
  for(const lang of ['ro-MD','cs']){
- await page.evaluate(async lang=>(await import('/i18n.js?v=eet-dispatch-v2')).setLanguage(lang),lang);
+ await page.evaluate(async lang=>(await import('/i18n.js?v=eet-cash-v3')).setLanguage(lang),lang);
  assert.match(await page.locator('[data-eet-preview]').innerText(),lang==='cs'?/Na místě/:/La fața locului/i);
  for(const width of [320,390,430,768,1440,1920]){await page.setViewportSize({width,height:900});await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);if(width===390||width===1440)await page.screenshot({path:'.qa/web-0.8.6/job-payments-'+width+'.png',fullPage:true});}
  }
@@ -55,11 +55,15 @@ try{
  await page.locator('#qa-payment-host button[type=submit]').click();
  await page.locator('[data-send-local]').waitFor({timeout:5000});
  assert.equal((await call('/api/job-payments?jobId=qa-finance')).items.length,2);
+ await page.goto('about:blank');
  await context.setOffline(false);
- await page.evaluate(async()=>{const db=await import('/cloud.js?v=eet-dispatch-v2');await db.syncPendingChanges();await db.syncPendingChanges();});
+ await page.goto(base);await page.locator('.shell').waitFor();
+ await page.waitForTimeout(1700);
+ await page.evaluate(()=>{const host=document.createElement('section');host.id='qa-payment-host';host.className='office-detail';document.body.replaceChildren(host);});
+ await page.evaluate(async()=>{const db=await import('/cloud.js?v=eet-dispatch-v2');await db.connect();await db.syncPendingChanges();await db.syncPendingChanges();});
  assert.equal((await call('/api/job-payments?jobId=qa-finance')).items.length,3);
  await page.evaluate(async()=>{
-  const db=await import('/cloud.js?v=eet-dispatch-v2'),{createOfficeFinanceUI}=await import('/office-finance-ui.js?v=eet-dispatch-v2');
+  const db=await import('/cloud.js?v=eet-dispatch-v2'),{createOfficeFinanceUI}=await import('/office-finance-ui.js?v=eet-cash-v3');
   const host=document.querySelector('#qa-payment-host'),session=await db.request('/api/me');
   const ui=createOfficeFinanceUI({db,getSession:()=>session,getData:()=>({items:[],report:{}}),getMonth:()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}).slice(0,7),
    esc:v=>String(v??'').replaceAll('<','&lt;'),onPaint:()=>{host.innerHTML=ui.markup();ui.bind(host);}});
@@ -69,7 +73,7 @@ try{
  await page.locator('[data-eet-refresh]').waitFor({timeout:5000});
  assert.equal(await page.locator('[data-eet-action=detail]').count()>0,true);
  for(const lang of ['ro-MD','cs']){
-  await page.evaluate(async lang=>(await import('/i18n.js?v=eet-dispatch-v2')).setLanguage(lang),lang);
+  await page.evaluate(async lang=>(await import('/i18n.js?v=eet-cash-v3')).setLanguage(lang),lang);
   assert.match(await page.locator('[data-eet-panel]').innerText(),lang==='cs'?/Odesílání vypnuto/:/Transmitere dezactivată/);
   for(const width of [320,390,430,768,1440,1920]){
    await page.setViewportSize({width,height:900});await page.waitForTimeout(80);

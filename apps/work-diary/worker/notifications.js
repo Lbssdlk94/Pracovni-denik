@@ -1,3 +1,4 @@
+import {eetProfileInfo} from './eet-service.js';
 import {stockNotificationAccess,runStockAlerts} from './stock.js';
 import {runInquiryReminders} from './inquiries.js';
 import {runAttendanceRules} from './attendance-policy.js';
@@ -26,11 +27,12 @@ const notificationOtherAccess=`EXISTS(SELECT 1 FROM members actor WHERE actor.us
  (n.kind='attendance_request' AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM attendance_corrections c WHERE c.id=n.resource_id)) OR
  (n.kind='vehicle_deadline' AND EXISTS(SELECT 1 FROM vehicles v WHERE v.id=n.resource_id AND v.archived_at IS NULL AND (actor.role IN ('owner','administrator','admin') OR EXISTS(SELECT 1 FROM vehicle_drivers d WHERE d.user_id=actor.user_id AND d.enabled=1 AND d.vehicle_id=v.id)))) OR
  (n.kind='attendance_review' AND EXISTS(SELECT 1 FROM attendance_corrections c WHERE c.id=n.resource_id AND c.user_id=actor.user_id)) OR (n.kind IN ('inquiry_new','inquiry_status','inquiry_reminder') AND actor.role IN ('owner','administrator','admin') AND EXISTS(SELECT 1 FROM inquiry_directory iq WHERE iq.id=n.resource_id AND (n.kind<>'inquiry_reminder' OR (iq.assignee_id IS NULL AND iq.status NOT IN ('converted','rejected','archived') AND COALESCE((SELECT json_extract(value,'$.enabled') FROM settings WHERE key='inquiries:reminders'),1)=1)) AND (NOT EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) OR ((iq.category='irrigation' AND EXISTS(SELECT 1 FROM workspace_organizations o JOIN workspace_organization_policies p ON p.organization_id=o.id WHERE o.discipline='irrigation' AND p.active=1 AND p.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000)) OR (iq.category='garden' AND EXISTS(SELECT 1 FROM workspace_organizations o JOIN workspace_organization_policies p ON p.organization_id=o.id WHERE o.discipline='garden' AND p.active=1 AND p.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000)) OR (iq.category='both' AND EXISTS(SELECT 1 FROM workspace_organizations o JOIN workspace_organization_policies p ON p.organization_id=o.id WHERE o.discipline='irrigation' AND p.active=1 AND p.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000) AND EXISTS(SELECT 1 FROM workspace_organizations o2 JOIN workspace_organization_policies p2 ON p2.organization_id=o2.id WHERE o2.discipline='garden' AND p2.active=1 AND p2.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000))))))))`;
-const notificationAccess=`CASE WHEN n.kind='stock_alert' THEN EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=n.user_id AND ${stockNotificationAccess}) ELSE (${notificationOtherAccess}) END`;
-const notificationLegacyFeatureGate=`(n.kind<>'job_handoff' OR COALESCE((SELECT json_extract(value,'$.jobHandoffs') FROM settings WHERE key='features'),1)=1) AND (n.kind<>'job_reminder' OR COALESCE((SELECT json_extract(value,'$.enabled') FROM settings WHERE key='material-reminders'),1)=1) AND (n.kind<>'job_material' OR COALESCE((SELECT json_extract(value,'$.subscriptions') FROM settings WHERE key='features'),1)=1) AND COALESCE((SELECT json_extract(value,'$.notifications') FROM settings WHERE key='features'),1)=1 AND ((n.kind='dispatch_message') OR (n.kind LIKE 'job_%' AND COALESCE((SELECT json_extract(value,'$.jobs') FROM settings WHERE key='features'),1)=1) OR (n.kind LIKE 'attendance_%' AND COALESCE((SELECT json_extract(value,'$.attendance') FROM settings WHERE key='features'),1)=1) OR n.kind='vehicle_deadline' OR (n.kind='stock_alert' AND COALESCE((SELECT json_extract(value,'$.materials') FROM settings WHERE key='features'),1)=1) OR n.kind IN ('inquiry_new','inquiry_status','inquiry_reminder'))`;
-const notificationBaseFeatureGate=`(n.kind NOT IN ('job_time_request','job_time_review','job_break_reminder') OR CASE WHEN EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) THEN EXISTS(SELECT 1 FROM jobs j JOIN workspace_organizations o ON o.discipline=j.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE j.id=n.resource_id AND json_extract(wp.features,'$.attendance')=1) ELSE COALESCE((SELECT json_extract(value,'$.attendance') FROM settings WHERE key='features'),1)=1 END) AND (CASE WHEN n.kind='dispatch_message' AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) THEN EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN workspace_organizations o ON o.discipline=c.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE msg.id=n.resource_id AND wp.active=1 AND wp.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND json_extract(wp.features,'$.dispatch')=1 AND json_extract(wp.features,'$.notifications')=1) WHEN EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND n.kind LIKE 'job_%' THEN EXISTS(SELECT 1 FROM jobs j JOIN workspace_organizations o ON o.discipline=j.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE j.id=n.resource_id AND wp.active=1 AND wp.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND json_extract(wp.features,'$.jobs')=1 AND json_extract(wp.features,'$.notifications')=1 AND (n.kind<>'job_handoff' OR json_extract(wp.features,'$.jobHandoffs')=1) AND (n.kind<>'job_material' OR json_extract(wp.features,'$.subscriptions')=1) AND (n.kind<>'job_reminder' OR COALESCE((SELECT json_extract(value,'$.enabled') FROM settings WHERE key=CASE WHEN o.installation_id=(SELECT instance_id FROM installation_state WHERE singleton='primary') THEN 'material-reminders' ELSE 'workspace:'||o.id||':material-reminders' END),1)=1)) ELSE (${notificationLegacyFeatureGate}) END)`;
-const notificationPreferenceGate="((n.kind='dispatch_message') OR (n.kind LIKE 'job_%' AND COALESCE(p.jobs,1)=1) OR (n.kind LIKE 'attendance_%' AND COALESCE(p.attendance,1)=1) OR (n.kind='vehicle_deadline' AND COALESCE(p.jobs,1)=1) OR n.kind='stock_alert' OR n.kind IN ('inquiry_new','inquiry_status','inquiry_reminder'))";
-const notificationGate=features=>notificationBaseFeatureGate+(!featureEnabled('fleetAlerts',features)?" AND n.kind<>'vehicle_deadline'":(!featureEnabled('fleetStk',features)?" AND NOT(n.kind='vehicle_deadline' AND n.title LIKE 'STK · %')":'')+(!featureEnabled('fleetVignette',features)?" AND NOT(n.kind='vehicle_deadline' AND n.title LIKE 'Dálniční známka · %')":''));
+const notificationEetAccess=`EXISTS(SELECT 1 FROM members actor JOIN (SELECT 'garden' discipline UNION ALL SELECT 'irrigation') scope ON scope.discipline=n.resource_id WHERE actor.user_id=n.user_id AND actor.role IN ('owner','administrator','admin') AND ${workspaceDisciplineSql('scope.discipline','actor','finances')})`;
+const notificationAccess=`CASE WHEN n.kind='eet_alert' THEN ${notificationEetAccess} WHEN n.kind='stock_alert' THEN EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=n.user_id AND ${stockNotificationAccess}) ELSE (${notificationOtherAccess}) END`;
+const notificationLegacyFeatureGate=`(n.kind<>'job_handoff' OR COALESCE((SELECT json_extract(value,'$.jobHandoffs') FROM settings WHERE key='features'),1)=1) AND (n.kind<>'job_reminder' OR COALESCE((SELECT json_extract(value,'$.enabled') FROM settings WHERE key='material-reminders'),1)=1) AND (n.kind<>'job_material' OR COALESCE((SELECT json_extract(value,'$.subscriptions') FROM settings WHERE key='features'),1)=1) AND COALESCE((SELECT json_extract(value,'$.notifications') FROM settings WHERE key='features'),1)=1 AND ((n.kind='eet_alert' AND COALESCE((SELECT json_extract(value,'$.finances') FROM settings WHERE key='features'),1)=1) OR (n.kind='dispatch_message') OR (n.kind LIKE 'job_%' AND COALESCE((SELECT json_extract(value,'$.jobs') FROM settings WHERE key='features'),1)=1) OR (n.kind LIKE 'attendance_%' AND COALESCE((SELECT json_extract(value,'$.attendance') FROM settings WHERE key='features'),1)=1) OR n.kind='vehicle_deadline' OR (n.kind='stock_alert' AND COALESCE((SELECT json_extract(value,'$.materials') FROM settings WHERE key='features'),1)=1) OR n.kind IN ('inquiry_new','inquiry_status','inquiry_reminder'))`;
+const notificationBaseFeatureGate=`(n.kind NOT IN ('job_time_request','job_time_review','job_break_reminder') OR CASE WHEN EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) THEN EXISTS(SELECT 1 FROM jobs j JOIN workspace_organizations o ON o.discipline=j.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE j.id=n.resource_id AND json_extract(wp.features,'$.attendance')=1) ELSE COALESCE((SELECT json_extract(value,'$.attendance') FROM settings WHERE key='features'),1)=1 END) AND (CASE WHEN n.kind='eet_alert' AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) THEN EXISTS(SELECT 1 FROM workspace_organizations o JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE o.discipline=n.resource_id AND wp.active=1 AND wp.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND json_extract(wp.features,'$.finances')=1 AND json_extract(wp.features,'$.notifications')=1) WHEN n.kind='dispatch_message' AND EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) THEN EXISTS(SELECT 1 FROM dispatch_messages msg JOIN dispatch_conversations c ON c.id=msg.conversation_id JOIN workspace_organizations o ON o.discipline=c.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE msg.id=n.resource_id AND wp.active=1 AND wp.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND json_extract(wp.features,'$.dispatch')=1 AND json_extract(wp.features,'$.notifications')=1) WHEN EXISTS(SELECT 1 FROM workspaces WHERE state IN ('active','read_only')) AND n.kind LIKE 'job_%' THEN EXISTS(SELECT 1 FROM jobs j JOIN workspace_organizations o ON o.discipline=j.discipline JOIN workspace_organization_policies wp ON wp.organization_id=o.id WHERE j.id=n.resource_id AND wp.active=1 AND wp.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000 AND json_extract(wp.features,'$.jobs')=1 AND json_extract(wp.features,'$.notifications')=1 AND (n.kind<>'job_handoff' OR json_extract(wp.features,'$.jobHandoffs')=1) AND (n.kind<>'job_material' OR json_extract(wp.features,'$.subscriptions')=1) AND (n.kind<>'job_reminder' OR COALESCE((SELECT json_extract(value,'$.enabled') FROM settings WHERE key=CASE WHEN o.installation_id=(SELECT instance_id FROM installation_state WHERE singleton='primary') THEN 'material-reminders' ELSE 'workspace:'||o.id||':material-reminders' END),1)=1)) ELSE (${notificationLegacyFeatureGate}) END)`;
+const notificationPreferenceGate="((n.kind='eet_alert' AND COALESCE(p.jobs,1)=1) OR (n.kind='dispatch_message') OR (n.kind LIKE 'job_%' AND COALESCE(p.jobs,1)=1) OR (n.kind LIKE 'attendance_%' AND COALESCE(p.attendance,1)=1) OR (n.kind='vehicle_deadline' AND COALESCE(p.jobs,1)=1) OR n.kind='stock_alert' OR n.kind IN ('inquiry_new','inquiry_status','inquiry_reminder'))";
+const notificationGate=features=>notificationBaseFeatureGate+(features.finances===false?" AND n.kind<>'eet_alert'":'')+(!featureEnabled('fleetAlerts',features)?" AND n.kind<>'vehicle_deadline'":(!featureEnabled('fleetStk',features)?" AND NOT(n.kind='vehicle_deadline' AND n.title LIKE 'STK · %')":'')+(!featureEnabled('fleetVignette',features)?" AND NOT(n.kind='vehicle_deadline' AND n.title LIKE 'Dálniční známka · %')":''));
 const pushKeys=env=>env.WEB_PUSH_PUBLIC_KEY&&env.WEB_PUSH_PRIVATE_KEY&&/^https:\/\//.test(env.PUBLIC_APP_URL||'')?{publicKey:env.WEB_PUSH_PUBLIC_KEY,privateKey:env.WEB_PUSH_PRIVATE_KEY,subject:env.PUBLIC_APP_URL}:null;
 const notificationRows=(db,sql,...args)=>db.prepare(sql).bind(...args).all().then(r=>r.results);
 const notificationRun=(db,sql,...args)=>db.prepare(sql).bind(...args).run();
@@ -47,18 +49,64 @@ export async function runJobBreakReminders(env,{now=Date.now()}={}){
  WHERE ${notificationAccess} AND ${notificationGate(flags)} AND ${notificationPreferenceGate}`).bind(now,now-30*60000,scope,scope).run();
  return {created:result.meta.changes};
 }
+// One alert per team, severity and incident. No payment, customer or employee
+// identifiers are exposed in a push preview. Recheck scope on inbox/delivery.
+export async function runEetAlerts(env,now=Date.now(),profile=eetProfileInfo){
+ if(env._workspaceLicenseActive===false||await workspaceTransferFrozen(env))return;
+ const flags=(await tenantFeaturePolicy(env,normalizeFeatures(JSON.parse((await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(workspacePreferenceKey(env,'features')).first())?.value||'{}')))).features;
+ if(flags.finances===false||flags.notifications===false)return;
+ for(const discipline of ['garden','irrigation']){
+  if(env.WORKSPACE_ORGANIZATION_DISCIPLINE&&env.WORKSPACE_ORGANIZATION_DISCIPLINE!==discipline)continue;
+  const status=await profile(env,discipline),company=discipline==='garden'?'Dr. Garden':'Dr. Závlaha';
+  const add=async(key,title,body)=>{
+   await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at)
+     SELECT lower(hex(randomblob(16))),?,n.user_id,n.kind,n.resource_id,?,?,?
+     FROM (SELECT user_id,'eet_alert' kind,? resource_id FROM members) n
+     LEFT JOIN notification_preferences p ON p.user_id=n.user_id
+     WHERE ${notificationEetAccess} AND ${notificationPreferenceGate}`)
+    .bind('eet:'+discipline+':'+key,title,company+' · '+body,now,discipline).run();
+  };
+  if(status.invalid)await add('invalid:'+Math.floor(now/86400000),'Neplatný certifikát EET','Zkontrolujte certifikát a nastavení.');
+  if(status.expires){
+   const days=Math.ceil((status.expires-now)/86400000);
+   const limit=[1,7,30].find(d=>days<=d);
+   if(limit)await add('expiry:'+status.expires+':'+limit,'Končí platnost certifikátu EET',new Date(status.expires).toLocaleDateString('cs-CZ',{timeZone:'Europe/Prague'}));
+  }
+  const problem=await env.DB.prepare(`SELECT count(*) n,min(o.created_at) oldest,
+    max(CASE WHEN d.state='blocked' THEN 1 ELSE 0 END) blocked
+    FROM eet_outbox o LEFT JOIN eet_submissions d ON d.op=o.operation_id
+    WHERE o.discipline=? AND (d.state='blocked' OR (d.state IN ('retry','sending','pending') AND d.created<=?)
+    OR (d.seq IS NULL AND o.state='review' AND ?=1 AND o.created_at<=?))`).bind(discipline,now-300000,+!!status.enabled,now-300000).first();
+  if(problem.n){
+   const hours=Math.floor((now-problem.oldest)/3600000);
+   const level=hours>=44?44:hours>=24?24:hours>=12?12:0;
+   // Escalate from first detection, then at 12, 24 and 44 hours.
+   const last=await env.DB.prepare("SELECT event_key FROM notifications WHERE kind='eet_alert' AND resource_id=? AND (event_key LIKE ? OR event_key LIKE ?) ORDER BY created_at DESC LIMIT 1").bind(discipline,'eet:'+discipline+':wait:%','eet:'+discipline+':ok:%').first();
+   const incident=last?.event_key.includes(':wait:')?last.event_key.split(':')[3]:String(now);
+   await add('wait:'+incident+':'+level+':'+problem.blocked,problem.blocked?'EET odmítlo tržbu':'EET čeká na vyřízení',String(problem.n)+' · '+hours+' h');
+  }else{
+   const last=await env.DB.prepare("SELECT event_key FROM notifications WHERE kind='eet_alert' AND resource_id=? AND (event_key LIKE ? OR event_key LIKE ?) ORDER BY created_at DESC LIMIT 1").bind(discipline,'eet:'+discipline+':wait:%','eet:'+discipline+':ok:%').first();
+   if(last?.event_key.includes(':wait:')&&status.enabled){
+    const waiting=await env.DB.prepare("SELECT 1 FROM eet_outbox o LEFT JOIN eet_submissions d ON d.op=o.operation_id WHERE o.discipline=? AND (d.state<>'confirmed' OR (d.seq IS NULL AND o.state='review')) LIMIT 1").bind(discipline).first();
+    if(!waiting)await add('ok:'+last.event_key.split(':')[3],'Fronta EET je vyřízená','Zkontrolujte potvrzení ve Financích.');
+   }
+  }
+ }
+}
+
 export async function runScheduledBreakReminders(env){
  if(await workspaceTransferFrozen(env)||await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first())return;
  if(!(await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first()))await dispatchScheduledMessages(env);
  await runInquiryReminders(env);
  await runStockAlerts(env);
- for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await dispatchNotifications(context);}
+ for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await runEetAlerts(context).catch(e=>console.warn('eet_alert_error',e.name));await dispatchNotifications(context);}
 }
 // Lock-screen previews are enabled by default; an explicit account opt-out stays in force. Never
 // forward free-form notification bodies, job titles, notes, financial values,
 // addresses, coordinates, telephone numbers, email addresses or resource IDs.
 const pushPreviewPreferenceKey=userId=>'push-preview:'+userId;
 const pushPreviewLabels={
+ eet_alert:'Kontrola EET ve Financích',
  job_assigned:'Přiřazená zakázka',
  job_reminder:'Kontrola materiálu před realizací',
  job_handoff:'Převzetí zakázky',
@@ -147,6 +195,7 @@ export async function dispatchNotifications(env){if(env.PLATFORM_CONTROL_URL){co
 // independently recheck access before showing any details.
 function notificationTarget(row){
  const kind=row.kind,id=row.resource_id;
+ if(kind==='eet_alert')return {page:'office',filter:'eet',discipline:id};
  if(kind==='dispatch_message')return {page:'dispatch',recordId:id};
  if(kind==='job_status'&&row.event_key?.startsWith('billed-time:'+id+':')){const recordId=row.event_key.split(':')[2];if(/^[-a-zA-Z0-9_]{1,100}$/.test(recordId))return {page:'jobs',jobId:id,filter:'forms',recordId};}
  if(kind.startsWith('job_'))return {page:'jobs',jobId:id};

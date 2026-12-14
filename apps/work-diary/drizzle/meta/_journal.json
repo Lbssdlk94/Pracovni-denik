@@ -666,6 +666,13 @@
       "when": 1797271601476,
       "tag": "0094_eet_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "6",
+      "when": 1797279000000,
+      "tag": "0095_eet_extended",
+      "breakpoints": true
     }
   ]
 }

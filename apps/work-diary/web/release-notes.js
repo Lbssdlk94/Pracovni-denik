@@ -1,7 +1,7 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={"id": "eet-dispatch-v2", "date": "14. 12. 2026", "items": [{"title": "Přehled EET", "text": "Ve Financích uvidíte stav tržeb, potvrzení a platnost certifikátů."}, {"title": "Platby bez připojení", "text": "Neodeslaná platba zůstane v zařízení do synchronizace."}, {"title": "Opravy tržeb", "text": "Při aktivní evidenci lze připravit storno a opravu potvrzené tržby."}]};
+export const CURRENT_RELEASE={"id": "eet-cash-v3", "date": "14. 12. 2026", "items": [{"title": "Mobilní pokladna", "text": "Platby lze rozdělit, odečíst zálohu a vytvořit PDF účtenku."}, {"title": "Uzávěrky a opravy", "text": "Ve Financích najdete přehled pokladen, částečná storna a export pro účetní."}, {"title": "Kontrola EET", "text": "Průvodce ukáže stav pokladen a certifikátů. Na problémy upozorní zvoneček."}, {"title": "Platby přes Comgate", "text": "Po nastavení brány lze zákazníkovi nabídnout odkaz nebo QR kód."}]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}
 export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)},release=CURRENT_RELEASE}){

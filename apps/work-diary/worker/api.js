@@ -1,3 +1,4 @@
+import {comgateWebhook} from './comgate.js';
 import {handlePricing} from './pricing.js';
 import {handleStock} from './stock.js';
 import {handleGoogleContacts} from './google-contacts.js';
@@ -254,6 +255,11 @@ async function workspaceRawApi(request,env,ctx,observation,rootEnv){
     // Request-local only: no shared cache of another account or discipline.
     let featuresMemo;const featureSettingsOnce=()=>featuresMemo??=featureSettings(env);
     denyRolePreviewMutation(request,fail);
+    if(path==='/api/comgate/notify'&&method==='POST'){
+     await assertInstallation(env);
+     if(await workspaceTransferFrozen(env)||await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first())return new Response(null,{status:503});
+     return await comgateWebhook(request,env);
+    }
     if(!['GET','HEAD'].includes(method))mutationAllowed(request);
     if(await workspaceTransferFrozen(env))return json({error:'Probíhá bezpečné propojení adresářů. Rozepsané změny ponechte v zařízení a zkuste to po chvíli.',code:'workspace_transfer_frozen'},503);
     if(path==='/api/workspace/recovery-key'&&method==='GET'){await assertInstallation(env);return json({recovery:await workspaceRecoveryPublicInfo(env)});}

@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=eet-dispatch-v2';
+import {getLocale} from './i18n.js?v=eet-cash-v3';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {pragueToday,jobDayLabel} from './job-schedule.js?v=audit-v0917';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';

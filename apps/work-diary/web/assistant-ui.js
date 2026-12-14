@@ -1,6 +1,6 @@
 import {assistantOperationalCommand} from './assistant-intent.js?v=release-v093';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
-import {getLocale} from './i18n.js?v=eet-dispatch-v2';
+import {getLocale} from './i18n.js?v=eet-cash-v3';
 import {interpretAssistant} from './assistant-commands.js?v=release-v093';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=release-v093';
 import {peekCachedJobs} from './cloud.js?v=eet-dispatch-v2';
@@ -295,6 +295,22 @@ function render(host, session, paint, api){
   host.querySelector('[data-model-download]')?.addEventListener('click', ()=>localMinistral().start());
   host.querySelector('[data-model-cancel]')?.addEventListener('click', ()=>localMinistral().cancel());
   host.querySelector('[data-model-delete]')?.addEventListener('click', ()=>{if(confirm('Smazat Ministral 3B z prohlížeče?')) localMinistral().remove();});
+  host.querySelectorAll('[data-assistant-eet]').forEach(button=>button.onclick=async()=>{
+    const month=button.dataset.assistantEet;
+    const live=()=>button.isConnected&&scopeOf(api.getSession())===scopeOf(session)&&api.getSession()?.user?.id===session.user.id&&!api.getSession()?.rolePreview?.active;
+    if(!live()||!/^20\d\d-(0[1-9]|1[0-2])$/.test(month))return;
+    button.disabled=true;
+    try{
+      const data=await api.db.request('/api/job-payments/eet-report?period='+month+'&export=1');
+      if(!live())return;
+      if(typeof data.csv!=='string')throw Error('Finance nelze načíst.');
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}));
+      link.download='EET-'+month+'.csv';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }catch(error){if(live())button.nextElementSibling.textContent=error.message;}
+    finally{button.disabled=false;}
+  });
   host.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>ask(button.dataset.quick, api, paint));
   host.querySelectorAll('[data-fill]').forEach(button=>button.onclick=()=>{const field=host.querySelector('textarea');if(!field)return;field.value=button.dataset.fill;field.focus();const live=current();if(live)live.draft=field.value;});
   host.querySelectorAll('[data-open-type]').forEach(button=>button.onclick=()=>{
@@ -779,7 +795,8 @@ function welcomeBlock(name, tiles){
 function bubble(item, liveConcept){
   if(item.role==='user') return `<div class="assistant-row mine"><div class="assistant-user">${esc(item.text)}<time>${esc(clock(item.at))}</time></div><span class="assistant-avatar" aria-hidden="true">${personIcon()}</span></div>`;
   const cards = (item.cards||[]).map(card=>cardView(card)).join('');
-  const suggestions = (item.suggestions||[]).map(text=>`<button type="button" data-quick="${esc(text)}">${esc(suggestionLabel(text))}</button>`).join('');
+  const csv=item.transientRead&&/^20\d\d-(0[1-9]|1[0-2])$/.test(item.eetMonth)?`<button type="button" data-assistant-eet="${item.eetMonth}">Export pro účetní (CSV)</button><span role="alert"></span>`:'';
+  const suggestions = csv+(item.suggestions||[]).map(text=>`<button type="button" data-quick="${esc(text)}">${esc(suggestionLabel(text))}</button>`).join('');
   const concept = liveConcept ? inlineConcept(current()) : '';
   const confirmLabel = item.concept?.kind==='protocol'?'Uložit':item.confirm?.title==='Pokračovat v importu'?'Pokračovat v importu':'Potvrdit a vytvořit';
   const confirm = !liveConcept && item.confirm?`<div class="assistant-confirm"><p>${esc(item.confirm.detail||item.text)}</p><div><button type="button" class="yes" data-confirm="${esc(item.confirm.id)}">${confirmLabel}</button><button type="button" data-cancel="${esc(item.confirm.id)}">Zahodit</button></div></div>`:'';
@@ -972,7 +989,7 @@ async function ask(text, api, paint, confirmId, cancelId, file, concept){
     // The server explicitly identifies invalidated proposals after a revision.
     const invalidated=data.context?.invalidatedPendingId;
     if(invalidated)for(const item of thread.items||[])if(item.confirm?.id===invalidated)delete item.confirm;
-    push(session,'assistant', reply, {transientRead:data.transientRead===true,confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||(!confirmId&&!cancelId?data.context?.pendingId:null)||null}});
+    push(session,'assistant', reply, {transientRead:data.transientRead===true,eetMonth:data.eetMonth,confirm:data.parts?.length?null:data.confirm||null, suggestions:[...(data.suggestions||[]),...(data.hasMore?['Další']:[])], cards:data.cards||[], concept:data.concept||null, context:{...(data.context||thread.context),page:thread.context.page,lastText:thread.context.lastText,pendingId:data.confirm?.id||(!confirmId&&!cancelId?data.context?.pendingId:null)||null}});
     for(const part of data.parts||[])push(session,'assistant',part.reply||'',{confirm:part.confirm||null,cards:part.cards||[],context:thread.context});
     if(cancelId){discardConcept(current(),cancelId); persist(session);}
     else if(data.concept) adoptConcept(current(), data.concept);

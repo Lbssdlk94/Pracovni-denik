@@ -1,5 +1,8 @@
+import {comgateMode,handleComgate} from './comgate.js';
+import {eetReport} from './eet-report.js';
+import {handleEetSettings} from './eet-settings.js';
 import {eetAuto,eetPanel,runEet} from './eet-service.js';
-import {eetDrafts,eetHoldStatement} from './eet-draft.js';
+import {eetDrafts,eetHoldStatement,eetAdvance,eetBalance} from './eet-draft.js';
 import {officeOne,officeAll,officeManager,officeScope,officeDiscipline,officeJob,officeDate,officeToday,officeMoney} from './team-office.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {subHash} from './subscriptions.js';
@@ -16,6 +19,10 @@ const ownerName=r=>r.owner_name||r.owner_id;
 // civil time explicitly, including the missing/repeated hour at DST changes.
 function paymentContext(p,date,fail){
  const result={};
+ if(p.method==='qr'){
+  if(p.contactMode!=null&&p.contactMode!=='onsite')fail(400,'Neplatný způsob kontaktu při platbě.');
+  result.contactMode='onsite';
+ }
  if(p.contactMode!=null){
   if(p.method==='cash'||!['onsite','remote'].includes(p.contactMode))fail(400,'Neplatný způsob kontaktu při platbě.');
   result.contactMode=p.contactMode;
@@ -35,7 +42,7 @@ function paymentContext(p,date,fail){
 function eetPreparation(d){
  return {mode:'preview',contact:d.method==='cash'?'cash':d.contactMode||'unknown',time:d.paymentTime||null};
 }
-const paymentDTO=(r,manager)=>{const d=data(r);return {id:r.id,jobId:r.job_id,discipline:r.discipline,ownerId:r.owner_id,ownerName:ownerName(r),amountMinor:d.amountMinor,method:d.method,terminalId:d.terminalId||null,date:d.date,receivedAt:d.receivedAt,...(manager?{eet:eetPreparation(d)}:{}),formId:d.formId||null,financeId:d.financeId||null};};
+const paymentDTO=(r,manager)=>{const d=data(r);return {id:r.id,operationId:r.operation_id,paymentTime:d.paymentTime||null,purpose:d.depositMinor?'deposit':d.redeemMinor?'settlement':null,redeemMinor:d.redeemMinor||0,jobId:r.job_id,discipline:r.discipline,ownerId:r.owner_id,ownerName:ownerName(r),amountMinor:d.amountMinor,method:d.method,terminalId:d.terminalId||null,date:d.date,receivedAt:d.receivedAt,...(manager?{eet:eetPreparation(d)}:{}),formId:d.formId||null,financeId:d.financeId||null};};
 // A technician hands over their own cash; a manager may record receipt on their behalf.
 // The opposite party, never the author, confirms. This also covers legacy pending records.
 const mayConfirmCash=(m,r)=>r.status==='pending'&&r.created_by!==m.user_id&&(r.created_by===r.owner_id?officeManager(m):r.owner_id===m.user_id);
@@ -96,7 +103,7 @@ async function jobView(env,m,job,fail){
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows).map(d=>({...d,queueState:states.get(d.operationId)||null}))}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {depositBalanceMinor:await eetBalance(env,job),comgateMode:comgateMode(env,job.discipline),job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows).map(d=>({...d,queueState:states.get(d.operationId)||null}))}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);
@@ -117,12 +124,13 @@ async function savePayments(request,env,m,h){
  if((b.paymentActor&&b.paymentActor!==m.user_id)||(b.paymentInstallation&&b.paymentInstallation!==env.INSTALLATION_ID))fail(403,'Oprávnění se změnila. Obnovte přístup.');
  if(!Array.isArray(b.payments)||!b.payments.length||b.payments.length>12)fail(400,'Zadejte jednu až dvanáct dílčích plateb.');
  const payload={jobId:job.id,payments:b.payments.map(input=>{
-  const p=bodyObject(input,fail);if(!['cash','card','bank'].includes(p.method))fail(400,'Vyberte skutečně přijatou platbu.');
+  const p=bodyObject(input,fail);if(!['cash','card','bank','qr'].includes(p.method))fail(400,'Vyberte skutečně přijatou platbu.');
   if(p.method==='bank'&&!manager)fail(403,'Bankovní úhradu eviduje vedení.');
   const amountMinor=positiveMinor(p.amountMinor,fail),date=ensureDate(p.date,fail),terminal=p.method==='card'?terminalId(p.terminalId,cleanText,fail):null,formId=p.formId?validId(p.formId):null,invoiceId=p.invoiceId?validId(p.invoiceId):null;
   if(invoiceId&&!manager)fail(403,'Úhradu faktury přiřazuje správce.');
   return {method:p.method,amountMinor,date,terminalId:terminal,formId,invoiceId,...paymentContext(p,date,fail)};
  })};
+ const advance=await eetAdvance(env,job,b,payload,fail);
  const hash=await subHash(JSON.stringify(payload));
  if(await actionReplay(env,m,op,'payment',hash,fail))return json({...await jobView(env,m,job,fail),replayed:true});
  const forms=await formsForJob(env,job.id),invoiceRows=new Map(),predicates=[liveRole,liveJob,availableDiscipline],args=[m.user_id,m.role,job.id,job.discipline,m.user_id,job.discipline],stmts=[],now=Date.now();
@@ -135,7 +143,7 @@ async function savePayments(request,env,m,h){
    if(!entry){const scope=officeScope(m),bill=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.job_id=? AND r.discipline=? AND r.kind='bill' AND r.status='open' AND json_extract(r.data,'$.direction')='income' AND "+scope.sql,p.invoiceId,job.id,job.discipline,...scope.args);if(!bill)fail(404,'Otevřená pohledávka nepatří k této zakázce.');entry={bill,before:data(bill),sum:0};invoiceRows.set(p.invoiceId,entry);}
    entry.sum+=p.amountMinor;if(entry.sum>entry.before.amountMinor-entry.before.paidMinor)fail(400,'Úhrada převyšuje zbývající částku faktury.');
   }
-  const paymentId='jobpay-'+op+'-'+idx,entry={title:'Úhrada zakázky: '+job.title,direction:'income',amountMinor:p.amountMinor,date:p.date,category:'services',jobPayment:true,method:p.method,terminalId:p.terminalId,receivedAt:now,...(p.paymentTime?{paymentTime:p.paymentTime,paidAt:p.paidAt}:{}),...(p.contactMode?{contactMode:p.contactMode}:{}),formId:p.formId,...p.invoiceId?{financeId:p.invoiceId}:{}};
+  const paymentId='jobpay-'+op+'-'+idx,entry={...advance.line(idx),title:'Úhrada zakázky: '+job.title,direction:'income',amountMinor:p.amountMinor,date:p.date,category:'services',jobPayment:true,method:p.method,terminalId:p.terminalId,receivedAt:now,...(p.paymentTime?{paymentTime:p.paymentTime,paidAt:p.paidAt}:{}),...(p.contactMode?{contactMode:p.contactMode}:{}),formId:p.formId,...p.invoiceId?{financeId:p.invoiceId}:{}};
   outboxRows.push({id:paymentId,operation_id:'jobpay-'+op,job_id:job.id,discipline:job.discipline,kind:'money',status:'paid',data:JSON.stringify(entry)});
   stmts.push(env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) VALUES(?,'money',?,?,?,'paid',?,1,?,?,?,?)").bind(paymentId,m.user_id,job.discipline,job.id,JSON.stringify(entry),now,now,m.user_id,'jobpay-'+op));
   stmts.push(env.DB.prepare("INSERT INTO office_events(id,record_id,actor_id,action,at,after_data) VALUES(?,?,?,'job_payment',?,?)").bind('jobpay-'+op+'-'+idx,paymentId,m.user_id,now,JSON.stringify({status:'paid',data:entry})));
@@ -146,6 +154,7 @@ async function savePayments(request,env,m,h){
   stmts.push(env.DB.prepare('UPDATE office_finance SET data=?,status=?,version=version+1,updated_at=?,operation_id=? WHERE id=? AND version=?').bind(JSON.stringify(next),status,now,'jobpay-'+op,id,item.bill.version));
   stmts.push(env.DB.prepare("INSERT INTO office_finance_events(id,record_id,actor_id,action,before_data,after_data,at) VALUES(?,?,?,'pay',?,?,?)").bind('jobpay-'+op+'-'+id,id,m.user_id,JSON.stringify({status:item.bill.status,data:item.before}),JSON.stringify({status,data:next}),now));
  }
+ stmts.push(...advance.statements(op,now));
  const [draft]=eetDrafts(outboxRows);
  stmts.push(eetHoldStatement(env.DB,op,job,now,outboxRows));
  const dispatch=eetAuto(env,op,job.discipline,draft,m.user_id,now);
@@ -208,6 +217,9 @@ export async function handleJobPayments(request,env,m,h){
  const {fail,json,validId}=h,url=new URL(request.url),path=url.pathname,method=request.method;
  if(request.headers.get('x-work-diary-preview-role')||!jobPaymentRoles.includes(m.role))fail(403,'Platby nejsou v této roli dostupné.');
  await readActor(env,m,fail);
+ if(path==='/api/job-payments/eet-report')return eetReport(request,env,m,h);
+ if(path==='/api/job-payments/eet/settings')return handleEetSettings(request,env,m,h);
+ if(path==='/api/job-payments/comgate'&&method==='POST')return handleComgate(request,env,m,h,await scopedJob(env,m,validId(url.searchParams.get('jobId')),fail));
  if(path==='/api/job-payments/eet')return eetPanel(request,env,m,h);
  if(path==='/api/job-payments'&&method==='GET')return json(await jobView(env,m,await scopedJob(env,m,validId(url.searchParams.get('jobId')),fail),fail));
  if(path==='/api/job-payments'&&method==='POST')return savePayments(request,env,m,h);
