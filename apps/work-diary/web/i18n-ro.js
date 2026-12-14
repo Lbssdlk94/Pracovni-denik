@@ -10293,4 +10293,9 @@ export const ROMANIAN_CATALOG={
 "Odpojit jednotku":"Desprinde unitatea",
 "Odpojit jednotku od zakázky?":"Desprindeți unitatea de lucrare?",
 "Mapa zobrazených jednotek":"Harta unităților afișate",
+
+"Poslední servis":"Ultima intervenție de service",
+"Poslední zazimování":"Ultima pregătire pentru iarnă",
+"Poslední jarní spuštění":"Ultima pornire de primăvară",
+"Nedoloženo":"Fără dovadă",
 };

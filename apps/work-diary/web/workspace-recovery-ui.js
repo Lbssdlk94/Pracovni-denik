@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=rainbird-registry-v1';
+import {getLocale} from './i18n.js?v=rainbird-registry-v2';
 import {makeBackupTar,backupStream,readBackupTar} from './backup-archive.js?v=workspace-roles-v1';
 import {workspaceCipherHash} from './workspace-recovery-crypto.js?v=shared-directory-v1';
 

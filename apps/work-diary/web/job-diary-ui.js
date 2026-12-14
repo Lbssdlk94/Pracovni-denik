@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=rainbird-registry-v1';
+import {getLocale} from './i18n.js?v=rainbird-registry-v2';
 import {prepareGalleryPhoto} from './gallery-photo.js';
 import {pragueToday,jobDayLabel} from './job-schedule.js?v=audit-v0917';
 import {interfaceIcon} from './interface-icons.js?v=close-controls-v57';

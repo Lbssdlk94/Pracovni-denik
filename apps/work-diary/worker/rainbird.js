@@ -53,8 +53,32 @@ export async function handleRainBird(request,env,m,{body,json,fail,features}){
  }
  if(path==='/api/irrigation-units/history'&&method==='GET'){
   const id=url.searchParams.get('unitId');if(!valid(id)||!await unitById(id))return no();
-  const rows=await many("SELECT j.id,j.title,j.job_type,j.service_operation,j.status,j.due_date FROM irrigation_unit_jobs l JOIN irrigation_units u ON u.id=l.unit_id JOIN jobs j ON j.id=l.job_id AND j.customer_id=u.customer_id WHERE l.unit_id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+" AND "+workspaceJobScope()+" ORDER BY j.due_date DESC,j.id DESC LIMIT 100",id,actor);
-  return json({jobs:rows});
+  const source=" FROM irrigation_unit_jobs l JOIN irrigation_units u ON u.id=l.unit_id JOIN jobs j ON j.id=l.job_id AND j.customer_id=u.customer_id WHERE l.unit_id=? AND j.deleted=0 AND "+(m._workspace?"j.discipline='irrigation'":"COALESCE(j.discipline,'irrigation')='irrigation'")+" AND "+workspaceJobScope();
+  const candidates=`WITH linked AS (
+    SELECT j.id,j.title,j.job_type,j.status,j.due_date,j.service_approval${source}
+  ), evidenced AS (
+    SELECT lj.*,
+     CASE WHEN lj.job_type='blowout' OR lj.title='Zazimování' COLLATE NOCASE THEN 'winter'
+          WHEN lj.job_type IN ('spring_start','spring-start') OR lj.title='Jarní spuštění' COLLATE NOCASE THEN 'spring'
+          WHEN lj.job_type='service' THEN 'service' ELSE NULL END milestone,
+     CASE WHEN lj.status='done' AND lj.service_approval='confirmed' THEN (
+      SELECT MAX(day) FROM (
+       SELECT json_extract(s.value,'$.date') day FROM settings s
+       WHERE s.key >= 'job-closeout:'||lj.id||':' AND s.key < 'job-closeout:'||lj.id||':~'
+        AND json_extract(s.value,'$.state')='approved' AND json_extract(s.value,'$.outcome')='finished'
+       UNION ALL
+       SELECT sr.date day FROM service_reports sr WHERE sr.job_id=lj.id AND sr.document_state='ready' AND sr.customer_signature<>''
+      ) WHERE day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(day)=day AND day<=date('now','+1 day')
+     ) END AS observed_date,
+     CASE WHEN lj.status='done' AND lj.service_approval='confirmed' THEN
+      EXISTS(SELECT 1 FROM settings s WHERE s.key >= 'job-form:'||lj.id||':' AND s.key < 'job-form:'||lj.id||':~' AND json_extract(s.value,'$.jobId')=lj.id
+       AND json_extract(s.value,'$.reviewState') IN ('approved','sent','archived')) ELSE 0 END AS has_protocols
+    FROM linked lj
+  )`;
+  const args=[id,actor];
+  const rows=await many(candidates+" SELECT id,title,job_type,status,due_date,observed_date,has_protocols FROM evidenced ORDER BY COALESCE(observed_date,due_date) DESC,id DESC LIMIT 100",...args);
+  const recent=await one(candidates+" SELECT MAX(CASE WHEN milestone='service' THEN observed_date END) lastService, MAX(CASE WHEN milestone='winter' THEN observed_date END) lastWinter, MAX(CASE WHEN milestone='spring' THEN observed_date END) lastSpring FROM evidenced",...args);
+  return json({jobs:rows,milestones:recent});
  }
  if(path==='/api/irrigation-units'&&method==='POST'){
   const b=await body(request,20000);

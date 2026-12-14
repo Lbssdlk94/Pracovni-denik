@@ -101,8 +101,10 @@ export function createRainBirdUI({db,esc,getSession,modal,showModal,closeModal,t
    try{await post(requestPath,b);if(same())await back();}finally{button.disabled=false;}
   });
   if(unit){const history=root.querySelector('[data-rb-history]');try{
-   const {jobs}=await db.request(requestPath+'/history?'+new URLSearchParams({unitId:unit.id}),{cache:'no-store'});if(!same())return;
-   history.innerHTML=jobs.map(j=>`<p><button class="btn" type="button" data-rb-job="${esc(j.id)}" data-no-i18n>${esc([j.due_date,j.title].filter(Boolean).join(' · '))}</button></p>`).join('')||'<p>Žádné související zakázky.</p>';
+   const {jobs,milestones}=await db.request(requestPath+'/history?'+new URLSearchParams({unitId:unit.id}),{cache:'no-store'});if(!same())return;
+   const stats=[['Poslední servis',milestones?.lastService],['Poslední zazimování',milestones?.lastWinter],['Poslední jarní spuštění',milestones?.lastSpring]];
+   history.innerHTML=`<dl>${stats.map(([label,day])=>`<dt>${label}</dt><dd>${day?'<time datetime="'+esc(day)+'" data-no-i18n>'+esc(day)+'</time>':'Nedoloženo'}</dd>`).join('')}</dl>`+(jobs.map(j=>`<p><button class="btn" type="button" data-rb-job="${esc(j.id)}" data-no-i18n>${esc(j.title)}</button>${j.observed_date?'<time datetime="'+esc(j.observed_date)+'" data-no-i18n> '+esc(j.observed_date)+'</time>':''}${j.has_protocols?'<button class="btn" type="button" data-rb-protocols="'+esc(j.id)+'">Výkazy a protokoly</button>':''}</p>`).join('')||'<p>Žádné související zakázky.</p>');
+   history.querySelectorAll('[data-rb-protocols]').forEach(x=>x.onclick=()=>document.dispatchEvent(new CustomEvent('open-documents',{detail:{jobId:x.dataset.rbProtocols}})));
    history.querySelectorAll('[data-rb-job]').forEach(x=>x.onclick=guarded(()=>onJob(x.dataset.rbJob)));
   }catch(e){if(same())history.textContent=e.message;}}
  }
