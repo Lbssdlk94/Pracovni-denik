@@ -18,16 +18,27 @@ Server vrací správci v přehledu plateb zakázky pole `eetDrafts`. Seskupuje �
 
 ### Izolované ověření
 
-Z [oficiálních podkladů](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni) stáhněte CAEET_Playground_2026_v1.zip a EETXMLSchema.xsd mimo repozitář. Použijte Node 24 a Python 3 s lxml a cryptography. Nástroj kontroluje SHA-256 obou souborů a otisk veřejného testovacího certifikátu. Při změně podkladů nejprve ověřte novou verzi.
+Z [oficiálních podkladů](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni) stáhněte CAEET_Playground_2026_v1.zip a EETXMLSchema.xsd mimo repozitář. Použijte Node 24 a Python 3 s lxml a cryptography 42+. Nástroj kontroluje SHA-256 obou souborů a otisk veřejného testovacího certifikátu. Při změně podkladů nejprve ověřte novou verzi.
 
 ```sh
 python scripts/check-eet-playground.py /tmp/CAEET_Playground_2026_v1.zip /tmp/EETXMLSchema.xsd
 ```
 
-Přepínač `--playground` odešle pouze pevný syntetický příklad 100 Kč v hotovosti a 23,45 Kč kartou v ověřovacím režimu. Bez přepínače se test provádí lokálně. Testovací klíč prochází pamětí, není součástí aplikace. Nástroj nepřijímá adresu serveru ani reálná data. Kontroluje XSD, kanonikalizaci a podpis žádosti. U odpovědi porovnává UUID, schéma a kód, nevytváří záznam v Deníku a neověřuje důvěryhodnost podpisu odpovědi. Dne 14. 12. 2026 vrátil Playground kód 0 bez varování.
+Bez přepínačů se kontroluje pouze lokální XML, kanonikalizace a podpis. Testovací klíč projde pamětí a není součástí aplikace. Oba síťové režimy používají pouze pevný syntetický příklad 100 Kč v hotovosti a 23,45 Kč kartou na pevné adrese Playgroundu.
+
+- `--playground` vyžaduje diagnostickou zprávu Chyba s kódem 0. Tato odpověď není podepsaná a nikdy se neuzná jako potvrzení tržby.
+- `--playground --receipt` vyžaduje testovací POK s koncovkou `-ff`, příznak test, odpovídající UUID a schéma. Ověřuje podpis přímo nad čteným tělem SOAP včetně vazby na konkrétní testovací certifikát. Otisk certifikátu byl získán z první odpovědi Playgroundu přes HTTPS. Při výměně certifikátu kontrola selže, dokud není nový certifikát ověřen. Toto není produkční validace certifikační cesty a odvolání certifikátu.
+
+Dne 14. 12. 2026 prošly oba režimy. Síťový test nečte ani nemění firemní databázi.
+
+## Serverová fronta
+
+Před spuštěním upraveného Workeru aplikujte migraci 0093. Nová úhrada zakázky, zápis do eet_outbox a případné snížení zůstatku faktury tvoří jednu transakci. Opakování stejného požadavku se stejným operationId nezaloží druhý záznam. Nové záznamy zůstávají pozastavené (held) nebo ke kontrole (review). Staré platby se nedoplňují. Fronta se neuplatní u interního předání hotovosti. API vrací správcům stav queueState u návrhů, bez automatického odeslání. Pokud mobil ztratí signál před doručením požadavku, server ještě platbu nezná.
+
+Modul worker/eet-test-queue.js je určen pouze pro izolované testy a není v sestavení Workeru. Zkouší souběh zpracovatelů, vypršení rezervace, prodlevu před opakováním a uložení simulovaného POK. Každý pokus dostane vlastní UUID. Podpis síťové odpovědi ověřuje samostatný test výše.
 
 ## Před spuštěním
 
-Ověřit daňový subjekt, evidenční jednotku a pokladnu každé firmy, způsob určení okamžiku tržby a výjimky. Doplnit číslování, schválení pravidel pro kombinované platby, opravy, samostatnou frontu a obnovu po výpadku, správu certifikátů, produkční podpis XML, ověřování podpisu odpovědi a kontrolu potvrzení POK. Na Playgroundu otestovat také běžný režim a chybové odpovědi. Oddělit test a produkci.
+Ověřit daňový subjekt, evidenční jednotku a pokladnu každé firmy, způsob určení okamžiku tržby a výjimky. Doplnit číslování, schválení pravidel pro kombinované platby, opravy, lokální offline uložení na telefonu a automatické zpracování serverové fronty, správu certifikátů, produkční podpis XML, ověřování podpisu odpovědi a kontrolu potvrzení POK. Na Playgroundu propojit celou frontu s ověřováním odpovědí a otestovat chybové odpovědi. Oddělit test a produkci.
 
 Případnou platební bránu vést samostatně mimo terminálové uzávěrky. Uložit vazbu obchodníka, zakázky a transakce. Po oznámení z brány ověřit serverově stav, částku a měnu. Zaúčtovat jednou i při opakovaném oznámení. Návrat zákazníka z brány sám platbu nepotvrzuje.

@@ -1,4 +1,4 @@
-import {eetDrafts} from './eet-draft.js';
+import {eetDrafts,eetHoldStatement} from './eet-draft.js';
 import {officeOne,officeAll,officeManager,officeScope,officeDiscipline,officeJob,officeDate,officeToday,officeMoney} from './team-office.js';
 import {workspaceJobScope} from './workspace-policy.js';
 import {subHash} from './subscriptions.js';
@@ -83,6 +83,8 @@ async function jobView(env,m,job,fail){
  // never a colleague's payment history or individual invoice/contract details.
  const jobMoneyScope=officeScope({...m,role:'admin'});
  const rows=await officeAll(env,"SELECT r.*,p.name owner_name FROM office_records r LEFT JOIN members p ON p.user_id=r.owner_id WHERE r.job_id=? AND "+tag+" AND "+scope.sql+" ORDER BY r.created_at DESC,r.id",job.id,...scope.args);
+ const held=manager?await officeAll(env,'SELECT operation_id,state FROM eet_outbox WHERE job_id=? AND discipline=?',job.id,job.discipline):[];
+ const states=new Map(held.map(r=>['jobpay-'+r.operation_id,r.state]));
  const paid=await officeOne(env,"SELECT COALESCE(SUM(json_extract(r.data,'$.amountMinor')),0) amount FROM office_records r WHERE r.job_id=? AND (r.discipline=? OR r.discipline IS NULL) AND r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income' AND "+jobMoneyScope.sql,job.id,job.discipline,...jobMoneyScope.args);
  let price=null,priceSource=null,reviewReason=null,invoiceOutstandingMinor=0,invoices=[];
  const contract=await officeOne(env,"SELECT r.data FROM office_finance r WHERE r.kind='contract' AND r.status<>'void' AND r.job_id=? AND (r.discipline=? OR r.discipline IS NULL) AND "+jobMoneyScope.sql,job.id,job.discipline,...jobMoneyScope.args);
@@ -93,7 +95,7 @@ async function jobView(env,m,job,fail){
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows)}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,...(manager?{eetDrafts:eetDrafts(rows).map(d=>({...d,queueState:states.get(d.operationId)||null}))}:{}),items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);
@@ -122,6 +124,7 @@ async function savePayments(request,env,m,h){
  const hash=await subHash(JSON.stringify(payload));
  if(await actionReplay(env,m,op,'payment',hash,fail))return json({...await jobView(env,m,job,fail),replayed:true});
  const forms=await formsForJob(env,job.id),invoiceRows=new Map(),predicates=[liveRole,liveJob,availableDiscipline],args=[m.user_id,m.role,job.id,job.discipline,m.user_id,job.discipline],stmts=[],now=Date.now();
+ const outboxRows=[];
  for(const [idx,p] of payload.payments.entries()){
   if(p.formId){const form=forms.find(d=>d.id===p.formId);if(!form)fail(404,'Výkaz nepatří k této zakázce.');predicates.push('EXISTS(SELECT 1 FROM settings WHERE key=? AND version=?)');args.push(form.key,form.dbVersion);}
   if(p.method==='card'){predicates.push('NOT EXISTS(SELECT 1 FROM job_terminal_closures WHERE owner_id=? AND discipline=? AND terminal_id=? AND date=?)');args.push(m.user_id,job.discipline,p.terminalId,p.date);}
@@ -131,6 +134,7 @@ async function savePayments(request,env,m,h){
    entry.sum+=p.amountMinor;if(entry.sum>entry.before.amountMinor-entry.before.paidMinor)fail(400,'Úhrada převyšuje zbývající částku faktury.');
   }
   const paymentId='jobpay-'+op+'-'+idx,entry={title:'Úhrada zakázky: '+job.title,direction:'income',amountMinor:p.amountMinor,date:p.date,category:'services',jobPayment:true,method:p.method,terminalId:p.terminalId,receivedAt:now,...(p.paymentTime?{paymentTime:p.paymentTime,paidAt:p.paidAt}:{}),...(p.contactMode?{contactMode:p.contactMode}:{}),formId:p.formId,...p.invoiceId?{financeId:p.invoiceId}:{}};
+  outboxRows.push({id:paymentId,operation_id:'jobpay-'+op,job_id:job.id,discipline:job.discipline,kind:'money',status:'paid',data:JSON.stringify(entry)});
   stmts.push(env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) VALUES(?,'money',?,?,?,'paid',?,1,?,?,?,?)").bind(paymentId,m.user_id,job.discipline,job.id,JSON.stringify(entry),now,now,m.user_id,'jobpay-'+op));
   stmts.push(env.DB.prepare("INSERT INTO office_events(id,record_id,actor_id,action,at,after_data) VALUES(?,?,?,'job_payment',?,?)").bind('jobpay-'+op+'-'+idx,paymentId,m.user_id,now,JSON.stringify({status:'paid',data:entry})));
  }
@@ -140,6 +144,7 @@ async function savePayments(request,env,m,h){
   stmts.push(env.DB.prepare('UPDATE office_finance SET data=?,status=?,version=version+1,updated_at=?,operation_id=? WHERE id=? AND version=?').bind(JSON.stringify(next),status,now,'jobpay-'+op,id,item.bill.version));
   stmts.push(env.DB.prepare("INSERT INTO office_finance_events(id,record_id,actor_id,action,before_data,after_data,at) VALUES(?,?,?,'pay',?,?,?)").bind('jobpay-'+op+'-'+id,id,m.user_id,JSON.stringify({status:item.bill.status,data:item.before}),JSON.stringify({status,data:next}),now));
  }
+ stmts.push(eetHoldStatement(env.DB,op,job,now,outboxRows));
  const replayed=await actionBatch(env,m,op,'payment',payload,predicates.join(' AND '),args,stmts,fail);
  return json({...await jobView(env,m,job,fail),replayed});
 }

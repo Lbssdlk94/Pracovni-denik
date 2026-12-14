@@ -222,3 +222,62 @@ test('EET draft groups only matching parts in one operation and never exposes a 
   assert.deepEqual((await f.call('?jobId=else')).eetDrafts,[]);
  }finally{f.db.close();}
 });
+
+test('EET queue is atomic with payment and invoice and survives a lost response',async()=>{
+ const f=setup();
+ try{
+  const payload={jobId:'job',operationId:'queue-test',payments:[
+   {method:'cash',amountMinor:1000,invoiceId:'bill',date,paymentTime:'09:16'}]};
+  const post=()=>f.call('',owner,'POST',payload);
+  f.db.exec("CREATE TRIGGER test_fail BEFORE INSERT ON eet_outbox BEGIN SELECT RAISE(ABORT,'outbox unavailable'); END");
+  await assert.rejects(post(),/outbox unavailable/);
+  const empty=await f.call('?jobId=job');
+  assert.equal(empty.summary.paidMinor,0);
+  assert.equal(empty.invoices[0].paidMinor,0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM job_payment_actions').get().n,0);
+  f.db.exec('DROP TRIGGER test_fail');
+  await post();
+  const response=await post();
+  assert.equal(response.replayed,true);
+  assert.equal(response.summary.paidMinor,1000);
+  assert.equal(response.invoices[0].paidMinor,1000);
+  assert.equal(response.eetDrafts[0].queueState,'held');
+  const rows=f.db.prepare('SELECT * FROM eet_outbox').all();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].attempts,0);
+  assert.equal(JSON.parse(rows[0].draft).candidate.celk_trzba,'10.00');
+  assert.doesNotMatch(rows[0].draft,/bill|example|terminalId|title/);
+ }finally{f.db.close();}
+});
+
+test('Isolated test queue handles a race, outage, lost lease, stale UUID and duplicate POK',async()=>{
+ const {claimEetTest,retryEetTest,finishEetTest}=await import('../worker/eet-test-queue.js');
+ const f=setup(),db=f.env.DB;
+ try{
+  const save=(operationId,paymentTime)=>f.call('',tech,'POST',{jobId:'job',operationId,payments:[
+   {method:'cash',amountMinor:1100,date,paymentTime}]});
+  await save('missing');
+  assert.equal(await claimEetTest(db,'missing',0),null);
+  await save('normal','12:00');
+  const claim=t=>claimEetTest(db,'normal',t);
+  const [a,b]=await Promise.all([claim(0),claim(0)]);
+  assert.equal(a.first,true);assert.equal(b,null);
+  assert.equal(await retryEetTest(db,a,100),true);
+  assert.equal(await claim(5099),null);
+  const c=await claim(5100);
+  assert.equal(c.first,false);assert.notEqual(c.messageId,a.messageId);
+  assert.equal(await claim(65099),null);
+  const d=await claim(65100);
+  assert.equal(d.attempts,3);
+  const pok=crypto.randomUUID()+'-ff';
+  assert.equal(await finishEetTest(db,c,{test:true,uuid:c.messageId,pok}),false);
+  assert.equal(await retryEetTest(db,c,65200),false);
+  for(const bad of [{uuid:a.messageId},{test:false},{pok:'bad'}]){
+   assert.equal(await finishEetTest(db,d,{test:true,uuid:d.messageId,pok,...bad}),false);
+  }
+  const done=()=>finishEetTest(db,d,{test:true,uuid:d.messageId,pok});
+  assert.equal(await done(),true);assert.equal(await done(),false);
+  assert.equal(await claim(999999),null);
+  assert.equal(f.db.prepare("SELECT test_pok FROM eet_outbox WHERE operation_id='normal'").get().test_pok,pok);
+ }finally{f.db.close();}
+});

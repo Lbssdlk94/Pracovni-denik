@@ -33,3 +33,11 @@ export function eetDrafts(rows){
   return {operationId,paymentIds:lines.map(row=>row.id),issues:[...issues],candidate};
  });
 }
+
+// Part of the same D1 batch as the ledger. Only new payments enter the
+// outbox. No scheduled task or HTTP route can release these rows.
+export function eetHoldStatement(db,op,job,now,rows){
+ const [draft]=eetDrafts(rows);
+ return db.prepare('INSERT INTO eet_outbox(operation_id,job_id,discipline,created_at,state,draft) VALUES(?,?,?,?,?,?)')
+  .bind(op,job.id,job.discipline,now,draft.candidate?'held':'review',JSON.stringify(draft));
+}

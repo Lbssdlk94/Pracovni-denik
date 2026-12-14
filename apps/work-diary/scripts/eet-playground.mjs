@@ -4,7 +4,7 @@ import {eetDrafts} from '../worker/eet-draft.js';
 import {readFileSync} from 'node:fs';
 import {X509Certificate,createHash} from 'node:crypto';
 
-const {key,cert}=JSON.parse(readFileSync(0,'utf8'));
+const {key,cert,receipt=false}=JSON.parse(readFileSync(0,'utf8'));
 const der=Buffer.from(cert,'base64');
 if(createHash('sha256').update(der).digest('hex')!=='7ec806e61e00a9d9851cb9073dbba66da0ae0604a62d62cd02a93c8edc061c05')throw Error('Unexpected demo certificate');
 const algorithm={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
@@ -25,7 +25,7 @@ const token=oasis+'x509-token-profile-1.0#X509v3',encoding=oasis+'soap-message-s
 const ds='http://www.w3.org/2000/09/xmldsig#',exc='http://www.w3.org/2001/10/xml-exc-c14n#';
 // Fixed XML vocabulary, sorted attributes, no free-form input. Both signed
 // fragments are serialized directly in exclusive canonical form.
-const body=`<soapenv:Body xmlns:soapenv="${soap}" xmlns:wsu="${wsu}" wsu:Id="body-${id}"><v4:Trzba xmlns:v4="${v4}"><v4:Hlavicka dat_odesl="${now.toISOString().slice(0,19)}Z" overeni="true" prvni_zaslani="true" uuid_zpravy="${id}"></v4:Hlavicka><v4:Data celk_trzba="${celk_trzba}" dat_trzby="${dat_trzby}" eic_popl="CZ00000019" id_jednotky="303" id_pokl="PD-TEST" porad_cis="${serial}"></v4:Data></v4:Trzba></soapenv:Body>`;
+const body=`<soapenv:Body xmlns:soapenv="${soap}" xmlns:wsu="${wsu}" wsu:Id="body-${id}"><v4:Trzba xmlns:v4="${v4}"><v4:Hlavicka dat_odesl="${now.toISOString().slice(0,19)}Z" overeni="${receipt===true?"false":"true"}" prvni_zaslani="true" uuid_zpravy="${id}"></v4:Hlavicka><v4:Data celk_trzba="${celk_trzba}" dat_trzby="${dat_trzby}" eic_popl="CZ00000019" id_jednotky="303" id_pokl="PD-TEST" porad_cis="${serial}"></v4:Data></v4:Trzba></soapenv:Body>`;
 const digest=Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(body))).toString('base64');
 const info=`<ds:SignedInfo xmlns:ds="${ds}"><ds:CanonicalizationMethod Algorithm="${exc}"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference URI="#body-${id}"><ds:Transforms><ds:Transform Algorithm="${exc}"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>${digest}</ds:DigestValue></ds:Reference></ds:SignedInfo>`;
 const signature=Buffer.from(await crypto.subtle.sign(algorithm,signingKey,Buffer.from(info)));

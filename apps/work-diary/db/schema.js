@@ -280,3 +280,23 @@ export const fieldCrewEvents=sqliteTable('field_crew_events',{
 export const fieldCrewShiftLinks=sqliteTable('field_crew_shift_links',{
  shiftId:text('shift_id').notNull(),jobId:text('job_id').notNull(),day:text('day').notNull()
 },t=>[primaryKey({columns:[t.shiftId,t.jobId,t.day]})]);
+
+// No production dispatch. Every newly accepted payment starts held or in review.
+export const eetOutbox=sqliteTable('eet_outbox',{
+ operationId:text('operation_id').primaryKey().notNull().references(()=>jobPaymentActions.id),
+ jobId:text('job_id').notNull().references(()=>jobs.id),
+ discipline:text('discipline').notNull(),createdAt:integer('created_at').notNull(),
+ state:text('state').notNull(),draft:text('draft').notNull(),
+ attempts:integer('attempts').notNull().default(0),dispatchAt:integer('dispatch_at'),
+ messageId:text('message_id'),testPok:text('test_pok')
+},t=>[
+ index('eet_job').on(t.jobId,t.discipline,t.createdAt),
+ index('eet_dispatch').on(t.state,t.dispatchAt),
+ check('eet_draft_json',sql`json_valid(${t.draft})`),
+ check('eet_attempt_count',sql`${t.attempts}>=0`),
+ check('eet_dispatch_guard',sql`(
+   (${t.state} IN ('held','review') AND ${t.attempts}=0 AND ${t.dispatchAt} IS NULL AND ${t.messageId} IS NULL AND ${t.testPok} IS NULL)
+   OR (${t.state} IN ('testing','retry') AND ${t.attempts}>0 AND ${t.dispatchAt} IS NOT NULL AND ${t.messageId} IS NOT NULL AND ${t.testPok} IS NULL)
+   OR (${t.state}='test_confirmed' AND ${t.attempts}>0 AND ${t.dispatchAt} IS NULL AND ${t.messageId} IS NOT NULL AND ${t.testPok} IS NOT NULL AND ${t.testPok} LIKE '%-ff')
+ )`)
+]);
