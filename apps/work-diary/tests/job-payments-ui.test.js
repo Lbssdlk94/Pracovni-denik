@@ -49,3 +49,11 @@ test('Ambiguous approved reports display a manager-only review warning instead o
  assert.doesNotMatch(manager,/Čeká na fakturaci/);
  assert.doesNotMatch(jobPaymentsMarkup(data,esc,{canWrite:true}),/Více schválených pracovních výkazů/);
 });
+
+test('EET preview shows missing data without treating write time as receipt time',()=>{
+ const data={items:[{method:'cash',amountMinor:123,receivedAt:123456,date:'2026-01-01',eet:{contact:'cash',time:null}}]};
+ assert.doesNotMatch(jobPaymentsMarkup(data,esc,{canWrite:true}),/data-eet-preview/);
+ const view=jobPaymentsMarkup(data,esc,{canManage:true});
+ assert.match(view,/Čas nezadán/);
+ assert.match(view,/Stav odeslání/);
+});

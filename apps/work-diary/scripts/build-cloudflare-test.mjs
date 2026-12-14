@@ -45,7 +45,10 @@ for (const [source, installation, migration, when] of [
   ['0089_material_codes', '0018_material_codes', '0024_material_codes', 1796805000000],
   ['0090_customer_communication', '0019_customer_communication', '0025_customer_communication', 1797000000000],
   ['0091_customer_mail_storage', '0020_customer_mail_storage', '0026_customer_mail_storage', 1797000000001],
-  ['0092_field_crews', '0021_field_crews', '0027_field_crews', 1797060000000]
+  ['0092_field_crews', '0021_field_crews', '0027_field_crews', 1797060000000],
+  ['0093_eet_outbox','0022_eet_outbox','0028_eet_outbox',1797271026745],
+  ['0094_eet_dispatch','0023_eet_dispatch','0029_eet_dispatch',1797271601476],
+  ['0095_eet_extended','0024_eet_extended','0030_eet_extended',1797279000000]
 ]) {
   const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
   await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);

@@ -1,8 +1,8 @@
 import {absenceTypes,absenceType,absenceLabel,absenceFormRange,absenceToday} from './absence-types.js?v=absence-types-v1';
 import {editReceiptPhoto,receiptMetadataMarkup,receiptPayLabels,receiptPaperLabels} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=company-dec12-v5';
+import {getLocale} from './i18n.js?v=eet-cash-v3';
 import {attendanceLocal} from './attendance-model.js?v=workspace-roles-v1';
-import {createOfficeFinanceUI,fuelExpenseMarkup,bindFuelExpense,expenseFuelValue,fuelExpenseDescription} from './office-finance-ui.js?v=company-dec12-v5';
+import {createOfficeFinanceUI,fuelExpenseMarkup,bindFuelExpense,expenseFuelValue,fuelExpenseDescription} from './office-finance-ui.js?v=eet-cash-v3';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const officeLabels={pending:'Čeká na schválení',approved:'Schváleno',rejected:'Zamítnuto',revoked:'Zrušeno správcem',withdrawn:'Staženo',proposed:'Ke schválení',ordered:'Objednáno',expense_pending:'Výdaj ke schválení',bought:'Nakoupeno',paid:'Zaplaceno',expected:'Očekáváno',void:'Stornováno'};
 const officeCategoryLabels={material:'Materiál',vehicles:'Vozidla',tools:'Nářadí',services:'Služby',wages:'Odměny',other:'Ostatní'};
@@ -132,6 +132,7 @@ export function createTeamOfficeUI({db,getSession,esc,showModal,modal,toast,onJo
  async function focusObligation(route={}){
   safe();if(!writer()||preview())return;
   if(route.month&&/^\d{4}-\d{2}$/.test(route.month))month=route.month;
+  if(route.filter==='eet'&&manager()){tab='money';financeUI.focus('eet');await refresh();return;}
   if(route.filter==='cash'){tab=manager()?'money':'advances';financeUI.focus('payments',{userId:route.userId,discipline:route.discipline});await refresh();document.querySelector('[data-finance-cash],[data-personal-cash]')?.scrollIntoView({block:'start'});return;}
   if(route.filter==='invoiceReview'&&route.jobId&&manager()){
    tab='money';financeUI.focus('contracts');await refresh();

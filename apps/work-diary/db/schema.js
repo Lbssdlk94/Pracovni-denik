@@ -280,3 +280,66 @@ export const fieldCrewEvents=sqliteTable('field_crew_events',{
 export const fieldCrewShiftLinks=sqliteTable('field_crew_shift_links',{
  shiftId:text('shift_id').notNull(),jobId:text('job_id').notNull(),day:text('day').notNull()
 },t=>[primaryKey({columns:[t.shiftId,t.jobId,t.day]})]);
+
+// No production dispatch. Every newly accepted payment starts held or in review.
+export const eetOutbox=sqliteTable('eet_outbox',{
+ operationId:text('operation_id').primaryKey().notNull().references(()=>jobPaymentActions.id),
+ jobId:text('job_id').notNull().references(()=>jobs.id),
+ discipline:text('discipline').notNull(),createdAt:integer('created_at').notNull(),
+ state:text('state').notNull(),draft:text('draft').notNull(),
+ attempts:integer('attempts').notNull().default(0),dispatchAt:integer('dispatch_at'),
+ messageId:text('message_id'),testPok:text('test_pok')
+},t=>[
+ index('eet_job').on(t.jobId,t.discipline,t.createdAt),
+ index('eet_dispatch').on(t.state,t.dispatchAt),
+ check('eet_draft_json',sql`json_valid(${t.draft})`),
+ check('eet_attempt_count',sql`${t.attempts}>=0`),
+ check('eet_dispatch_guard',sql`(
+   (${t.state} IN ('held','review') AND ${t.attempts}=0 AND ${t.dispatchAt} IS NULL AND ${t.messageId} IS NULL AND ${t.testPok} IS NULL)
+   OR (${t.state} IN ('testing','retry') AND ${t.attempts}>0 AND ${t.dispatchAt} IS NOT NULL AND ${t.messageId} IS NOT NULL AND ${t.testPok} IS NULL)
+   OR (${t.state}='test_confirmed' AND ${t.attempts}>0 AND ${t.dispatchAt} IS NULL AND ${t.messageId} IS NOT NULL AND ${t.testPok} IS NOT NULL AND ${t.testPok} LIKE '%-ff')
+ )`)
+]);
+
+export const eetDispatch=sqliteTable('eet_submissions',{
+ revision:integer('revision').notNull().default(0),
+ seq:integer('seq').primaryKey({autoIncrement:true}),
+ op:text('op').notNull().references(()=>eetOutbox.operationId),
+ kind:text('kind').notNull(),profile:text('profile').notNull(),amount:integer('amount').notNull(),
+ occurred:text('occurred').notNull(),actor:text('actor').notNull(),reason:text('reason').notNull(),
+ created:integer('created').notNull(),state:text('state').notNull().default('pending'),
+ due:integer('due').notNull(),attempts:integer('attempts').notNull().default(0),
+ uuid:text('uuid'),pok:text('pok'),confirmed:integer('confirmed'),notice:text('notice')
+},t=>[uniqueIndex('eet_submissions_entry').on(t.op,t.kind,t.revision),index('eet_pending').on(t.state,t.due),
+ check('eet_kind',sql`(${t.kind} IN ('sale','replace') AND ${t.amount}>0) OR (${t.kind}='void' AND ${t.amount}<0)`),
+ check('eet_confirm',sql`(${t.state} IN ('pending','sending','retry','blocked') AND ${t.pok} IS NULL) OR (${t.state}='confirmed' AND ${t.pok} IS NOT NULL AND ${t.confirmed} IS NOT NULL)`)]);
+
+// EET extensions 0095
+export const eetAdvances=sqliteTable('eet_advances',{
+ op:text('op').primaryKey().notNull().references(()=>jobPaymentActions.id),jobId:text('job_id').notNull().references(()=>jobs.id),
+ discipline:text('discipline').notNull(),delta:integer('delta').notNull(),created:integer('created').notNull()
+},t=>[index('eet_advance_balance').on(t.jobId,t.discipline),check('eet_advance_delta',sql`${t.delta}<>0`)]);
+export const eetHistory=sqliteTable('eet_history',{
+ id:integer('id').primaryKey({autoIncrement:true}),seq:integer('seq').notNull().references(()=>eetDispatch.seq),at:integer('at').notNull(),
+ state:text('state').notNull(),actor:text('actor').notNull(),uuid:text('uuid'),notice:text('notice'),pok:text('pok'),reason:text('reason')
+},t=>[index('eet_history_seq').on(t.seq,t.id)]);
+export const eetClosures=sqliteTable('eet_closures',{
+ id:integer('id').primaryKey({autoIncrement:true}),period:text('period').notNull(),discipline:text('discipline').notNull(),
+ fingerprint:text('fingerprint').notNull(),snapshot:text('snapshot').notNull(),actor:text('actor').notNull(),created:integer('created').notNull()
+},t=>[uniqueIndex('eet_close_once').on(t.period,t.discipline,t.fingerprint)]);
+export const eetRegisterPlans=sqliteTable('eet_register_plans',{
+ discipline:text('discipline').primaryKey().notNull(),version:integer('version').notNull(),
+ assignments:text('assignments').notNull(),actor:text('actor').notNull(),updated:integer('updated').notNull()
+},t=>[check('eet_register_valid',sql`json_valid(${t.assignments}) AND ${t.version}>0`)]);
+export const eetRegisterSnapshots=sqliteTable('eet_register_snapshots',{
+ operationId:text('operation_id').primaryKey().notNull().references(()=>eetOutbox.operationId),
+ register:text('register'),version:integer('version')
+});
+export const comgatePayments=sqliteTable('comgate_payments',{
+ id:text('id').primaryKey().notNull(),jobId:text('job_id').notNull().references(()=>jobs.id),
+ ownerId:text('owner_id').notNull(),discipline:text('discipline').notNull(),
+ merchant:text('merchant').notNull(),mode:text('mode').notNull(),amountMinor:integer('amount_minor').notNull(),
+ contactMode:text('contact_mode').notNull(),state:text('state').notNull(),transId:text('trans_id'),
+ redirect:text('redirect'),createdAt:integer('created_at').notNull(),checkedAt:integer('checked_at')
+},t=>[uniqueIndex('comgate_transaction').on(t.transId),
+ uniqueIndex('comgate_one_pending').on(t.jobId,t.mode).where(sql`${t.state} IN ('creating','pending')`)]);

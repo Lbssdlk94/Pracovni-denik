@@ -151,3 +151,20 @@ test('Web Push defaults to details for all accounts, and old clients preserve an
   await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true,detailedPreview:false});await call(env,'/api/notifications/preferences',people.worker,'PUT',{jobs:true,attendance:true});assert.equal((await(await call(env,'/api/notifications/preferences',people.worker)).json()).preferences.detailedPreview,false);jobInsert.run('detail-2',Date.now()+1,Date.now()+1);await dispatchNotifications(env);assert.equal(sent.length,2);assert.equal((await decode(sent[1])).preview,undefined);
  }finally{globalThis.fetch=original;env.sqlite.close();}
 });
+
+test('EET alerts are scoped to managers, deduplicated and resolved once',async()=>{
+ const {runEetAlerts}=await import('../worker/notifications.js');
+ const env=await setup();
+ await call(env,'/api/jobs/a',people.owner,'PUT',job());
+ const result=await call(env,'/api/job-payments',people.owner,'POST',{operationId:'alert01',jobId:'a',payments:[{method:'cash',amountMinor:1000,date:'2026-01-03'}]});
+ assert.ok(result.ok,await result.text());
+ env.sqlite.exec("UPDATE eet_outbox SET created_at=created_at-600000");
+ const now=Date.now()-100,profile=async(_,discipline)=>discipline==='irrigation'?{enabled:true,expires:now+28*86400000}:{enabled:false};
+ const alerts=async person=>(await inbox(env,person)).notifications.filter(n=>n.kind==='eet_alert');
+ for(const offset of [0,1])await runEetAlerts(env,now+offset,profile);
+ assert.equal((await alerts(people.owner)).length,2);
+ assert.equal((await alerts(people.worker)).length,0);
+ env.sqlite.exec("INSERT INTO eet_submissions(op,kind,profile,amount,occurred,actor,reason,created,due,state,pok,confirmed) VALUES('alert01','sale','fake',1000,'2026-01-03T10:00:00+01:00','owner','demo',1,1,'confirmed','sample',1)");
+ for(const offset of [2,3])await runEetAlerts(env,now+offset,profile);
+ assert.equal((await alerts(people.owner)).length,3);
+});

@@ -158,3 +158,179 @@ test('Final but malformed working report is not hidden or assigned an invented a
   assert.equal((await f.call('?jobId=else')).summary.unbilledMinor,null);
  }finally{f.db.close();}
 });
+
+test('EET preparation records actual Prague payment time, protects retries and keeps preview private',async()=>{
+ const f=setup();
+ try{
+  const payment={method:'card',terminalId:'T2',amountMinor:1099,date:'2026-07-14',paymentTime:'10:15',contactMode:'onsite',eet:{mode:'sent'},paidAt:123};
+  const payload={jobId:'job',operationId:'eet-check',payments:[payment]};
+  const submit=p=>f.call('',tech,'POST',p);
+  const first=await submit(payload);
+  assert.equal(first.items[0].eet,undefined);
+  assert.equal((await submit(payload)).replayed,true);
+  await assert.rejects(submit({...payload,payments:[{...payment,contactMode:'remote'}]}),{status:409});
+  const stored=JSON.parse(f.db.prepare("SELECT data FROM office_records WHERE id='jobpay-eet-check-0'").get().data);
+  assert.equal(stored.paidAt,Date.parse('2026-07-14T08:15:00Z'));
+  assert.equal(stored.eet,undefined);
+  const result=await f.call('?jobId=job');
+  assert.deepEqual(result.items[0].eet,{mode:'preview',time:'10:15:00',contact:'onsite'});
+  assert.equal(result.summary.paidMinor,1099);
+  const extra=await f.call('',owner,'POST',{jobId:'job',operationId:'extra',payments:[
+   {method:'cash',amountMinor:120,date},{method:'bank',amountMinor:200,date,contactMode:'remote'},{method:'bank',amountMinor:300,date}
+  ]});
+  assert.deepEqual(extra.items.filter(x=>x.method==='bank').map(x=>x.eet.contact).sort(),['remote','unknown']);
+  assert.deepEqual(extra.items.find(x=>x.method==='cash').eet,{mode:'preview',contact:'cash',time:null});
+ }finally{f.db.close();}
+});
+
+test('Invalid or ambiguous payment context does not write any part of the payment',async()=>{
+ const f=setup();
+ try{
+  for(const patch of [{paymentTime:'25:00'},{paymentTime:'02:10',date:'2025-03-30'},{paymentTime:'02:10',date:'2025-10-26'},{contactMode:'remote'},{method:'bank',contactMode:'other'}]){
+   const cash={method:'cash',date,amountMinor:100};
+   await assert.rejects(f.call('',owner,'POST',{jobId:'job',operationId:'invalid',payments:[cash,{...cash,...patch}]}),{status:400});
+  }
+  assert.equal((await f.call('?jobId=job')).items.length,0);
+ }finally{f.db.close();}
+});
+
+test('EET draft groups only matching parts in one operation and never exposes a draft to technicians',async()=>{
+ const f=setup();
+ try{
+  const cash={method:'cash',amountMinor:10000,date:'2025-12-01',paymentTime:'10:00'};
+  const card={...cash,method:'card',terminalId:'term-test',amountMinor:2345,contactMode:'onsite'};
+  const post=(operationId,payments)=>f.call('',tech,'POST',{jobId:'job',operationId,payments});
+  const first=await post('split',[cash,card]);
+  assert.equal(first.eetDrafts,undefined);
+  assert.equal((await post('split',[cash,card])).replayed,true);
+  await post('unknown',[cash,{...card,contactMode:undefined}]);
+  await post('different',[cash,{...card,paymentTime:'10:01'}]);
+  await post('remote',[{...card,contactMode:'remote'}]);
+  await post('late',[{...cash,paymentTime:undefined}]);
+  await post('separate',[{...cash,amountMinor:1}]);
+  const result=await f.call('?jobId=job',lead);
+  assert.equal(result.eetDrafts.length,6);
+  const by=id=>result.eetDrafts.find(x=>x.operationId==='jobpay-'+id);
+  assert.equal(by('split').paymentIds.length,2);
+  assert.deepEqual(by('split').candidate,{dat_trzby:'2025-12-01T09:00:00Z',celk_trzba:'123.45'});
+  assert.equal(by('separate').candidate.celk_trzba,'0.01');
+  for(const [id,issue] of Object.entries({unknown:'contact',different:'different_times',remote:'remote_review',late:'time'})){
+   assert.equal(by(id).candidate,null);
+   assert.deepEqual(by(id).issues,[issue]);
+  }
+  assert.doesNotMatch(JSON.stringify(result.eetDrafts),/term-test|manager@example|<soap|CZ00000019/);
+  assert.deepEqual((await f.call('?jobId=else')).eetDrafts,[]);
+ }finally{f.db.close();}
+});
+
+test('EET queue is atomic with payment and invoice and survives a lost response',async()=>{
+ const f=setup();
+ try{
+  const payload={jobId:'job',operationId:'queue-test',payments:[
+   {method:'cash',amountMinor:1000,invoiceId:'bill',date,paymentTime:'09:16'}]};
+  const post=()=>f.call('',owner,'POST',payload);
+  f.db.exec("CREATE TRIGGER test_fail BEFORE INSERT ON eet_outbox BEGIN SELECT RAISE(ABORT,'outbox unavailable'); END");
+  await assert.rejects(post(),/outbox unavailable/);
+  const empty=await f.call('?jobId=job');
+  assert.equal(empty.summary.paidMinor,0);
+  assert.equal(empty.invoices[0].paidMinor,0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM job_payment_actions').get().n,0);
+  f.db.exec('DROP TRIGGER test_fail');
+  await post();
+  const response=await post();
+  assert.equal(response.replayed,true);
+  assert.equal(response.summary.paidMinor,1000);
+  assert.equal(response.invoices[0].paidMinor,1000);
+  assert.equal(response.eetDrafts[0].queueState,'held');
+  const rows=f.db.prepare('SELECT * FROM eet_outbox').all();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].attempts,0);
+  assert.equal(JSON.parse(rows[0].draft).candidate.celk_trzba,'10.00');
+  assert.doesNotMatch(rows[0].draft,/bill|example|terminalId|title/);
+ }finally{f.db.close();}
+});
+
+test('Isolated test queue handles a race, outage, lost lease, stale UUID and duplicate POK',async()=>{
+ const {claimEetTest,retryEetTest,finishEetTest}=await import('../worker/eet-test-queue.js');
+ const f=setup(),db=f.env.DB;
+ try{
+  const save=(operationId,paymentTime)=>f.call('',tech,'POST',{jobId:'job',operationId,payments:[
+   {method:'cash',amountMinor:1100,date,paymentTime}]});
+  await save('missing');
+  assert.equal(await claimEetTest(db,'missing',0),null);
+  await save('normal','12:00');
+  const claim=t=>claimEetTest(db,'normal',t);
+  const [a,b]=await Promise.all([claim(0),claim(0)]);
+  assert.equal(a.first,true);assert.equal(b,null);
+  assert.equal(await retryEetTest(db,a,100),true);
+  assert.equal(await claim(5099),null);
+  const c=await claim(5100);
+  assert.equal(c.first,false);assert.notEqual(c.messageId,a.messageId);
+  assert.equal(await claim(65099),null);
+  const d=await claim(65100);
+  assert.equal(d.attempts,3);
+  const pok=crypto.randomUUID()+'-ff';
+  assert.equal(await finishEetTest(db,c,{test:true,uuid:c.messageId,pok}),false);
+  assert.equal(await retryEetTest(db,c,65200),false);
+  for(const bad of [{uuid:a.messageId},{test:false},{pok:'bad'}]){
+   assert.equal(await finishEetTest(db,d,{test:true,uuid:d.messageId,pok,...bad}),false);
+  }
+  const done=()=>finishEetTest(db,d,{test:true,uuid:d.messageId,pok});
+  assert.equal(await done(),true);assert.equal(await done(),false);
+  assert.equal(await claim(999999),null);
+  assert.equal(f.db.prepare("SELECT test_pok FROM eet_outbox WHERE operation_id='normal'").get().test_pok,pok);
+ }finally{f.db.close();}
+});
+
+test('Finance EET scope, disabled defaults, missing time, actor binding and preview restrictions',async()=>{
+ const f=setup(),path='/eet?month='+date.slice(0,7);
+ try{
+  const b={jobId:'job',operationId:'report-test',payments:[{method:'cash',amountMinor:1000,date}]};
+  await assert.rejects(f.call('',tech,'POST',{...b,paymentActor:'other'}),{status:403});
+  await assert.rejects(f.call('',tech,'POST',{...b,paymentInstallation:'elsewhere'}),{status:403});
+  await f.call('',tech,'POST',b);
+  for(const user of [tech,reader])await assert.rejects(f.call(path,user),{status:403});
+  const data=await f.call(path);
+  assert.equal(data.stats.n,1);assert.equal(data.unresolved,1);
+  assert.equal(data.items[0].total,1000);assert.equal(data.items[0].active,false);
+  assert.deepEqual(data.items[0].issues,['time']);
+  await assert.rejects(f.call('/eet',owner,'POST',{op:'report-test',action:'release',confirm:true,reason:'demo'}),{status:409});
+  assert.equal(f.db.prepare('select count(*) n from eet_submissions').get().n,0);
+  assert.equal((await f.call(path,{...owner,_workspace:{disciplines:['irrigation']}})).items.length,0);
+ }finally{f.db.close();}
+});
+
+test('Dispatch retries with a new UUID, preserves receipt number, cancels before replacement and binds the profile',async()=>{
+ const {runEet,eetPanel}=await import('../worker/eet-service.js');
+ const f=setup(),real=Date;
+ let now=Date.parse('2027-03-10T12:00:00Z');
+ globalThis.Date=class extends real{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}};
+ try{
+  const config={discipline:'garden',installation:f.env.INSTALLATION_ID,enabled:true,auto:true,unit:'1',register:'A',from:'2027-01-01T00:00:00Z',eic:'CZ12345678'};
+  f.env.EET_LIVE='1';f.env.EET_GARDEN=JSON.stringify(config);
+  const sent=[],wire={credentials:async()=>({expires:now+86400000}),transmit:async(c,r)=>{
+   sent.push(r);if(sent.length===1)throw Error('timeout');
+   return {pok:crypto.randomUUID()+'-01',notice:null};
+  }};
+  const op='correct-me';
+  const save={jobId:'job',operationId:op,payments:[{method:'cash',amountMinor:12345,date:'2027-03-09',paymentTime:'10:00'}]};
+  await f.call('',tech,'POST',save);
+  await f.call('',tech,'POST',save);
+  const run=()=>runEet(f.env,wire);
+  await Promise.all([run(),run()]);assert.equal(sent.length,1);
+  await run();assert.equal(sent.length,1);
+  now+=60000;
+  f.env.EET_GARDEN=JSON.stringify({...config,register:'B'});
+  await run();assert.equal(sent.length,1);
+  f.env.EET_GARDEN=JSON.stringify(config);
+  await run();assert.equal(sent.length,2);
+  assert.equal(sent[0].seq,sent[1].seq);assert.notEqual(sent[0].uuid,sent[1].uuid);
+  const correct=()=>eetPanel(req('/api/job-payments/eet','POST',{op,seq:sent[0].seq,action:'correct',amount:7500,confirm:true,reason:'wrong amount'}),f.env,owner,h,wire);
+  await correct();await assert.rejects(correct(),{status:409});
+  await run();assert.equal(sent.length,3);assert.equal(sent[2].amount,-12345);
+  await run();assert.equal(sent.length,4);assert.equal(sent[3].amount,7500);
+  await run();assert.equal(sent.length,4);
+  assert.equal(f.db.prepare("select count(*) n from eet_submissions where state='confirmed'").get().n,3);
+  assert.equal((await f.call('?jobId=job')).summary.paidMinor,12345);
+ }finally{globalThis.Date=real;f.db.close();}
+});
