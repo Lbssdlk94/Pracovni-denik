@@ -78,5 +78,42 @@ export async function eetReport(request,env,m,h){
   report.csv=eetAccountingCsv(rows,entries.filter(e=>ids.has(e.op)));
   await fresh();
  }
- return json({...report,closures});
+ const reconciliation=await reconcileEet(env,period,where,args);
+ await fresh();
+ return json({...report,closures,reconciliation});
+}
+
+// Compare complete operations, even when individual payment lines span two dates.
+async function reconcileEet(env,period,where,args){
+ const rows=await officeAll(env,`WITH money AS (
+  SELECT substr(r.operation_id,8) op,r.job_id,r.discipline,j.title,
+   sum(json_extract(r.data,'$.amountMinor')) total,
+   sum(CASE WHEN json_extract(r.data,'$.method')='gateway' THEN json_extract(r.data,'$.amountMinor') ELSE 0 END) gateway
+  FROM office_records r JOIN jobs j ON j.id=r.job_id WHERE r.kind='money' AND r.status='paid'
+   AND json_extract(r.data,'$.direction')='income' AND json_extract(r.data,'$.jobPayment')=1 AND ${where}
+  GROUP BY r.operation_id,r.job_id,r.discipline HAVING max(json_extract(r.data,'$.date') LIKE ?)=1
+ ), fiscal AS (
+  SELECT op,sum(CASE WHEN state='confirmed' THEN amount ELSE 0 END) net,
+    sum(state='confirmed') confirmations,sum(state<>'confirmed') waiting FROM eet_submissions GROUP BY op
+ )
+ SELECT m.*,o.state initial,f.net,f.confirmations,f.waiting,c.amount_minor paid,c.state gatewayState,
+  (SELECT coalesce(sum(amount),0) FROM gateway_refunds WHERE payment=c.id AND state<>'rejected') refunds
+ FROM money m LEFT JOIN eet_outbox o ON o.operation_id=m.op AND o.job_id=m.job_id AND o.discipline=m.discipline
+ LEFT JOIN fiscal f ON f.op=m.op LEFT JOIN comgate_payments c ON c.id=m.op AND c.discipline=m.discipline AND c.job_id=m.job_id AND c.mode='live'`,...args,period+'%');
+ const discrepancies=[];
+ let awaiting=0;
+ for(const r of rows){
+  const reasons=[];
+  if(!r.initial)reasons.push('missing');
+  if(r.waiting||!r.confirmations)awaiting++;
+  if(r.confirmations&&!r.waiting&&r.net!==r.total)reasons.push('fiscal');
+  if((r.gateway||r.paid)&&(r.gatewayState!=='paid'||r.gateway!==r.paid))reasons.push('gateway');
+  if(r.refunds)reasons.push('refund');
+  if(reasons.length)discrepancies.push({...r,reasons});
+ }
+ const orphan=await officeAll(env,`SELECT r.id op,r.discipline,j.title,r.checked_at,r.amount_minor paid FROM comgate_payments r
+  JOIN jobs j ON j.id=r.job_id WHERE r.mode='live' AND r.state='paid' AND ${where}
+  AND NOT EXISTS(SELECT 1 FROM office_records p WHERE p.operation_id='jobpay-'||r.id AND p.job_id=r.job_id AND p.discipline=r.discipline AND p.status='paid' AND json_extract(p.data,'$.jobPayment')=1)`,...args);
+ for(const row of orphan)if(new Date(row.checked_at).toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}).startsWith(period))discrepancies.push({...row,total:0,reasons:['gateway']});
+ return {awaiting,discrepancies};
 }

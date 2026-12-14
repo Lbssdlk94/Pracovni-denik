@@ -334,3 +334,43 @@ test('Dispatch retries with a new UUID, preserves receipt number, cancels before
   assert.equal((await f.call('?jobId=job')).summary.paidMinor,12345);
  }finally{globalThis.Date=real;f.db.close();}
 });
+test('Receipt delivery validates contact on send and matches a single exact invoice atomically',async t=>{
+ const {env,db,call}=setup();t.after(()=>db.close());
+ const {deliverReceipts}=await import('../worker/receipt-service.js');
+ Object.assign(env,{RESEND_API_KEY:'fake',SERVICE_EMAIL_FROM:'sender@example.test'});
+ db.exec(`INSERT INTO customers(id,name,email,phones,addresses,version,created_at,updated_at,created_by,updated_by)
+  VALUES('client','Client','client@example.test','[]','[]',1,1,1,'manager','manager');
+  UPDATE jobs SET customer_id='client' WHERE id='job';
+  UPDATE office_finance SET data=json_set(data,'$.invoice.currency','CZK') WHERE id='bill'`);
+ const {receiptToken}=await call('?jobId=job');assert.ok(receiptToken);
+ const payment={jobId:'job',operationId:'mail96',receiptToken,matchBill:true,payments:[{method:'cash',amountMinor:25000,date},{method:'qr',amountMinor:35000,date}]};
+ const result=await call('',owner,'POST',payment);
+ assert.equal(result.summary.invoiceOutstandingMinor,0);
+ assert.ok(result.items.every(r=>r.financeId==='bill'&&r.mail==='pending'));
+ assert.equal((await call('',owner,'POST',payment)).replayed,true);
+ let calls=0;
+ const send=async(url,input)=>{
+  calls++;
+  assert.equal(url,'https://api.resend.com/emails');assert.deepEqual(JSON.parse(input.body).to,['client@example.test']);
+  assert.match(JSON.parse(input.body).text,/600,00 Kč/);
+  return Response.json({id:'demo'});
+ };
+ await Promise.all([deliverReceipts(env,send),deliverReceipts(env,send)]);
+ assert.equal(calls,1);assert.equal(db.prepare("SELECT state FROM receipt_deliveries").get().state,'sent');
+ await call('',owner,'POST',{...payment,operationId:'mail97'});
+ db.exec("UPDATE customers SET email='changed@example.test'");
+ await deliverReceipts(env,send);
+ assert.equal(calls,1);assert.equal(db.prepare("SELECT state FROM receipt_deliveries WHERE op='mail97'").get().state,'failed');
+ const report=await call('/eet-report?period='+date);
+ assert.equal(report.reconciliation.awaiting,2);assert.equal(report.reconciliation.discrepancies.length,0);
+ db.exec("INSERT INTO eet_submissions(op,kind,profile,amount,occurred,actor,reason,created,due,state,pok,confirmed) VALUES('mail96','sale','fake',1000,'2026-01-03T10:00:00+01:00','manager','demo',1,1,'confirmed','sample',1)");
+ assert.deepEqual((await call('/eet-report?period='+date)).reconciliation.discrepancies[0].reasons,['fiscal']);
+});
+test('Ambiguous invoices are never matched',async t=>{
+ const {db,call}=setup();t.after(()=>db.close());
+ db.exec(`UPDATE office_finance SET data=json_set(data,'$.invoice.currency','CZK') WHERE id='bill';
+ INSERT INTO office_finance(id,kind,owner_id,discipline,job_id,status,data,operation_id,created_at,updated_at)
+ SELECT 'bill2',kind,owner_id,discipline,job_id,status,json_set(data,'$.reference','F2'),'other',1,1 FROM office_finance WHERE id='bill'`);
+ const result=await call('',owner,'POST',{operationId:'exact96',jobId:'job',matchBill:true,payments:[{method:'cash',amountMinor:60000,date}]});
+ assert.equal(result.items[0].financeId,null);assert.equal(result.summary.invoiceOutstandingMinor,120000);
+});

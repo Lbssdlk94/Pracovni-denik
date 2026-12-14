@@ -1,3 +1,5 @@
+import {deliverReceipts} from './receipt-service.js';
+import {pollComgate} from './comgate.js';
 import {eetProfileInfo} from './eet-service.js';
 import {stockNotificationAccess,runStockAlerts} from './stock.js';
 import {runInquiryReminders} from './inquiries.js';
@@ -99,7 +101,12 @@ export async function runScheduledBreakReminders(env){
  if(!(await env.DB.prepare("SELECT 1 FROM system_backups WHERE state='restoring' LIMIT 1").first()))await dispatchScheduledMessages(env);
  await runInquiryReminders(env);
  await runStockAlerts(env);
- for(const context of await workspaceScheduledContexts(env)){await runAttendanceRules(context);await runJobBreakReminders(context);await runEetAlerts(context).catch(e=>console.warn('eet_alert_error',e.name));await dispatchNotifications(context);}
+ for(const context of await workspaceScheduledContexts(env)){
+  if(context._workspaceLicenseActive!==false){
+   await pollComgate(context).catch(e=>console.warn('gateway_check',e.name));
+   await deliverReceipts(context).catch(e=>console.warn('receipt_delivery',e.name));
+  }
+  await runAttendanceRules(context);await runJobBreakReminders(context);await runEetAlerts(context).catch(e=>console.warn('eet_alert_error',e.name));await dispatchNotifications(context);}
 }
 // Lock-screen previews are enabled by default; an explicit account opt-out stays in force. Never
 // forward free-form notification bodies, job titles, notes, financial values,

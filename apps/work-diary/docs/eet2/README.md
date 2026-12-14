@@ -61,3 +61,20 @@ python scripts/check-eet-playground.py /tmp/CAEET_Playground_2026_v1.zip /tmp/EE
 ```
 
 Bez obou přepínačů se kontroluje pouze lokální XML. Samotné --playground vyžaduje diagnostiku s kódem 0. Kombinace s --receipt používá podepisování a ověření Workeru, vyžaduje testovací POK s koncovkou -ff, příznak test a odpovídající UUID. Testovací otisk vychází z první odpovědi Playgroundu přes HTTPS. Síťový test používá jen pevný syntetický příklad 123,45 Kč, nečte ani nemění firemní databázi. Modul eet-test-queue.js zůstává samostatnou testovací simulací. Produkční plánovač používá eet-service.js a tabulku eet_submissions.
+
+## Rozšíření pokladny po PR #109
+
+[Zkouška na mobilu](practice-390.png) · [Zkouška na počítači](practice-1440.png)
+
+Před nasazením zálohujte D1. Po výše uvedených migracích použijte 0096_payment_followup (na Cloudflare pouze odpovídající 0031_payment_followup). Neměňte nastavení EET_LIVE ani proměnné Comgate. Tato změna nevyžaduje ostrý režim.
+
+- **Cvičná pokladna** je ve Financích pod Pokladnou a platbami. Na zkoušku zadejte cenu, bezhotovostní část a bankovky převzaté od zákazníka. Výpočet běží pouze v otevřené stránce. Zkušební výtisk má označení TEST.
+- **Tisk** je v historii plateb. Systémový dialog použijte i na telefonu s podporovanou síťovou tiskárnou. Tlačítko Bluetooth se nabízí jen v prohlížeči s Web Bluetooth. Přímý tisk očekává kompatibilní BLE tiskárnu s rozhraním ESC/POS, službou 18f0 a charakteristikou 2af1. Pro přímý tisk se odstraňuje diakritika. V Safari na iPhonu použijte systémový tisk nebo sdílení PDF.
+- **Předání hotovosti** vyžaduje druhou osobu. Po potvrzení lze vytisknout předávací doklad s oběma jmény, částkou a časem. Tím nevzniká další příjem.
+- **E-mail** se nabízí u zakázky s dostupným kontaktem zákazníka a nastaveným odesílatelem Resend. Před platbou zaškrtněte odeslání. Server po uložení skutečné úhrady odešle jedno textové potvrzení za celou operaci. Testovací Comgate e-maily nevytváří. Pokud se změní adresa nebo odesílatel, automatické odeslání se zastaví. Při chybě před ručním odesláním zkontrolujte záznam u poskytovatele. Stav odesláno znamená přijetí poskytovatelem. PDF je dostupné samostatně.
+- **Párování** zapíná správce pro konkrétní platbu. Podmínkou je jediná otevřená vydaná příjmová faktura téže zakázky a firmy v Kč se shodným nedoplatkem. Při neshodě ověřte historii a použijte ruční přiřazení. Přednost má explicitní přiřazení, zálohy a zúčtování se automaticky nepárují.
+- **Čekající platby** kontroluje plánovač každou minutu po dávkách. Ruční kontrola a ověřené oznámení zůstávají dostupné. Změna obchodníka nebo režimu zabrání zpracování starého odkazu.
+- **Vrácení přes Comgate** může zahájit jen vedení u potvrzené platby v témže režimu a obchodě. Zadejte částku, důvod a ověřte referenci v potvrzení. [Comgate](https://apidoc.comgate.cz/api/rest/) může přijmout více žádostí se stejnou referencí. Při nejisté odpovědi aplikace zablokuje další žádosti. Ověřte výsledek u poskytovatele. Odblokování vyžaduje administrativní vyřešení záznamu. Přijetí žádosti nedokládá připsání peněz zákazníkovi. Zkontrolujte vrácení zvlášť v účetnictví a podle situace v EET.
+- **Kontrola plateb** ve Financích pod EET srovnává celé operace s místní evidencí ověřených plateb Comgate a součtem potvrzených zpráv EET včetně oprav. Neuzavřené operace se počítají zvlášť. Kontrola nenahrazuje porovnání s bankovním výpisem nebo vyúčtováním poplatků.
+
+Před aktivací ověřte doručení na vlastní testovací kontakt, tisk na konkrétním modelu a celý scénář s testovacím obchodem Comgate včetně refundace. Automatické testy používají simulaci poskytovatelů a tiskárny.

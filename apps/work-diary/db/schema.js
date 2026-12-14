@@ -340,6 +340,16 @@ export const comgatePayments=sqliteTable('comgate_payments',{
  ownerId:text('owner_id').notNull(),discipline:text('discipline').notNull(),
  merchant:text('merchant').notNull(),mode:text('mode').notNull(),amountMinor:integer('amount_minor').notNull(),
  contactMode:text('contact_mode').notNull(),state:text('state').notNull(),transId:text('trans_id'),
+ receiptHash:text('receipt_hash'),matchBill:integer('match_bill'),
  redirect:text('redirect'),createdAt:integer('created_at').notNull(),checkedAt:integer('checked_at')
 },t=>[uniqueIndex('comgate_transaction').on(t.transId),
  uniqueIndex('comgate_one_pending').on(t.jobId,t.mode).where(sql`${t.state} IN ('creating','pending')`)]);
+
+export const receiptDeliveries=sqliteTable('receipt_deliveries',{
+ op:text('op').primaryKey(),job:text('job').notNull(),discipline:text('discipline').notNull(),
+ fingerprint:text('fingerprint').notNull(),created:integer('created').notNull(),
+ state:text('state').notNull().default('pending'),attempts:integer('attempts').notNull().default(0),due:integer('due').notNull().default(0)
+},t=>[index('receipts_due').on(t.state,t.discipline,t.due)]);
+export const gatewayRefunds=sqliteTable('gateway_refunds',{
+ id:text('id').primaryKey(),payment:text('payment').notNull(),actor:text('actor').notNull(),amount:integer('amount').notNull(),reason:text('reason').notNull(),state:text('state').notNull(),created:integer('created').notNull()
+},t=>[index('refund_payment').on(t.payment)]);
