@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {rainBirdAllowed} from '../web/rainbird-ui.js';
 
 const source=readFileSync(new URL('../web/app.js',import.meta.url),'utf8');
 function section(from,to){
@@ -10,13 +11,13 @@ function section(from,to){
   return source.slice(start,end);
 }
 // Exercise the production markup and scroll logic without bootstrapping the cloud client.
-function fixture({worker=false,gardens=true,desktop=true}={}){
+function fixture({worker=false,gardens=true,desktop=true,discipline='irrigation'}={}){
   const media={matches:desktop,addEventListener(_,fn){this.change=fn;}};
   const nav={};
   const noop=()=>'';
   const context={
     page:'home',document:{},app:{querySelector:()=>nav},matchMedia:()=>media,
-    sessionInfo:{user:{role:worker?'worker':'admin'},license:{labels:{sites:'Parky & sady'}}},
+    rainBirdAllowed,sessionInfo:{workspace:{selectedDiscipline:discipline,disciplines:[discipline]},user:{role:worker?'worker':'admin'},license:{labels:{sites:'Parky & sady'}}},
     manageable:()=>!worker,enabled:key=>key!=='dispatch'&&(key!=='gardens'||gardens),
     navigationPolicy:()=>({showCustomers:!worker,primary:['overview',worker?'attendance':'customers']}),
     esc:x=>String(x).replaceAll('&','&amp;'),navigationIcon:noop,closeInterfaceIcon:noop,
@@ -33,9 +34,13 @@ test('desktop page buttons follow their visual order for managers and workers',(
     const pages=[...html.matchAll(/style="order:(\d+);[^"]*" data-page="([^"]+)"/g)];
     assert.deepEqual(pages.slice(0,3).map(m=>m[2]),['overview','jobs','attendance']);
     assert.equal(pages.some(m=>m[2]==='customers'),!worker);
+    assert.equal(pages.some(m=>m[2]==='rainbird'),!worker);
     assert.ok(pages.every((m,i)=>!i||Number(m[1])>Number(pages[i-1][1])));
     assert.equal(html.match(/aria-current="page"/g)?.length,1);
   }
+});
+test('Rain Bird navigation is unavailable on the Garden side',()=>{
+  assert.doesNotMatch(fixture({discipline:'garden'}).context.navigationMarkup('jobs'),/data-page="rainbird"/);
 });
 test('breadcrumb uses the same escaped site name as the sidebar',()=>{
   for(const gardens of [true,false]){

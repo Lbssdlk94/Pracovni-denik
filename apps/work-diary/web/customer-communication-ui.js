@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=company-dec12-v5';
+import {getLocale} from './i18n.js?v=rainbird-registry-v2';
 import {attendanceInstant,attendanceLocal} from './attendance-model.js?v=workspace-roles-v1';
 import {workspaceBadge} from './workspace-ui.js?v=company-reports-v41';
 

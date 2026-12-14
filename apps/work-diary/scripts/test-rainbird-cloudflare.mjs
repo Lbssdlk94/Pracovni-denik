@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {Miniflare} from 'miniflare';
+import {environment,request,people} from '../tests/fixtures.mjs';
+const source=await readFile('dist/server/index.js','utf8'),{default:worker}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("isolated")}}',compatibilityDate:'2026-08-06',d1Databases:{DB:'rainbird-test'}}),env=environment(),tasks=[];
+const remoteFetch=globalThis.fetch; globalThis.fetch=async ()=>{throw new Error('Blocked outbound request in Rain Bird rehearsal');};
+try {
+ env.DB=await mf.getD1Database('DB');env.INSTALLATION_ID=JSON.parse(source.match(/const EXPECTED_INSTALLATION_ID=([^;]+);/)[1]);env.COMPANY_NAME='Rain Bird isolated QA';
+ for(const name of (await readdir('cloudflare-migrations')).filter(n=>n.endsWith('.sql')).sort())for(const sql of (await readFile('cloudflare-migrations/'+name,'utf8')).split('--> statement-breakpoint'))if(sql.trim())await env.DB.prepare(sql).run();
+ const call=async(path,{person=people.owner,method='GET',value=null,discipline='irrigation',expect=200}={})=>{const ctx={access:{getIdentity:async()=>person},waitUntil:p=>tasks.push(p)};const response=await worker.fetch(request(path,person,method,value??undefined,{'x-work-discipline':discipline}),env,ctx);assert.equal(response.status,expect,path+': '+await response.clone().text());return response.json();};
+ await call('/api/me');
+ const put=(path,value,extra={})=>call(path,{method:'PUT',value,...extra});
+ const post=(path,value,extra={})=>call(path,{method:'POST',value,...extra});
+ const route='/api/irrigation-units';
+ await post('/api/invitations',{email:people.worker.email,role:'worker'}); await call('/api/me',{person:people.worker});
+ await put('/api/customers/rb-c1',{version:0,name:'QA Rain Bird',phones:[],addresses:[]});
+ await put('/api/jobs/rb-job',{version:0,title:'QA irrigation job',customerId:'rb-c1',assignedTo:people.worker.id,status:'planned'});
+ await put('/api/jobs/rb-private',{version:0,title:'QA unseen job',customerId:'rb-c1',assignedTo:people.owner.id,status:'planned'});
+ const value={name:'QA ESP',model:'ESP-TM2',serial:'QA-CONTROL-1',sections:['Trávník','Záhon'],customerId:'rb-c1',latitude:49.5,longitude:13.9};
+ const {unit}=await post(route,value); assert.equal(unit.name,value.name); assert.deepEqual(unit.sections,value.sections);
+ await post(route,{...value,serial:'qa-control-1'},{expect:409});
+ await post(route,{...value,id:unit.id,version:0},{expect:409});
+ await post(route+'/job',{jobId:'rb-job',unitId:unit.id}); await post(route+'/job',{jobId:'rb-job',unitId:unit.id});
+ assert.equal((await env.DB.prepare('SELECT count(*) n FROM irrigation_unit_jobs').first()).n,1);
+ assert.equal((await call(route+'?customerId=rb-c1')).units[0].id,unit.id);
+ const visible=await call(route+'/job?jobId=rb-job',{person:people.worker});assert.equal(visible.units[0].name,unit.name);assert.equal(Object.hasOwn(visible.units[0],'serial'),false);assert.equal(visible.canEdit,false);
+ await call(route+'/job?jobId=rb-private',{person:people.worker,expect:404});
+ await call(route,{person:people.worker,expect:404});
+ await post(route,{...value,name:'unauthorized'},{person:people.worker,expect:404});
+ assert.deepEqual((await call(route+'/history?unitId='+unit.id)).jobs.map(x=>x.id),['rb-job']);
+ const answer=await post('/api/assistant',{text:'Ukaž jednotky této zakázky',context:{jobId:'rb-job'}},{person:people.worker}); assert.match(answer.reply,/QA ESP/); assert.doesNotMatch(answer.reply,/QA-CONTROL-1/);
+ await call(route+'/job',{method:'DELETE',value:{jobId:'rb-job',unitId:unit.id}});
+ assert.deepEqual((await call(route+'/job?jobId=rb-job',{person:people.worker})).units,[]);
+ await post('/api/companies/enable',{confirm:true});
+ await call(route,{discipline:'garden',expect:404});
+ await Promise.all(tasks); console.log('PASS isolated Cloudflare Worker + D1 migrations with no outbound requests');
+} finally {globalThis.fetch=remoteFetch;env.sqlite.close();await mf.dispose();}

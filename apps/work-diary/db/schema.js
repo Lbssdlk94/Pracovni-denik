@@ -280,3 +280,10 @@ export const fieldCrewEvents=sqliteTable('field_crew_events',{
 export const fieldCrewShiftLinks=sqliteTable('field_crew_shift_links',{
  shiftId:text('shift_id').notNull(),jobId:text('job_id').notNull(),day:text('day').notNull()
 },t=>[primaryKey({columns:[t.shiftId,t.jobId,t.day]})]);
+
+export const irrigationUnits=sqliteTable('irrigation_units',{
+ id:text('id').primaryKey().notNull(),discipline:text('discipline').notNull().default('irrigation'),customerId:text('customer_id').references(()=>customers.id),name:text('name').notNull(),model:text('model').notNull().default(''),serial:text('serial').notNull().default(''),externalId:text('external_id').notNull().default(''),wifi:text('wifi').notNull().default(''),address:text('address').notNull().default(''),latitude:real('latitude'),longitude:real('longitude'),sections:text('sections').notNull().default('[]'),installed:text('installed').notNull().default(''),notes:text('notes').notNull().default(''),version:integer('version').notNull().default(1),updatedAt:integer('updated_at').notNull(),updatedBy:text('updated_by').notNull()
+},t=>[check('irrigation_unit_discipline',sql`${t.discipline} = 'irrigation'`),index('irrigation_units_customer').on(t.customerId),uniqueIndex('irrigation_units_serial').on(sql`${t.serial} COLLATE NOCASE`).where(sql`${t.serial} <> ''`),uniqueIndex('irrigation_units_external').on(sql`${t.externalId} COLLATE NOCASE`).where(sql`${t.externalId} <> ''`)]);
+export const irrigationUnitJobs=sqliteTable('irrigation_unit_jobs',{
+ unitId:text('unit_id').notNull().references(()=>irrigationUnits.id),jobId:text('job_id').notNull().references(()=>jobs.id),linkedAt:integer('linked_at').notNull(),linkedBy:text('linked_by').notNull()
+},t=>[primaryKey({columns:[t.unitId,t.jobId]}),index('irrigation_unit_jobs_lookup').on(t.jobId)]);

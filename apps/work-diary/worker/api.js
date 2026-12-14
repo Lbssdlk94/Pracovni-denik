@@ -36,6 +36,7 @@ import {operationsHealth} from './operations.js';
 import {installationInfo,handleInstallation,assertInstallation} from './installation.js';
 import {sessionMember,handleAccessSessions} from './access-sessions.js';
 import {gardenAddressLinks} from './garden-address-links.js';
+import {handleRainBird} from './rainbird.js';
 import {handleRecordLinks} from './record-links.js';
 import {insertGardenWithCustomer} from './paired-records.js';
 import {handleJobHandoffs} from './job-handoffs.js';
@@ -316,6 +317,7 @@ async function workspaceRawApi(request,env,ctx,observation,rootEnv){
       if(selected&&['/api/jobs','/api/customers','/api/gardens'].includes(target.pathname))target.searchParams.set('discipline',selected);
       return api(new Request(target,{method:'GET',headers:request.headers}),rootEnv,ctx,{observation:true});
     }});}
+    if(path==='/api/irrigation-units'||path.startsWith('/api/irrigation-units/')){const {features}=await featureSettingsOnce();return await handleRainBird(request,env,m,{body,json,fail,features});}
     if(path==='/api/record-links'){const {features}=await featureSettingsOnce();return await handleRecordLinks(request,env,m,{all,json,fail,features});}
     if(path==='/api/defects'||path.startsWith('/api/defects/')||/^\/api\/gardens\/[-\w]+\/history$/.test(path)){const {features}=await featureSettingsOnce();if(!features.gardens)fail(403,'Zahrady jsou v nastavení vypnuté.');return await handleGardenHistory(request,env,m,{all,one,body,json,fail,validId,cleanText,features});}
     if(path==='/api/email-settings')return await handleEmailConfiguration(request,env,m,{body,fail,json});
