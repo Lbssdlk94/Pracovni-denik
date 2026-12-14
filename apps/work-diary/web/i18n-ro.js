@@ -1,6 +1,23 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+  "Neplatný způsob kontaktu při platbě.": "Tipul de contact la plată nu este valid.",
+  "Neplatný čas přijetí platby.": "Ora încasării nu este validă.",
+  "Čas platby je v budoucnu nebo při změně času není jednoznačný. Zkontrolujte jej nebo pole ponechte prázdné.": "Ora plății este în viitor sau este ambiguă la schimbarea orei. Verificați ora sau lăsați câmpul gol.",
+  "Na místě": "La fața locului",
+  "Na dálku": "La distanță",
+  "Kontakt nezadán": "Contact nespecificat",
+  "Čas nezadán": "Oră nespecificată",
+  "EET 2.0 · kontrola údajů": "EET 2.0 · verificarea datelor",
+  "Pouze příprava. Deník žádné tržby Finanční správě neodesílá.": "Doar pregătire. Aplicația nu transmite încasările către administrația fiscală.",
+  "Čas přijetí": "Ora încasării",
+  "Čas přijetí v ČR (volitelný)": "Ora încasării în Cehia (opțional)",
+  "Kontakt při platbě": "Contact la plată",
+  "Čas přijetí platby": "Ora încasării plății",
+  "Příprava EET 2.0": "Pregătirea EET 2.0",
+  "U každé části platby lze uvést skutečný čas přijetí.": "Puteți indica ora reală a încasării pentru fiecare parte a plății.",
+  "U karty a převodu lze rozlišit platbu na místě a na dálku.": "Pentru carduri și transferuri puteți distinge plățile la fața locului de cele la distanță.",
+  "Správci mohou zkontrolovat údaje v platbách zakázky. Odesílání je vypnuté.": "Administratorii pot verifica datele în secțiunea de plăți a lucrării. Transmiterea este dezactivată.",
   "Překrývající se absence": "Absențe suprapuse",
   "Pro stejný čas už nelze jednomu pracovníkovi schválit dvě nepřítomnosti.": "Nu mai puteți aproba două absențe pentru același lucrător în același interval.",
   "Krátká nepřítomnost": "Absență de scurtă durată",

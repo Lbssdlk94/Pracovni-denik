@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=company-dec12-v5';
+import {getLocale} from './i18n.js?v=eet-prep-v1';
 import {makeBackupTar,backupStream,readBackupTar} from './backup-archive.js?v=workspace-roles-v1';
 import {workspaceCipherHash} from './workspace-recovery-crypto.js?v=shared-directory-v1';
 

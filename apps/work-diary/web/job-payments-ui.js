@@ -23,6 +23,16 @@ export function paymentAmountMinor(value,{allowZero=false}={}){
  return minor;
 }
 
+function eetPreview(items,esc){
+ const labels={cash:'—',onsite:'Na místě',remote:'Na dálku',unknown:'Kontakt nezadán'};
+ return '<details data-eet-preview><summary class="btn small">EET 2.0 · kontrola údajů</summary>'+
+  '<p class="office-explanation">Pouze příprava. Deník žádné tržby Finanční správě neodesílá.</p>'+
+  table(['Datum přijetí','Čas přijetí','Způsob platby','Kontakt','Částka'],items.map(row=>[
+   text(row.date,esc),row.eet?.time?text(row.eet.time,esc):'Čas nezadán',
+   esc(methods[row.method]||'—'),esc(labels[row.eet?.contact]||labels.unknown),money(row.amountMinor)
+  ]),esc)+'</details>';
+}
+
 export function jobPaymentsMarkup(data,esc,{canWrite=false,canManage=false}={}){
  const summary=data.summary||{},invoices=data.invoices||[],items=data.items||[];
  return '<div class="finance-document-totals"><p>Částka k úhradě<strong data-job-payment-due>'+money(summary.remainingMinor)+'</strong></p><p>Sjednaná cena<strong>'+money(summary.priceMinor)+'</strong></p><p>Skutečně přijato<strong>'+money(summary.paidMinor)+'</strong></p></div>'+
@@ -32,6 +42,7 @@ export function jobPaymentsMarkup(data,esc,{canWrite=false,canManage=false}={}){
  (!canManage||summary.unbilledMinor==null?'':'<p>Čeká na fakturaci: <strong>'+money(summary.unbilledMinor)+'</strong></p>')+
  (!canManage||summary.invoiceOutstandingMinor==null?'':'<p>Neuhrazené faktury: <strong>'+money(summary.invoiceOutstandingMinor)+'</strong></p>')+
  (canWrite?'<div class="actions"><button class="btn primary" type="button" data-job-payments-new>Zapsat přijatou platbu</button><button class="btn small" type="button" data-job-payments-refresh>Obnovit platby</button></div>':'')+
+ (canManage?eetPreview(items,esc):'')+
  '<h3>Historie přijatých plateb</h3>'+table(['Datum přijetí','Zapsáno','Způsob','Technik','Částka','Terminál','Akce'],items.map((row,i)=>[text(row.date,esc),text(timestamp(row.receivedAt),esc),esc(methods[row.method]||'—'),text(row.ownerName,esc),money(row.amountMinor),text(row.terminalId,esc),canManage&&!row.financeId&&invoices.some(r=>r.remainingMinor>=row.amountMinor)?'<button type="button" class="btn small" data-job-payment-link="'+i+'">Přiřadit platbu k faktuře</button>':'—']),esc)+
  (canManage?'<h3>Očekávané úhrady faktur</h3>'+table(['Faktura','Celkem','Uhrazeno','Zbývá'],invoices.map(row=>[text(row.title,esc),money(row.amountMinor),money(row.paidMinor),money(row.remainingMinor)]),esc):'')+'<div data-job-payments-editor></div>';
 }
@@ -65,9 +76,9 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
   const add=()=>{
    if(list.children.length>=12)return;
    const row=document.createElement('fieldset');
-   row.innerHTML='<legend>Část platby</legend><label class="field">Způsob platby<select data-payment-method>'+Object.entries(methods).filter(([id])=>id!=='bank'||manage(getSession)).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label><label class="field">Částka (Kč)<input data-payment-amount inputmode="decimal" required></label><label class="field" data-payment-terminal-field hidden>Terminál<input data-payment-terminal maxlength="80"></label>'+ (invoices.length?'<label class="field">Úhrada existující faktury<select data-payment-invoice><option value="">Bez faktury</option>'+invoices.map(r=>'<option value="'+safeId(r.id,esc)+'" data-no-i18n>'+esc(r.title)+' · '+money(r.remainingMinor)+'</option>').join('')+'</select></label>':'')+'<button type="button" class="btn small" data-payment-remove>Odebrat část platby</button>';
+   row.innerHTML='<legend>Část platby</legend><label class="field">Způsob platby<select data-payment-method>'+Object.entries(methods).filter(([id])=>id!=='bank'||manage(getSession)).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label><label class="field">Částka (Kč)<input data-payment-amount inputmode="decimal" required></label><label class="field">Čas přijetí v ČR (volitelný)<input type="time" step="1" data-payment-time></label><label class="field" data-payment-contact-field hidden>Kontakt při platbě<select data-payment-contact><option value="">Kontakt nezadán</option><option value="onsite">Na místě</option><option value="remote">Na dálku</option></select></label><label class="field" data-payment-terminal-field hidden>Terminál<input data-payment-terminal maxlength="80"></label>'+ (invoices.length?'<label class="field">Úhrada existující faktury<select data-payment-invoice><option value="">Bez faktury</option>'+invoices.map(r=>'<option value="'+safeId(r.id,esc)+'" data-no-i18n>'+esc(r.title)+' · '+money(r.remainingMinor)+'</option>').join('')+'</select></label>':'')+'<button type="button" class="btn small" data-payment-remove>Odebrat část platby</button>';
    list.append(row);const method=row.querySelector('[data-payment-method]'),terminal=row.querySelector('[data-payment-terminal]');
-   method.onchange=()=>{const card=method.value==='card';row.querySelector('[data-payment-terminal-field]').hidden=!card;terminal.required=card;};
+   method.onchange=()=>{const card=method.value==='card';row.querySelector('[data-payment-terminal-field]').hidden=!card;terminal.required=card;row.querySelector('[data-payment-contact-field]').hidden=method.value==='cash';row.querySelector('[data-payment-contact]').value='';};
    row.querySelector('[data-payment-remove]').onclick=()=>{if(list.children.length>1)row.remove();};method.onchange();
   };
   add();
@@ -79,7 +90,10 @@ export function mountJobPayments(root,{job,db,getSession,esc,toast=()=>{},onChan
    const alert=form.querySelector('[role=alert]'),button=form.querySelector('[type=submit]');
    try{
     const rows=[...list.children],date=form.elements.date.value,formId=form.elements.formId.value;
-    const payments=rows.map(row=>({method:row.querySelector('[data-payment-method]').value,amountMinor:paymentAmountMinor(row.querySelector('[data-payment-amount]').value),date,...(formId?{formId}:{}),...(row.querySelector('[data-payment-invoice]')?.value?{invoiceId:row.querySelector('[data-payment-invoice]').value}:{}),...(row.querySelector('[data-payment-method]').value==='card'?{terminalId:row.querySelector('[data-payment-terminal]').value.trim()}: {})}));
+    const payments=rows.map(row=>{
+     const paymentTime=row.querySelector('[data-payment-time]').value;
+     const contactMode=row.querySelector('[data-payment-method]').value==='cash'?'':row.querySelector('[data-payment-contact]').value;
+     return {...(paymentTime?{paymentTime}:{}),...(contactMode?{contactMode}:{}),method:row.querySelector('[data-payment-method]').value,amountMinor:paymentAmountMinor(row.querySelector('[data-payment-amount]').value),date,...(formId?{formId}:{}),...(row.querySelector('[data-payment-invoice]')?.value?{invoiceId:row.querySelector('[data-payment-invoice]').value}:{}),...(row.querySelector('[data-payment-method]').value==='card'?{terminalId:row.querySelector('[data-payment-terminal]').value.trim()}: {})};});
     if(!form.elements.confirmed.checked||!payments.length||payments.some(p=>p.method==='card'&&!p.terminalId))throw Error('Potvrďte přijetí plateb a u karty vyplňte terminál.');
     const payload={operationId,jobId:job.id,payments};
     if(sent&&JSON.stringify(sent)!==JSON.stringify(payload))throw Error('Výsledek předchozího uložení není jistý. Zopakujte stejné údaje nebo obnovte platby.');

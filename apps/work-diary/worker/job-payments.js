@@ -10,7 +10,30 @@ const jobPaymentWritable="'owner','administrator','admin','worker'";
 const tag="r.kind='money' AND r.status='paid' AND json_extract(r.data,'$.direction')='income' AND json_extract(r.data,'$.jobPayment')=1";
 const data=r=>JSON.parse(r.data);
 const ownerName=r=>r.owner_name||r.owner_id;
-const paymentDTO=r=>{const d=data(r);return {id:r.id,jobId:r.job_id,discipline:r.discipline,ownerId:r.owner_id,ownerName:ownerName(r),amountMinor:d.amountMinor,method:d.method,terminalId:d.terminalId||null,date:d.date,receivedAt:d.receivedAt,formId:d.formId||null,financeId:d.financeId||null};};
+// Never infer a receipt time from the ledger write timestamp. Resolve Prague
+// civil time explicitly, including the missing/repeated hour at DST changes.
+function paymentContext(p,date,fail){
+ const result={};
+ if(p.contactMode!=null){
+  if(p.method==='cash'||!['onsite','remote'].includes(p.contactMode))fail(400,'Neplatný způsob kontaktu při platbě.');
+  result.contactMode=p.contactMode;
+ }
+ if(p.paymentTime!=null){
+  if(typeof p.paymentTime!=='string'||!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(p.paymentTime))fail(400,'Neplatný čas přijetí platby.');
+  const time=p.paymentTime.length===5?p.paymentTime+':00':p.paymentTime;
+  const local=date+' '+time;
+  const matches=['+01:00','+02:00'].map(offset=>Date.parse(date+'T'+time+offset))
+   .filter(t=>new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/Prague'})===local);
+  if(matches.length!==1||matches[0]>Date.now())fail(400,'Čas platby je v budoucnu nebo při změně času není jednoznačný. Zkontrolujte jej nebo pole ponechte prázdné.');
+  result.paymentTime=time;
+  result.paidAt=matches[0];
+ }
+ return result;
+}
+function eetPreparation(d){
+ return {mode:'preview',contact:d.method==='cash'?'cash':d.contactMode||'unknown',time:d.paymentTime||null};
+}
+const paymentDTO=(r,manager)=>{const d=data(r);return {id:r.id,jobId:r.job_id,discipline:r.discipline,ownerId:r.owner_id,ownerName:ownerName(r),amountMinor:d.amountMinor,method:d.method,terminalId:d.terminalId||null,date:d.date,receivedAt:d.receivedAt,...(manager?{eet:eetPreparation(d)}:{}),formId:d.formId||null,financeId:d.financeId||null};};
 // A technician hands over their own cash; a manager may record receipt on their behalf.
 // The opposite party, never the author, confirms. This also covers legacy pending records.
 const mayConfirmCash=(m,r)=>r.status==='pending'&&r.created_by!==m.user_id&&(r.created_by===r.owner_id?officeManager(m):r.owner_id===m.user_id);
@@ -69,7 +92,7 @@ async function jobView(env,m,job,fail){
   invoiceOutstandingMinor=invoices.reduce((n,r)=>n+r.remainingMinor,0);
  }
  await readActor(env,m,fail);await officeJob(env,m,job.id,job.discipline,fail);
- return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(paymentDTO),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
+ return {job:{id:job.id,title:job.title,discipline:job.discipline,customerName:job.customer_name||''},canManage:manager,items:rows.map(row=>paymentDTO(row,manager)),summary:{priceMinor:price,priceSource,reviewReason,paidMinor:paid.amount,remainingMinor:price===null?null:Math.max(0,price-paid.amount),unbilledMinor:!manager||price===null?null:Math.max(0,price-paid.amount-invoiceOutstandingMinor),invoiceOutstandingMinor:manager?invoiceOutstandingMinor:null},forms:forms.map(d=>({id:d.id,title:d.template.name})),invoices};
 }
 async function actionReplay(env,m,id,kind,hash,fail){
  const row=await officeOne(env,'SELECT * FROM job_payment_actions WHERE id=?',id);
@@ -93,7 +116,7 @@ async function savePayments(request,env,m,h){
   if(p.method==='bank'&&!manager)fail(403,'Bankovní úhradu eviduje vedení.');
   const amountMinor=positiveMinor(p.amountMinor,fail),date=ensureDate(p.date,fail),terminal=p.method==='card'?terminalId(p.terminalId,cleanText,fail):null,formId=p.formId?validId(p.formId):null,invoiceId=p.invoiceId?validId(p.invoiceId):null;
   if(invoiceId&&!manager)fail(403,'Úhradu faktury přiřazuje správce.');
-  return {method:p.method,amountMinor,date,terminalId:terminal,formId,invoiceId};
+  return {method:p.method,amountMinor,date,terminalId:terminal,formId,invoiceId,...paymentContext(p,date,fail)};
  })};
  const hash=await subHash(JSON.stringify(payload));
  if(await actionReplay(env,m,op,'payment',hash,fail))return json({...await jobView(env,m,job,fail),replayed:true});
@@ -106,7 +129,7 @@ async function savePayments(request,env,m,h){
    if(!entry){const scope=officeScope(m),bill=await officeOne(env,"SELECT r.* FROM office_finance r WHERE r.id=? AND r.job_id=? AND r.discipline=? AND r.kind='bill' AND r.status='open' AND json_extract(r.data,'$.direction')='income' AND "+scope.sql,p.invoiceId,job.id,job.discipline,...scope.args);if(!bill)fail(404,'Otevřená pohledávka nepatří k této zakázce.');entry={bill,before:data(bill),sum:0};invoiceRows.set(p.invoiceId,entry);}
    entry.sum+=p.amountMinor;if(entry.sum>entry.before.amountMinor-entry.before.paidMinor)fail(400,'Úhrada převyšuje zbývající částku faktury.');
   }
-  const paymentId='jobpay-'+op+'-'+idx,entry={title:'Úhrada zakázky: '+job.title,direction:'income',amountMinor:p.amountMinor,date:p.date,category:'services',jobPayment:true,method:p.method,terminalId:p.terminalId,receivedAt:now,formId:p.formId,...p.invoiceId?{financeId:p.invoiceId}:{}};
+  const paymentId='jobpay-'+op+'-'+idx,entry={title:'Úhrada zakázky: '+job.title,direction:'income',amountMinor:p.amountMinor,date:p.date,category:'services',jobPayment:true,method:p.method,terminalId:p.terminalId,receivedAt:now,...(p.paymentTime?{paymentTime:p.paymentTime,paidAt:p.paidAt}:{}),...(p.contactMode?{contactMode:p.contactMode}:{}),formId:p.formId,...p.invoiceId?{financeId:p.invoiceId}:{}};
   stmts.push(env.DB.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,job_id,status,data,version,created_at,updated_at,updated_by,operation_id) VALUES(?,'money',?,?,?,'paid',?,1,?,?,?,?)").bind(paymentId,m.user_id,job.discipline,job.id,JSON.stringify(entry),now,now,m.user_id,'jobpay-'+op));
   stmts.push(env.DB.prepare("INSERT INTO office_events(id,record_id,actor_id,action,at,after_data) VALUES(?,?,?,'job_payment',?,?)").bind('jobpay-'+op+'-'+idx,paymentId,m.user_id,now,JSON.stringify({status:'paid',data:entry})));
  }

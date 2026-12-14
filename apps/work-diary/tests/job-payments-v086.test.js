@@ -158,3 +158,38 @@ test('Final but malformed working report is not hidden or assigned an invented a
   assert.equal((await f.call('?jobId=else')).summary.unbilledMinor,null);
  }finally{f.db.close();}
 });
+
+test('EET preparation records actual Prague payment time, protects retries and keeps preview private',async()=>{
+ const f=setup();
+ try{
+  const payment={method:'card',terminalId:'T2',amountMinor:1099,date:'2026-07-14',paymentTime:'10:15',contactMode:'onsite',eet:{mode:'sent'},paidAt:123};
+  const payload={jobId:'job',operationId:'eet-check',payments:[payment]};
+  const submit=p=>f.call('',tech,'POST',p);
+  const first=await submit(payload);
+  assert.equal(first.items[0].eet,undefined);
+  assert.equal((await submit(payload)).replayed,true);
+  await assert.rejects(submit({...payload,payments:[{...payment,contactMode:'remote'}]}),{status:409});
+  const stored=JSON.parse(f.db.prepare("SELECT data FROM office_records WHERE id='jobpay-eet-check-0'").get().data);
+  assert.equal(stored.paidAt,Date.parse('2026-07-14T08:15:00Z'));
+  assert.equal(stored.eet,undefined);
+  const result=await f.call('?jobId=job');
+  assert.deepEqual(result.items[0].eet,{mode:'preview',time:'10:15:00',contact:'onsite'});
+  assert.equal(result.summary.paidMinor,1099);
+  const extra=await f.call('',owner,'POST',{jobId:'job',operationId:'extra',payments:[
+   {method:'cash',amountMinor:120,date},{method:'bank',amountMinor:200,date,contactMode:'remote'},{method:'bank',amountMinor:300,date}
+  ]});
+  assert.deepEqual(extra.items.filter(x=>x.method==='bank').map(x=>x.eet.contact).sort(),['remote','unknown']);
+  assert.deepEqual(extra.items.find(x=>x.method==='cash').eet,{mode:'preview',contact:'cash',time:null});
+ }finally{f.db.close();}
+});
+
+test('Invalid or ambiguous payment context does not write any part of the payment',async()=>{
+ const f=setup();
+ try{
+  for(const patch of [{paymentTime:'25:00'},{paymentTime:'02:10',date:'2025-03-30'},{paymentTime:'02:10',date:'2025-10-26'},{contactMode:'remote'},{method:'bank',contactMode:'other'}]){
+   const cash={method:'cash',date,amountMinor:100};
+   await assert.rejects(f.call('',owner,'POST',{jobId:'job',operationId:'invalid',payments:[cash,{...cash,...patch}]}),{status:400});
+  }
+  assert.equal((await f.call('?jobId=job')).items.length,0);
+ }finally{f.db.close();}
+});

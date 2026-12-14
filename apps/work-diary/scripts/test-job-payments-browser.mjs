@@ -21,7 +21,7 @@ try{
  await page.waitForTimeout(1700);if(await page.locator('#release-notes[open]').isVisible())await page.locator('#release-notes footer button').click();
  await page.evaluate(async()=>{
   const db=await import('/cloud.js?v=finance-v086');await db.connect();
-  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=finance-v086');
+  const session=await db.request('/api/me'),{mountJobPayments}=await import('/job-payments-ui.js?v=eet-prep-v1');
   const host=document.createElement('section');host.id='qa-payment-host';host.className='office-detail';const heading=document.createElement('h2');heading.textContent='QA – testovací zakázka (syntetické údaje)';document.body.replaceChildren(heading,host);
   const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
   mountJobPayments(host,{job:{id:'qa-finance'},db,getSession:()=>session,esc,toast:()=>{}});
@@ -30,11 +30,22 @@ try{
  await page.locator('[data-payment-amount]').first().fill('30');await page.locator('[data-job-payment-add]').click();
  await page.locator('[data-payment-method]').nth(1).selectOption('card');await page.locator('[data-payment-terminal]').nth(1).fill('QA terminal');
  await page.locator('[data-payment-amount]').nth(1).fill('20');
+ await page.locator('#qa-payment-host [name=date]').fill(new Date(Date.now()-86400000).toISOString().slice(0,10));
+ await page.locator('[data-payment-time]').nth(1).fill('12:15:00');
+ await page.locator('[data-payment-contact]').nth(1).selectOption('onsite');
  mkdirSync('.qa/web-0.8.6',{recursive:true});await page.screenshot({path:'.qa/web-0.8.6/job-payment-edit-390.png',fullPage:true});
  await page.locator('[name=confirmed]').check();await page.locator('#qa-payment-host button[type=submit]').click();
  await page.locator('[data-job-payments-new]').waitFor();
  const result=await call('/api/job-payments?jobId=qa-finance');
  assert.equal(result.items.length,2);assert.equal(result.items.reduce((n,p)=>n+p.amountMinor,0),5000);
- for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);if(width===390||width===1440)await page.screenshot({path:'.qa/web-0.8.6/job-payments-'+width+'.png',fullPage:true});}
- assert.equal(errors.length,0,errors.join('\n'));console.log('PASS payment editor with synthetic cash/card and real isolated Worker; 4 widths.');
+ assert.deepEqual(result.items.find(p=>p.method==='card').eet,{mode:'preview',time:'12:15:00',contact:'onsite'});
+ await page.locator('[data-eet-preview] summary').focus();
+ await page.keyboard.press('Enter');
+ await page.locator('[data-eet-preview] table').waitFor();
+ for(const lang of ['ro-MD','cs']){
+ await page.evaluate(async lang=>(await import('/i18n.js?v=eet-prep-v1')).setLanguage(lang),lang);
+ assert.match(await page.locator('[data-eet-preview]').innerText(),lang==='cs'?/Na místě/:/La fața locului/i);
+ for(const width of [320,390,430,768,1440,1920]){await page.setViewportSize({width,height:900});await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'overflow '+width);if(width===390||width===1440)await page.screenshot({path:'.qa/web-0.8.6/job-payments-'+width+'.png',fullPage:true});}
+ }
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS payment editor with synthetic cash/card and real isolated Worker; 6 widths, cs and ro.');
 }finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await mf?.dispose();}
