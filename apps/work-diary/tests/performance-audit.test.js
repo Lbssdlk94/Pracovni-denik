@@ -1,3 +1,4 @@
+import {handleMaterials} from '../worker/materials.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -38,8 +39,7 @@ function catalog(t,n){
  name TEXT,price_minor INTEGER,currency TEXT,unit TEXT,updated_at INTEGER,updated_by TEXT);`);
  const items=Array.from({length:n},(_,i)=>({id:'i'+i,version:i+1}));
  for(const row of items)env.sql.prepare("INSERT INTO material_items VALUES(?,?,1,0,'Trubka',5,'CZK','m',0,'')").run(row.id,row.version);
- const handle=Function(source('worker/materials.js').replace(/^import .*$/gm,'').replaceAll('export async function','async function')+';return handleMaterials;')();
- const run=()=>handle({method:'POST',url:'https://test.invalid/api/materials/preferred'},env,{role:'admin',user_id:'m'},
+ const run=()=>handleMaterials({method:'POST',url:'https://test.invalid/api/materials/preferred'},env,{role:'admin',user_id:'m'},
   {fail,validId:same,json:same,expectedVersion:same,body:async()=>({primaryId:'i0',items})});
  return {...env,run};
 }
