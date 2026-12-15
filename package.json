@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "graphify": "bash scripts/graphify.sh",
     "build": "node scripts/build-admin.mjs",
     "test": "node --test apps/super-admin/tests/*.test.js",
     "test:tenant": "npm --prefix apps/work-diary test",
