@@ -1,0 +1,12 @@
+id: worker-unawaited-loop
+language: JavaScript
+severity: warning
+message: forEach nečeká na dokončení asynchronních operací. Ověř dokončení před odesláním odpovědi.
+rule:
+  pattern: $ITEMS.forEach($CALLBACK)
+constraints:
+  CALLBACK:
+    any:
+      - kind: arrow_function
+      - kind: function_expression
+    regex: '^async\b'

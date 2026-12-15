@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: efficiency-quality-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -19,11 +22,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/work-diary/package-lock.json
       - run: npm ci && npm --prefix apps/work-diary ci
       - run: npm run check && npm --prefix apps/work-diary run check
       - run: npm --prefix apps/work-diary run check:i18n
       - run: cd apps/work-diary && node --test tests/service-worker-cache.test.js
       - run: npm test
       - run: npm run build && npm run build:tenant
-      - run: npm install --no-save --package-lock=false playwright@1.56.0 && ./node_modules/.bin/playwright install --with-deps chromium
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
       - run: npm run test:tenant

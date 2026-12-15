@@ -1,0 +1,33 @@
+name: RTK benchmark
+on:
+  pull_request:
+    paths:
+      - tools/rtk/**
+      - .github/workflows/rtk.yml
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RTK_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - name: Install RTK v1.3.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/rtk/bin"
+          cd "$RUNNER_TEMP/rtk/bin"
+          curl -fsSL --retry 2 https://github.com/rtk-ai/rtk/releases/download/v1.3.0/rtk-x86_64-unknown-linux-musl.tar.gz -o rtk.tgz
+          echo "cdef84131115926a1a9c42aa4ec24cdadfac430d757f90424d3c07876aa83163  rtk.tgz" | sha256sum --check
+          tar -xzf rtk.tgz rtk
+          echo "$RUNNER_TEMP/rtk/bin" >> "$GITHUB_PATH"
+      - name: Compare commit lists
+        run: |
+          rtk --version
+          python3 tools/rtk/benchmark.py | tee -a "$GITHUB_STEP_SUMMARY"
