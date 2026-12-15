@@ -1,0 +1,46 @@
+name: Pixelmatch
+on:
+  pull_request:
+    paths: ['apps/work-diary/**', 'packages/**', 'scripts/**', 'qa/visual.mjs', '.github/workflows/visual.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          path: after
+      - run: git -C after worktree add --detach ../before HEAD^1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: after/package-lock.json
+      - run: |
+          cd after
+          npm ci
+          npm install --no-save --ignore-scripts --package-lock=false pixelmatch@7.2.0 pngjs@7.0.0
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          (cd before && npm ci)
+          for phase in before after; do
+            (cd "$phase" && npm ci --prefix apps/work-diary && npm run build:tenant)
+          done
+      - run: |
+          (cd before && node ../after/qa/visual.mjs before ../images)
+          (cd after && node qa/visual.mjs after ../images)
+          (cd after && node qa/visual.mjs compare ../images)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pixelmatch-mobile
+          path: images/
+          retention-days: 5

@@ -1,0 +1,74 @@
+name: Přehled chyb
+on:
+  workflow_run:
+    workflows:
+      - Analýza kódu
+      - Upptime
+      - Graphify
+      - iPhone and Apple Watch build and IPA
+      - Testy a sestavení
+      - Virtuální firma a výkon
+      - Hratelnost a výkon
+      - Testy hry
+      - Nasadit hru na GitHub Pages
+      - Výkon hry
+      - RTK benchmark
+      - Playwright CLI
+      - Pixelmatch
+    types: [completed]
+permissions:
+  actions: read
+jobs:
+  report:
+    if: contains(fromJSON('["failure","timed_out","startup_failure","action_required"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # No checkout, artifacts, source logs or expressions from untrusted runs.
+      - name: Souhrn neúspěšných kroků
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const env = process.env
+          const run = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH)).workflow_run
+          const number = n => {
+            if (!Number.isSafeInteger(n) || n < 1) throw Error('Neplatné číslo')
+            return n
+          }
+          const label = s => String(s).replace(/[^\p{L}\p{N} ()+,=:_-]/gu, ' ').slice(0, 160)
+          const base = env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + number(run.id)
+          const attempt = number(run.run_attempt)
+          const api = env.GITHUB_API_URL + '/repos/' + env.GITHUB_REPOSITORY +
+            '/actions/runs/' + run.id + '/attempts/' + attempt + '/jobs?per_page=100&page='
+          const lines = [
+            '## ' + label(run.name) + ' (' + label(run.conclusion) + ')',
+            '[Běh ' + run.id + ', pokus ' + attempt + '](' + base + '/attempts/' + attempt + ')',
+            ''
+          ]
+          const failed = x => ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(x.conclusion)
+          try {
+            for (let page = 1; page <= 10; page++) {
+              const res = await fetch(api + page, {
+                headers: { Authorization: 'Bearer ' + env.GH_TOKEN },
+                redirect: 'error', signal: AbortSignal.timeout(10000)
+              })
+              if (!res.ok) throw Error()
+              const { jobs, total_count } = await res.json()
+              for (const job of jobs.filter(failed)) {
+                const url = base + '/job/' + number(job.id)
+                lines.push('- [' + label(job.name) + '](' + url + ') (' + label(job.conclusion) + ')')
+                for (const step of (job.steps || []).filter(failed)) {
+                  lines.push('  - [' + label(step.name) + '](' + url + '#step:' + number(step.number) + ':1)')
+                }
+              }
+              if (page * 100 >= total_count || jobs.length < 100) break
+            }
+            if (lines.length === 3) lines.push('Bez podrobností o chybě. Otevři odkaz na běh.')
+          } catch {
+            lines.push('Nepodařilo se načíst všechny kroky z GitHub API. Otevři odkaz na běh.')
+            process.exitCode = 1
+          }
+          fs.appendFileSync(env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')
+          JS
