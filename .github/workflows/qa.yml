@@ -3,8 +3,13 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_call:
+
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Po úspěšném ověření předat main do Cloudflare Workers Builds"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,7 +28,7 @@ jobs:
       - run: npm run build:tenant
       - name: Směny, sklad, schválení a testovací schránka
         working-directory: apps/work-diary
-        run: node --test tests/virtual-company.test.js tests/service-worker-cache.test.js
+        run: node --test tests/virtual-company.test.js tests/service-worker-cache.test.js tests/local-auth.test.js
       - name: Měsíc se šesti pracovníky
         working-directory: apps/work-diary
         run: node scripts/test-company-month.mjs
@@ -76,3 +81,77 @@ jobs:
           path: qa/lighthouse/results/mobile.json
           retention-days: 30
           if-no-files-found: error
+  candidate:
+    needs: [company, browser, lighthouse]
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.diff.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          REQUESTED: ${{ inputs.publish }}
+          BEFORE: ${{ github.event.before }}
+          AUTOMATIC: ${{ vars.CLOUDFLARE_AUTO_PUBLISH }}
+        run: |
+          deployed=origin/migration/cloudflare-test-9e80f6c
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then exit 0; fi
+          git merge-base --is-ancestor "$deployed" HEAD
+          if [[ "$REQUESTED" == true ]]; then
+            echo publish=true >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$AUTOMATIC" != false ]]; then
+            git cat-file -e "$BEFORE^{commit}"
+            if git diff --quiet "$BEFORE" HEAD -- apps/work-diary/web apps/work-diary/worker; then exit 0; fi
+            if git diff --quiet "$deployed" HEAD -- apps/work-diary/web apps/work-diary/worker; then exit 0; fi
+            git diff --exit-code "$deployed" HEAD -- apps/work-diary/{drizzle,db,wrangler.toml,scripts/build-cloudflare-test.mjs} >/dev/null
+            echo publish=true >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.diff.outputs.publish == 'true'
+        with:
+          python-version: '3.12'
+      - if: steps.diff.outputs.publish == 'true'
+        run: |
+          python -m pip install -r tools/graphify-requirements.txt
+          npm run graphify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Ověření balíčku pro Cloudflare bez připojení k D1
+        working-directory: apps/work-diary
+        run: |
+          npm ci
+          node scripts/build-cloudflare-test.mjs
+  publish:
+    needs: candidate
+    if: needs.candidate.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      checks: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: diary-workers-publish
+    steps:
+      - name: Posun nasazovací větve pouze vpřed a kontrola Workers Builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PATCH "$api/git/refs/heads/migration/cloudflare-test-9e80f6c" -f sha="$GITHUB_SHA" -F force=false >/dev/null
+          for i in {1..70}; do
+            result=$(gh api "$api/commits/$GITHUB_SHA/check-runs" --jq '.check_runs[] | select(.name=="Workers Builds: pracovni-denik") | .conclusion // "pending"' | head -1)
+            case "$result" in
+              success) curl --fail --silent --show-error --max-time 20 https://pracovni-denik.white-haze-7e97.workers.dev/api/connection-health | jq -e '.ok == true'; exit 0 ;;
+              pending|"") sleep 10 ;;
+              *) echo "::error::Workers Builds $result"; exit 1 ;;
+            esac
+          done
+          echo "::error::Cloudflare nepotvrdilo dokončení sestavení v časovém limitu."
+          exit 1

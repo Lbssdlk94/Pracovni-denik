@@ -22,3 +22,19 @@ sites:
     requestTimeout: 15
     maxRetries: 1
     maxResponseTime: 5000
+  - name: dr-garden
+    slug: upptime-dr-garden
+    url: https://dr-garden.purplecedar.chatgpt.site/
+    __dangerous__body_down_if_text_missing: 'work-diary-icon'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000
+  - name: zavlahovy-denik
+    slug: upptime-zavlahovy-denik
+    url: https://zavlahovy-denik.purplecedar.chatgpt.site/
+    __dangerous__body_down_if_text_missing: 'work-diary-icon'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000

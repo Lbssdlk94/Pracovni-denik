@@ -29,9 +29,7 @@ jobs:
         run: |
           # Upptime normally stages, commits and pushes measurements. Keep HEAD
           # at the monitored revision for issue links and allow only local pushes.
-          git remote set-url origin "$RUNNER_TEMP/measurements.git"
-          git init --bare "$RUNNER_TEMP/measurements.git"
-          git --git-dir="$RUNNER_TEMP/measurements.git" config receive.shallowUpdate true
+          git remote set-url origin "$PWD/.git"
           git config --local push.default current
           mkdir -p "$RUNNER_TEMP/no-commits"
           ln -s /bin/false "$RUNNER_TEMP/no-commits/pre-commit"

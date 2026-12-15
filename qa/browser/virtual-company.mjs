@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import worker from "../../apps/work-diary/dist/server/index.js";
-import {environment} from "../../apps/work-diary/tests/fixtures.mjs";
+import { environment } from "../../apps/work-diary/tests/fixtures.mjs";
 
 // End-to-end version of test-guided-workflow-v095-browser.mjs, run on fresh in-memory D1/R2 fixtures.
 import { chromium, webkit } from "playwright";
@@ -30,14 +30,24 @@ let server, managerServer, browser, workerPage, managerPage;
 const errors = [],
   tap = [];
 const log = (...v) => console.log(...v);
-const env=environment();
-env.BUCKET.list = async ({prefix})=>({objects:[...env.objects.entries()].filter(([key])=>key.startsWith(prefix)).map(([key,data])=>({key,size:data.byteLength})),truncated:false});
-globalThis.fetch=async()=>{throw new Error("External network denied")};
+const env = environment();
+env.BUCKET.list = async ({ prefix }) => ({
+  objects: [...env.objects.entries()]
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([key, data]) => ({ key, size: data.byteLength })),
+  truncated: false,
+});
+globalThis.fetch = async () => {
+  throw new Error("External network denied");
+};
 try {
   mkdirSync(out, { recursive: true });
-  env.TEAM_OWNER_EMAIL=owner.email;
-  const db=env.DB;
-  const dispatchFetch=(url,options)=>worker.fetch(new Request(url,options),env,{waitUntil:promise=>promise.catch(e=>errors.push(e.message))});
+  env.TEAM_OWNER_EMAIL = owner.email;
+  const db = env.DB;
+  const dispatchFetch = (url, options) =>
+    worker.fetch(new Request(url, options), env, {
+      waitUntil: (promise) => promise.catch((e) => errors.push(e.message)),
+    });
   const call = async (path, method = "GET", value, person = owner) => {
     const r = await dispatchFetch("http://test.local" + path, {
       method,
@@ -121,7 +131,8 @@ try {
         );
         if (req.method !== "GET" && req.url.startsWith("/api/jobs"))
           log("UI write", person.id, req.method, req.url, r.status);
-        if (r.status >= 500) errors.push(req.method+" "+req.url+" "+r.status);
+        if (r.status >= 500)
+          errors.push(req.method + " " + req.url + " " + r.status);
         res.writeHead(r.status, Object.fromEntries(r.headers));
         res.end(Buffer.from(await r.arrayBuffer()));
       } catch (e) {
@@ -160,26 +171,28 @@ try {
     );
     if (width < 500) workerPage = p;
     else managerPage = p;
-    log("Open",engine,width)
+    log("Open", engine, width);
     await p.goto(base);
     await p.locator(".shell").waitFor();
     await p.waitForTimeout(650);
     if (await p.locator("[data-device-later]").isVisible())
       await p.locator("[data-device-later]").click();
     await p.waitForTimeout(1200);
-    const exception=p.locator(".device-permission-exception summary");
-    if(await exception.isVisible()){
+    const exception = p.locator(".device-permission-exception summary");
+    if (await exception.isVisible()) {
       await exception.click();
-      await p.locator("[data-device-exception] select").selectOption({index:1});
+      await p
+        .locator("[data-device-exception] select")
+        .selectOption({ index: 1 });
       await p.locator("[data-device-exception] button").click();
-      await exception.waitFor({state:"hidden"});
+      await exception.waitFor({ state: "hidden" });
     }
     if (await p.locator("#release-notes[open]").isVisible())
       await p.locator("#release-notes footer button").click();
     return p;
   }
   workerPage = await pageFor(server, 390);
-  const snap = async (p, label) => {
+  const checkWidth = async (p, label) => {
     log(label);
     assert(
       await p.evaluate(
@@ -220,7 +233,7 @@ try {
     await workerPage.locator(".job-guide-more").getAttribute("open"),
     null,
   );
-  await snap(workerPage, "01-plan");
+  await checkWidth(workerPage, "01-plan");
   await click(
     workerPage,
     "#modal .sticky-action-bar [data-job-depart]",
@@ -231,21 +244,19 @@ try {
     .first()
     .waitFor({ state: "visible" });
   if (await workerPage.locator("#travel-attendance").isVisible()) {
-    await snap(workerPage, "02-arrival-attendance");
+    await checkWidth(workerPage, "02-arrival-attendance");
     await click(workerPage, "#travel-attendance button", "Zaznamenat příchod");
   }
   await workerPage.locator("#job-departure-form").waitFor();
-  await workerPage
-    .locator("#job-arrival-time")
-    .fill(
-      new Intl.DateTimeFormat("sv-SE", {
-        timeZone: "Europe/Prague",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }).format(new Date(Date.now() + 15 * 60000)),
-    );
-  await snap(workerPage, "03-departure");
+  await workerPage.locator("#job-arrival-time").fill(
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Prague",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date(Date.now() + 15 * 60000)),
+  );
+  await checkWidth(workerPage, "03-departure");
   await click(
     workerPage,
     "#job-departure-form [type=submit]",
@@ -253,7 +264,7 @@ try {
   );
   await workerPage.locator("#modal [data-detail-job=qa-service]").waitFor();
   await workerPage.getByRole("button", { name: "Jsem na místě" }).waitFor();
-  await snap(workerPage, "04-travel");
+  await checkWidth(workerPage, "04-travel");
   await workerPage.waitForTimeout(900);
   await click(
     workerPage,
@@ -266,7 +277,7 @@ try {
     .waitFor();
   assert.equal(await workerPage.locator("[name=worker]:visible").count(), 0);
   assert.equal(await workerPage.locator("[name=worker]").isChecked(), true);
-  await snap(workerPage, "05-arrival");
+  await checkWidth(workerPage, "05-arrival");
   await click(
     workerPage,
     "[data-arrival-form] [type=submit]",
@@ -277,23 +288,25 @@ try {
     .locator("#modal")
     .getByRole("button", { name: "Zapsat práci" })
     .waitFor();
-  await snap(workerPage, "06-in-progress");
-  log("worker active", (await job("qa-service")).myTime?.active?.kind);
+  await checkWidth(workerPage, "06-in-progress");
+  assert.equal((await job("qa-service")).myTime?.active?.kind, "work");
   await workerPage.waitForTimeout(900);
   const pause = workerPage
     .locator(".job-guide")
     .getByRole("button", { name: "Pauza", exact: true });
-  if (await pause.count()) {
+  {
     await pause.click();
-    await workerPage.waitForTimeout(600);
-    await snap(workerPage, "07-pause");
-    log("after pause", (await job("qa-service")).myTime?.active?.kind);
+
+    await checkWidth(workerPage, "07-pause");
+
     const resume = workerPage
       .locator(".job-guide")
       .getByRole("button", { name: "Pokračovat", exact: true });
     await resume.waitFor({ state: "visible" });
+    assert.equal((await job("qa-service")).myTime?.active?.kind, "break");
     await resume.click();
-    await workerPage.waitForTimeout(500);
+    await pause.waitFor();
+    assert.equal((await job("qa-service")).myTime?.active?.kind, "work");
   }
   await workerPage.waitForTimeout(900);
   await click(
@@ -302,7 +315,7 @@ try {
     "Ukončit dnešní práci",
   );
   await workerPage.locator("#job-closeout-form").waitFor();
-  await snap(workerPage, "08-closeout1");
+  await checkWidth(workerPage, "08-closeout1");
   await workerPage.locator("[name=outcome]").selectOption("finished");
   await click(workerPage, "[data-closeout-next]", "Pokračovat 1");
   assert.equal(await workerPage.locator("[name=percent]").isVisible(), false);
@@ -310,12 +323,12 @@ try {
   await workerPage
     .locator("#job-closeout-form [name=work]")
     .fill("TEST – filtr vyčištěn a sekce zkontrolovány.");
-  await snap(workerPage, "09-closeout2");
+  await checkWidth(workerPage, "09-closeout2");
   await click(workerPage, "[data-closeout-next]", "Pokračovat 2");
   await workerPage
     .getByText("Výkaz právě vyplňujete", { exact: true })
     .waitFor();
-  await snap(workerPage, "10-closeout3");
+  await checkWidth(workerPage, "10-closeout3");
   assert.equal(
     await workerPage.locator("[data-closeout-route]:visible").count(),
     3,
@@ -341,10 +354,8 @@ try {
   );
   let co = await call("/api/jobs/qa-service/closeout", "GET", undefined, tech);
   assert.equal(co.entries[0].state, "pending");
-  log(
-    "closeout pending",
-    (await job("qa-service")).status,
-    "attendance active",
+  assert.equal((await job("qa-service")).status, "in_progress");
+  assert(
     !!(
       await call(
         "/api/attendance?month=" + today.slice(0, 7),
@@ -356,7 +367,7 @@ try {
   );
   await workerPage.context().close();
   workerPage = undefined;
-  managerPage = await pageFor(managerServer,1440);
+  managerPage = await pageFor(managerServer, 1440);
   await managerPage.locator(".shell").waitFor();
   await detail(managerPage, "qa-service");
   await managerPage
@@ -384,17 +395,17 @@ try {
     (await call("/api/jobs/qa-service/closeout")).entries[0].state,
     "pending",
   );
-  await snap(managerPage, "11-manager-review");
+  await checkWidth(managerPage, "11-manager-review");
   await review.click();
-  await managerPage.waitForTimeout(1000);
-  log(
-    "manager approval",
-    (await call("/api/jobs/qa-service/closeout")).entries[0].state,
-  );
+
   await managerPage
     .locator(".approval-panel")
     .getByRole("button", { name: "Dokončit zakázku" })
     .waitFor({ state: "visible" });
+  assert.equal(
+    (await call("/api/jobs/qa-service/closeout")).entries[0].state,
+    "approved",
+  );
   await managerPage
     .locator(".approval-panel")
     .getByRole("button", { name: "Dokončit zakázku" })
@@ -402,14 +413,22 @@ try {
   await managerPage.locator("#job-status").waitFor();
   assert.equal(await managerPage.locator("#job-status").inputValue(), "done");
   await managerPage.waitForTimeout(900);
-  await snap(managerPage, "12-manager-finish");
+  await checkWidth(managerPage, "12-manager-finish");
   const submit = managerPage.locator("#job-status-form [type=submit]");
   assert(
     await submit.isEnabled(),
     await managerPage.locator("[data-status-checklist]").innerText(),
   );
-  await submit.click();
-  await managerPage.waitForTimeout(900);
+  await Promise.all([
+    managerPage.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/jobs/qa-service/status") &&
+        r.request().method() === "PATCH" &&
+        r.ok(),
+    ),
+    submit.click(),
+  ]);
+  await managerPage.locator("#job-status-form").waitFor({ state: "hidden" });
   assert.equal((await job("qa-service", owner)).status, "done");
   log("FINAL UI JOB", "done");
   const created = await call(
@@ -455,7 +474,7 @@ try {
     await docApprove.evaluate((b) => getComputedStyle(b).backgroundColor),
     "rgb(23, 104, 63)",
   );
-  await snap(managerPage, "13-document-review");
+  await checkWidth(managerPage, "13-document-review");
   managerPage.removeAllListeners("dialog");
   managerPage.once("dialog", (d) => d.dismiss());
   await docApprove.click();
@@ -493,7 +512,7 @@ try {
   ])
     if (p) {
       try {
-        console.log(label, (await p.locator("body").innerText()).slice(-4500));
+        console.log(label, p.url());
         await p.screenshot({ path: out + "/failure-" + label + ".png" });
       } catch {}
     }
