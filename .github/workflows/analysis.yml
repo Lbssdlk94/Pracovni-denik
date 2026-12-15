@@ -1,0 +1,36 @@
+name: Analýza kódu
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install code-review-graph==2.4.0
+      - name: Změny, vazby a nepoužívaný kód
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          NEXUS: ${{ vars.GITNEXUS_LICENSE_CONFIRMED == 'true' }}
+        run: bash tools/quality/inspect.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analysis
+          path: ${{ runner.temp }}/report/
+          retention-days: 7
+          if-no-files-found: error

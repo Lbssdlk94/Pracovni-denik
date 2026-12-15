@@ -22,7 +22,7 @@ jobs:
       - run: npm ci && npm --prefix apps/work-diary ci
       - run: npm run check && npm --prefix apps/work-diary run check
       - run: npm --prefix apps/work-diary run check:i18n
-      - run: node --test apps/work-diary/tests/service-worker-cache.test.js
+      - run: cd apps/work-diary && node --test tests/service-worker-cache.test.js
       - run: npm test
       - run: npm run build && npm run build:tenant
       - run: npm run test:tenant
