@@ -18,10 +18,7 @@ function fieldCrewVisitAmbiguous(job,day,userId){
 }
 function fieldCrewAmbiguousMembers(job,day,ids){return ids.some(id=>fieldCrewVisitAmbiguous(job,day,id));}
 const fieldCrewKnownRoles=['owner','administrator','admin','worker'];
-export const fieldNoActiveCrewSql=`NOT EXISTS(SELECT 1 FROM field_crew_visits f,json_each(f.payload) c WHERE f.job_id=? AND f.day=? AND json_extract(c.value,'$.phase') IN ('travel','onsite'))`;
-export async function assertFieldLegacySafe(env,id,day,fail){
- if(!(await fieldCrewGet(env,'SELECT 1 ok WHERE '+fieldNoActiveCrewSql,id,day)))fail(409,'Zakázka má aktivní posádku. Změnu proveďte v přehledu Moje směna.',{code:'field_crew_active'});
-}
+export {fieldNoActiveCrewSql,assertFieldLegacySafe} from './field-crew-guard.js';
 export const fieldOtherCrewSql=`NOT EXISTS(SELECT 1 FROM field_crew_visits f,json_each(f.payload) c WHERE f.job_id=? AND f.day=? AND json_extract(c.value,'$.phase') IN ('travel','onsite') AND NOT EXISTS(SELECT 1 FROM json_each(c.value,'$.members') p WHERE json_extract(p.value,'$.id')=? AND json_extract(p.value,'$.left')=0))`;
 export async function assertFieldCloseout(env,id,day,userId,fail){
  if(!(await fieldCrewGet(env,'SELECT 1 ok WHERE '+fieldOtherCrewSql,id,day,userId)))fail(409,'Jiná posádka je ještě na cestě nebo pracuje. Použijte Končíme na místě.');

@@ -1,4 +1,4 @@
-import {workspacePreferenceKey} from './workspace-context.js';
+import {workspacePreferenceKey} from './workspace-preferences.js';
 import {licensedFeature} from '../web/features.js';
 // Optional narrow control plane connector. No jobs, contacts, photographs or work reports leave the tenant.
 const tpEncoder=new TextEncoder();

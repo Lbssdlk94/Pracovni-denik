@@ -3,7 +3,7 @@ import {driveOpen} from './drive-core.js';
 import {normalizeFeatures} from '../web/features.js';
 import {tenantFeaturePolicy} from './tenant-platform.js';
 const woRuntimeKeys=['PLATFORM_CONTROL_URL','PLATFORM_COMPANY_ID','PLATFORM_SERVICE_TOKEN','PLATFORM_SIGNING_PUBLIC_KEY','PLATFORM_SIGNING_KEY_ID','PLATFORM_CONTROL_BYPASS_TOKEN'];
-export function workspacePreferenceKey(env,key){return env.WORKSPACE_SETTINGS_PREFIX?env.WORKSPACE_SETTINGS_PREFIX+key:key;}
+export {workspacePreferenceKey} from './workspace-preferences.js';
 
 // The ingress installation is set by the verified gateway, never by request body.
 // Only licensing settings change by organization. DB/R2/auth/encryption stay canonical.
