@@ -1,4 +1,4 @@
-import {assertFieldLegacySafe,fieldNoActiveCrewSql} from './field-crews.js';
+import {assertFieldLegacySafe,fieldNoActiveCrewSql} from './field-crew-guard.js';
 import {formRequiredPending} from './forms.js';
 import {attendanceInstant,attendanceDayBounds} from '../web/attendance-model.js';
 import {workspaceJobScope} from './workspace-policy.js';
