@@ -10,8 +10,9 @@ test('Management attendance defaults to the team and shows presence and leave in
   const ui=createAttendanceUI({db:{async request(path){paths.push(path);return {canManage:true,employees:[],shifts:[],summary:[],corrections:[],pendingCorrections:[],presence:[{userId:'worker-id',userName:'Petr Technik',startAt:Date.parse('2026-11-26T06:00:00Z')}],presenceAsOf:Date.parse('2026-11-26T10:00:00Z')};}},esc:String,getSession:()=>session,leaveMarkup:()=>'<section id="attendance-leave">Žádosti o volno</section>'});
   await ui.refresh();assert.match(paths[0],/userId=all/);
   const html=ui.markup();assert.match(html,/Právě v práci/);assert.match(html,/Petr Technik/);assert.match(html,/Žádosti o volno/);assert.match(html,/Aktualizováno/);
-  assert.doesNotMatch(html,/id="attendance-arrival"|id="attendance-departure"|Dnes odpracováno|id="attendance-month-total"|data-attendance-leave-request/);
-  assert.ok(html.indexOf('attendance-presence')<html.indexOf('attendance-leave'));
+  assert.doesNotMatch(html,/id="attendance-arrival"|id="attendance-departure"|Dnes odpracováno|id="attendance-month-total"/);
+  assert.match(html,/data-attendance-leave-request>Požádat o volno<\/button>/);
+  assert.ok(html.indexOf('attendance-presence')<html.indexOf('id="attendance-leave"'));
   session={user:{id:'reader-id',role:'reader'},permissions:{manage:false}};
   const changed=ui.markup();assert.doesNotMatch(changed,/Petr Technik|Právě v práci/);assert.match(changed,/Dnes odpracováno/);
  }finally{globalThis.document=previous;}
