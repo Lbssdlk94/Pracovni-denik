@@ -12,9 +12,70 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 for(const name of await readdir(path.join(root,'web'))){let data=await readFile(path.join(root,'web',name));const ext=path.extname(name);
 if(ext==='.css'||ext==='.js'&&!['leaflet.js','jspdf.umd.min.js'].includes(name)){const result=await transform(data.toString('utf8'),{loader:ext==='.css'?'css':'js',minify:true,keepNames:ext==='.js',target:'es2022',legalComments:'inline'});data=Buffer.from(result.code);}
 assets['/'+name]={type:types[ext]||'application/octet-stream',data:data.toString('base64'),etag:'"'+createHash('sha256').update(data).digest('hex')+'"'};}
-const appBundle=await build({entryPoints:[path.join(root,'web/app.js')],bundle:true,external:['./barcode-vendor.js?*'],write:false,format:'esm',platform:'browser',target:'es2022',minify:true,keepNames:true,legalComments:'inline'});
-const appData=appBundle.outputFiles[0].contents;
-assets['/app.js']={type:types['.js'],data:Buffer.from(appData).toString('base64'),etag:'"'+createHash('sha256').update(appData).digest('hex')+'"'};
+// Both entry points must share a single instance of the session and language
+// modules. The HTML and offline manifest are emitted from the same build.
+const browser=await build({
+ entryPoints:['app','startup'].map(name=>path.join(root,'web',name+'.js')),
+ bundle:true,splitting:true,metafile:true,external:['./barcode-vendor.js?*'],write:false,
+ outdir:'browser',chunkNames:'part-[hash]',format:'esm',platform:'browser',
+ target:'es2022',minify:true,keepNames:true,legalComments:'inline'
+});
+function installAsset(name,bytes){
+ const data=Buffer.from(bytes);
+ const hash=createHash('sha256').update(data).digest('hex');
+ assets['/'+name]={type:types[path.extname(name)],data:data.toString('base64'),etag:'"'+hash+'"'};
+ return hash.slice(0,16);
+}
+const generated=[];
+let html=await readFile('web/index.html','utf8');
+let sw=await readFile('web/sw.js','utf8');
+for(const file of browser.outputFiles){
+ const name=path.basename(file.path);
+ const hash=installAsset(name,file.contents);
+ if(name.startsWith('part-'))generated.push('./'+name);
+ else {
+  const url='./'+name+'?v=';
+  const original=html.split(url)[1]?.split('"')[0];
+  if(!original||!sw.includes(url+original))throw Error('Missing offline entry for '+name);
+  html=html.replaceAll(url+original,url+hash);
+  sw=sw.replaceAll(url+original,url+hash);
+ }
+}
+// Preserve the cascade (including the late body styles) and avoid dozens
+// of blocking round trips. All source styles live in the same directory.
+const links=[...html.matchAll(/<link rel="stylesheet" href="\.\/([^"?]+\.css)\?[^"]+">/g)];
+if(!links.length||links.length!==(html.match(/<link rel="stylesheet"/g)||[]).length)throw Error('Unrecognized stylesheet in index.html');
+const css=links.map(([,name])=>Buffer.from(assets['/'+name].data,'base64').toString()).join('\n');
+const cssURL='./workspace.css?v='+installAsset('workspace.css',css);
+generated.push(cssURL);
+for(const [i,[tag]] of links.entries())html=html.replace(tag,i===0?'<link rel="stylesheet" href="'+cssURL+'">':'');
+// Discover the sign-in module graph from esbuild rather than guessing chunk
+// names. Dynamic dependencies (maps, reports, PDF) are not on the hot path.
+const preload=new Set();
+function preloadDependencies(entry){
+ for(const dependency of browser.metafile.outputs[entry].imports){
+  if(dependency.external||dependency.kind!=='import-statement'||preload.has(dependency.path))continue;
+  preload.add(dependency.path);
+  preloadDependencies(dependency.path);
+ }
+}
+preloadDependencies('browser/startup.js');
+const hints=[...preload].map(file=>'<link rel="modulepreload" href="./'+path.basename(file)+'">');
+const brand=(await readFile('web/access-ui.js','utf8')).match(/<img src="(\.\/[\w.-]+)"/);
+if(brand)hints.push('<link rel="preload" as="image" href="'+brand[1]+'">');
+html=html.replace('</head>',hints.join('\n')+'\n</head>');
+const revision=installAsset('index.html',html);
+sw=sw.replace(/const CACHE='([^']+)';/,(_,name)=>"const CACHE='"+name+"-"+revision+"';")
+ .replace(/\.\/index\.html\?v=[\w.-]+/g,'./index.html?v='+revision)
+ .replace(/const ASSETS=(\[.*\]);/,(_,json)=>{
+  const urls=JSON.parse(json).filter(url=>!links.some(([,name])=>url.startsWith('./'+name+'?')));
+  return 'const ASSETS='+JSON.stringify([...urls,...generated])+';';
+ });
+const offline=new Set(JSON.parse(sw.match(/const ASSETS=(\[.*\]);/)[1]));
+for(const url of [...generated,...Array.from(html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g),m=>m[1])]){
+ if(!offline.has(url))throw Error('Missing built offline asset '+url);
+}
+installAsset('sw.js',sw);
 const staticAssets=(await readFile(path.join(root,'worker/static-assets.js'),'utf8')).replace('export function staticAssetResponse','function staticAssetResponse');
 const webPush=(await readFile(path.join(root,'worker/web-push.js'),'utf8')).replaceAll('export const ','const ').replaceAll('export async function ','async function ').replaceAll('export function ','function ').replaceAll('export class ','class ');
 const nativePush=(await readFile(path.join(root,'worker/apns.js'),'utf8')).replaceAll('export function ','function ').replaceAll('export async function ','async function ');

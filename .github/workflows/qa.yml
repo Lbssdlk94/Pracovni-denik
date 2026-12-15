@@ -50,6 +50,9 @@ jobs:
       - run: npm ci --prefix apps/work-diary
       - run: npm run build:tenant
       - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Přihlášení, jazyk a otevření bez sítě
+        if: matrix.engine == 'chromium'
+        run: node qa/browser/startup.mjs
       - run: node qa/browser/virtual-company.mjs ${{ matrix.engine }}
       - uses: actions/upload-artifact@v4
         if: failure()

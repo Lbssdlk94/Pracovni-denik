@@ -28,6 +28,7 @@ const remove=id=>store('records','readwrite',s=>s.delete(id));
 const get=id=>store('records','readonly',s=>s.get(id));
 const setting=(key,value)=>store('settings','readwrite',s=>s.put(value,key));
 const getSetting=key=>store('settings','readonly',s=>s.get(key));
+export const hasLocalSession=async()=>Boolean(await getSetting('session'));
 export const getRecords=()=>store('records','readonly',s=>s.getAll());
 export const session=()=>rolePreviewSession(identity,previewRole);
 export const isRolePreview=()=>!!previewRole;

@@ -17,7 +17,7 @@ import {createDispatchUI} from './dispatch-ui.js?v=pay-followup-v1';
 import {navigationPolicy} from './navigation-policy.js?v=unified-v090';
 import {createTeamOfficeUI} from './team-office-ui.js?v=pay-followup-v1';
 import {rolePreviewMarkup} from './role-preview-model.js?v=role-preview-v1';
-import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=pay-followup-v1';
+import {mountWorkAssistant, openWorkAssistant} from './assistant-ui.js?v=startup-v1';
 import {createAccountUI} from './local-auth-ui.js?v=pay-followup-v1';
 import {installNativeClient} from './native-client.js?v=attachment-viewer-v1';
 import {transientConnectionError} from './io.js?v=connection-recovery-v1';
@@ -61,7 +61,7 @@ import {gardenTabsMarkup,gardenPanel} from './garden-ui.js?v=workspace-roles-v1'
 import {FEATURE_OPTIONS,featureEnabled} from './features.js?v=fleet-photo-v1';
 import {settingsDirectoryMarkup,bindSettings,languageHeaderSettingsMarkup,installLanguageHeaderPreference} from './settings-ui.js?v=pay-followup-v1';
 import {COLORS,DEFAULT_ZONES,clamp,createMarker,normalizedPoint,validateBackup} from './model.js?v=workspace-roles-v1';
-import * as db from './cloud.js?v=eet-dispatch-v2';
+import * as db from './cloud.js?v=startup-v1';
 import * as legacyDb from './storage.js?v=workspace-roles-v1';
 import {preparePhoto,annotatedPhoto,download,blobToDataURL} from './export.js?v=workspace-roles-v1';
 
@@ -82,7 +82,9 @@ const manageable=()=>!!sessionInfo?.permissions.manage;
 const nearby=createNearbyUI({db,getGardens:()=>gardens,getChoices:()=>gardenAddressChoices,setChoices:v=>gardenAddressChoices=v,enabled:()=>enabled('nearby'),onChange:()=>{if(page==='home'&&!activeGarden)render();},showModal,closeModal:()=>modal.close(),esc:v=>esc(v),editGarden,writable,isOnline:()=>navigator.onLine});
 const planUI=createPlanUI({showModal,closeModal:()=>modal.close(),esc:v=>esc(v),icon:name=>icon(name),getRows:id=>enabled('shafts')?records.filter(r=>r.gardenId===id):[],writable:()=>writable()&&enabled('plans')&&enabled('shafts'),isOnline:()=>mapOnline(),save:(g,m)=>db.savePlanMarkers(g,m),onSaved:async()=>{gardens=await db.cachedGardens();render();toast('Značky v plánu jsou uložené pro celý tým.');},onReload:async()=>{gardens=await db.getGardens();},onOpen:openRecord});
 const accountUI=createAccountUI({db,esc:v=>esc(v),showModal,modal,onSaved:async()=>{sessionInfo=await db.connect({refresh:true});if(manageable())await loadTeam();render();},roleOptions,disciplineField:()=>workspaceDisciplineField(sessionInfo,esc),getSession:()=>sessionInfo});
-const accessUI=createAccessUI({app,esc:v=>esc(v),db,onReady:enterFromAccess,onBeforeSwitch:async id=>{if(!id||db.session()?.user.id!==id)await notificationsUI.detach({allowInvalid:true});}});
+const accessUI=createAccessUI({app,esc:v=>esc(v),db,onReady:enterFromAccess,onBeforeSwitch:beforeAccountSwitch});
+export async function beforeAccountSwitch(id){if(!id||db.session()?.user.id!==id)await notificationsUI.detach({allowInvalid:true});}
+export function openLoginRecovery(){return workspaceRecoveryUI.open().catch(report);}
 const attendanceUI=createAttendanceUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,showModal,closeModal:()=>modal.close(),toast,leaveMarkup:()=>attendanceLeaveUI.markup(),bindLeave:load=>attendanceLeaveUI.bind(load),onRequestLeave:()=>attendanceLeaveUI.requestLeave()});
 const blowoutUI=createBlowoutUI({db,esc:v=>esc(v),showModal,modal,canEdit:()=>writable()&&enabled('blowout'),canAddPhotos:()=>enabled('photoUploads'),isOnline:()=>mapOnline(),onSaved:async()=>{gardens=await db.cachedGardens();render();},toast});
 const googleContactsUI=createGoogleContactsUI({db,esc:v=>esc(v),getSession:()=>sessionInfo,toast});
@@ -606,7 +608,7 @@ async function copyInvite(){if(navigator.share){try{await navigator.share({title
 app.addEventListener('submit',async e=>{if(e.target.id==='invite-form'){e.preventDefault();const submit=e.target.querySelector('[type=submit]');if(submit.disabled)return;submit.disabled=true;try{await invite();}catch(error){report(error);}finally{submit.disabled=false;}}});
 app.addEventListener('change',async e=>{if(e.target.dataset.memberRole)await teamRequest('/api/members/'+encodeURIComponent(e.target.dataset.memberRole),{method:'PATCH',body:JSON.stringify({role:e.target.value})});});
 function showLogin(error){browserAiMode.clear();attachmentViewer.clear();releaseNotes.clear();document.querySelector('#assistant-root')?.remove();gardenHistoryUI.clear();devicePermissionsUI.clear();dispatchUI.clear();notificationsUI.clear();materialsUI.clear();stockUI.clear();pricingUI.clear();subscriptionsUI.clear();serviceWorkUI.clear();customersUI.clear();jobsUI.clear();blowoutUI.clear();attendanceUI.clear();accessUI.login(error).catch(startupError);app.querySelector('main')?.insertAdjacentHTML('beforeend',workspaceRecoveryUI.markup());workspaceRecoveryUI.bind();}
-async function enterFromAccess(){browserAiMode.clear();gardenHistoryUI.clear();devicePermissionsUI.clear();dispatchUI.clear();notificationsUI.clear();materialsUI.clear();stockUI.clear();pricingUI.clear();subscriptionsUI.clear();serviceWorkUI.clear();customersUI.clear();jobsUI.clear();attendanceUI.clear();sessionGeneration++;sessionInfo=null;await db.waitForRefresh();inviteText='';draft=null;dirty=false;page='home';activeGarden=null;records=[];gardens=[];zones=[];teamData=null;legacyRecords=[];serviceLists.clear();gardenAddressChoices={};planUI.clear();blowoutUI.clear();clearURLs();await start().catch(startupError);}
+export async function enterFromAccess(){delete app.dataset.loginEntry;browserAiMode.clear();gardenHistoryUI.clear();devicePermissionsUI.clear();dispatchUI.clear();notificationsUI.clear();materialsUI.clear();stockUI.clear();pricingUI.clear();subscriptionsUI.clear();serviceWorkUI.clear();customersUI.clear();jobsUI.clear();attendanceUI.clear();sessionGeneration++;sessionInfo=null;await db.waitForRefresh();inviteText='';draft=null;dirty=false;page='home';activeGarden=null;records=[];gardens=[];zones=[];teamData=null;legacyRecords=[];serviceLists.clear();gardenAddressChoices={};planUI.clear();blowoutUI.clear();clearURLs();await start().catch(startupError);}
 let startupRetryTimer=null,startupFailures=0;
 function refreshStartupReferences(generation){
  // Account and cached-record access have already been checked by connect().
@@ -672,7 +674,7 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(navigator.onLine)Promise.resolve(connectionRecovery.retryNow()).finally(()=>nearby.resume().catch(report));else nearby.resume().catch(report);});}
 }
 window.addEventListener('hashchange',()=>{const token=new URLSearchParams(location.hash.slice(1)).get('access');if(token){if(!leaveDraft()||planUI.hasAnyChanges()&&!confirm('Přepnout přístup a zahodit neuložené značky v plánu?')){history.replaceState(null,'',location.pathname+location.search);return;}gardenHistoryUI.clear();dispatchUI.clear();notificationsUI.clear();materialsUI.clear();stockUI.clear();pricingUI.clear();subscriptionsUI.clear();serviceWorkUI.clear();customersUI.clear();jobsUI.clear();sessionGeneration++;sessionInfo=null;clearURLs();accessUI.open(token).catch(report);}});
-start().catch(startupError);
+if(!app.dataset.loginEntry)start().catch(startupError);
 
 // Reserve the real bar height, including safe area and enlarged/wrapped labels.
 function sizeBottomNavigation(){
@@ -756,7 +758,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=all-leave-roles-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=startup-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});
