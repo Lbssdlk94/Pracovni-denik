@@ -9,5 +9,5 @@ export function staticAssetResponse(request,asset){
   if(matches)return new Response(null,{status:304,headers});
  }
  // HEAD and unchanged resources do not decode the embedded file at all.
- return new Response(request.method==='HEAD'?null:Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0)),{headers});
+ return new Response(request.method==='HEAD'?null:(Uint8Array.fromBase64 ? Uint8Array.fromBase64(asset.data) : Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0))),{headers});
 }

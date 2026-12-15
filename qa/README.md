@@ -8,6 +8,7 @@ npm ci --prefix apps/work-diary
 npm run build:tenant
 (cd apps/work-diary && node --test tests/virtual-company.test.js tests/service-worker-cache.test.js tests/local-auth.test.js && node scripts/test-company-month.mjs)
 npx playwright install --with-deps chromium webkit
+node qa/browser/startup.mjs
 node qa/browser/virtual-company.mjs chromium
 node qa/browser/virtual-company.mjs webkit
 npm ci --prefix qa/lighthouse --ignore-scripts

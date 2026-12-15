@@ -54,9 +54,13 @@
   <input type="file" id="plan-input" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" hidden>
   <dialog id="modal"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script defer src="./leaflet.js?v=1.9.4"></script>
   <link rel="stylesheet" href="./customer-communication.css?v=customer-mail-storage-v1">
   <link rel="stylesheet" href="./field-shift.css?v=attendance-home-trip-v1">
-  <script type="module" src="./app.js?v=pay-followup-v1"></script>
+  <link rel="stylesheet" href="./startup.css?v=startup-v1">
+  <template id="workspace-scripts">
+    <script defer src="./leaflet.js?v=1.9.4"></script>
+    <script type="module" src="./app.js?v=startup-v1"></script>
+  </template>
+  <script type="module" src="./startup.js?v=startup-v1"></script>
 </body>
 </html>

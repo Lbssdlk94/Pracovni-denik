@@ -3,7 +3,7 @@ import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-
 import {getLocale} from './i18n.js?v=pay-followup-v1';
 import {interpretAssistant} from './assistant-commands.js?v=release-v093';
 import {answerOffline, queueOfflineWrite} from './assistant-offline.js?v=release-v093';
-import {peekCachedJobs} from './cloud.js?v=eet-dispatch-v2';
+import {peekCachedJobs} from './cloud.js?v=startup-v1';
 import {extractLocalCommand, extractLocalUnderstanding, localMinistral, desktopCanRunMinistral} from './assistant-local.js?v=release-v093';
 import {durationPickerMarkup, refreshDurationTotals} from './planning-fields.js?v=planning-v24';
 
