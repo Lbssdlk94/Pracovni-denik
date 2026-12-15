@@ -27,6 +27,12 @@ for item in git('ls-tree', '-r', '-z', revision, '--', *roots).split(b'\0'):
     target.write_bytes(re.sub(rb"""(\.m?js)\?v=[\w.-]+(?=['"`])""", rb"\1", data))
 
 package = {'name':'game-analysis','private':True,'type':'module'} if game else json.loads(git('show', revision+':package.json'))
+# Resolve dependencies from both projects in this single analysis workspace.
+if not game:
+    tenant = json.loads(git('show', revision+':apps/work-diary/package.json'))
+    for section in ('dependencies','devDependencies'):
+        package.setdefault(section, {}).update(tenant.get(section, {}))
+    package['devDependencies']['playwright'] = '1.56.0'
 (dest/'package.json').write_text(json.dumps(package))
 if not game:
     (dest/'apps/work-diary/package.json').write_bytes(git('show',revision+':apps/work-diary/package.json'))
