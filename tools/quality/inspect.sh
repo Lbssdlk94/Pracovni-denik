@@ -35,7 +35,24 @@ fi
 if [[ -d game ]]; then
   echo '{"entry":["game/game.js","game/sw.js","tests/*.mjs"],"project":["game/**/*.js","tests/**/*.mjs"]}' > knip.json
 else
-  echo '{"entry":["apps/*/web/{admin,app,sw}.js","apps/*/worker/api.js","apps/*/tests/**/*.{js,mjs}","scripts/*.mjs","apps/*/scripts/*.mjs","apps/*/web/*worker*.js"],"project":["apps/**/*.{js,mjs,ts}","packages/**/*.{js,mjs,ts}","scripts/*.mjs"]}' > knip.json
+  cat > knip.json <<'JSON'
+{
+  "entry": [
+    "apps/*/web/{admin,app,sw}.js", "apps/*/worker/api.js",
+    "apps/*/tests/**/*.{js,mjs,cjs}", "scripts/*.mjs", "apps/*/scripts/*.mjs",
+    "apps/*/web/*worker*.js",
+    "apps/work-diary/web/{startup,poptavka}.js",
+    "apps/work-diary/{drizzle.config,db/schema,scripts/barcode-vendor-entry}.js",
+    "apps/iphone/Resources/{NativeFixture,NativeScreensFixture}.js",
+    "apps/work-diary/deployments/dr-garden/web/{access-ui,app-brand,features}.js"
+  ],
+  "project": ["apps/**/*.{js,mjs,cjs,ts}", "packages/**/*.{js,mjs,cjs,ts}", "scripts/*.mjs"],
+  "ignoreIssues": {
+    "apps/work-diary/web/fflate.js": ["exports"],
+    "apps/work-diary/web/invoice-pdf.js": ["exports"]
+  }
+}
+JSON
 fi
 echo "module.exports={forbidden:[{name:'cycles',severity:'warn',from:{},to:{circular:true}}]}" > rules.cjs
 npx --yes knip@6.41.0 --config knip.json --reporter json --no-progress --no-exit-code > "$out/knip.json"
