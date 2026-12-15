@@ -1,0 +1,28 @@
+name: Testy a sestavení
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TZ: Europe/Prague
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci && npm --prefix apps/work-diary ci
+      - run: npm run check && npm --prefix apps/work-diary run check
+      - run: npm --prefix apps/work-diary run check:i18n
+      - run: node --test apps/work-diary/tests/service-worker-cache.test.js
+      - run: npm test
+      - run: npm run build && npm run build:tenant
+      - run: npm run test:tenant
