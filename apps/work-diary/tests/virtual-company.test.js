@@ -69,11 +69,46 @@ test('Virtuální firma • společný výjezd od ranní směny po schválené P
   const movement = (kind,targetId,quantity) => call(admin,'/api/stock/movements','POST',{
     operationId:op(),kind,targetId,sourceId:'central',items:[{itemId,quantity}]});
   await movement('receipt','central',100);
-  await movement('transfer','van',30);
   const balance = id => env.sqlite.prepare('SELECT quantity_milli AS n FROM stock_balances WHERE warehouse_id=? AND item_id=?').get(id,itemId).n/1000;
-  assert.equal(balance('central'),70);
-  assert.equal(balance('van'),30);
-  assert.equal((await call(helper,'/api/stock')).warehouses.length,0);
+  const balances = () => ['central','van'].map(balance);
+  const transfer = {operationId:op(),kind:'transfer',sourceId:'central',targetId:'van',
+    items:[{itemId,quantity:30}]};
+  const move = (actor,body,status=200) => call(actor,'/api/stock/movements','POST',body,status);
+  const inventory = {operationId:op(),warehouseId:'central',version:0,confirm:true,
+    lines:[{itemId,expected:100,actual:98}]};
+
+  await t.test('Výpadek po převodu • opakované doručení a změna obsahu fronty', async () => {
+    await move(admin,transfer); // Server committed but the phone missed the response.
+    assert.deepEqual(balances(),[70,30]);
+    const retry = await move(admin,structuredClone(transfer));
+    assert.equal(retry.replayed,true);
+    await move(admin,{...transfer,items:[{itemId,quantity:31}]},409);
+    assert.deepEqual(balances(),[70,30]);
+    assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM stock_entries WHERE operation_id=?')
+      .get(transfer.operationId).n,2);
+  });
+
+  await t.test('Oprávnění • posádka nesmí převádět zásoby místo správce', async () => {
+    assert.equal((await call(helper,'/api/stock')).warehouses.length,0);
+    for (const actor of team) {
+      await move(actor,{...transfer,operationId:op()},403);
+    }
+    assert.deepEqual(balances(),[70,30]);
+  });
+
+  await t.test('Inventura z offline zařízení • konflikt a nové přepočítání skladu', async () => {
+    const endpoint = '/api/stock/inventories/sim-count';
+    await call(owner,endpoint,'PUT',inventory,409);
+    assert.deepEqual(balances(),[70,30]);
+    const count = () => env.sqlite.prepare("SELECT state, version FROM stock_inventories WHERE id='sim-count'").get();
+    assert.equal(count(),undefined);
+    const recounted = {...inventory,operationId:op(),lines:[{itemId,expected:70,actual:69}]};
+    await call(owner,endpoint,'PUT',recounted);
+    assert.equal(count().state,'confirmed');
+    await call(owner,endpoint,'PUT',{...inventory,operationId:op()},409);
+    assert.equal(count().version,1);
+    assert.deepEqual(balances(),[69,30]);
+  });
 
   const shifts = [];
   const punch = (person,kind,extra={}) => call(person,'/api/attendance/punch','POST',{
