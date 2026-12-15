@@ -26,3 +26,22 @@ Super Admin se publikuje z kořenového buildu podle kořenového `.openai/hosti
 Individuální měření dopravy/práce a člověkohodin na zakázkách, propojení s docházkou, opravy, oprávnění a offline fronta: [popis a bezpečné nasazení](docs/JOB-PERSON-HOURS-2026-11-19.md). iOS lze zkontrolovat ručním během `iphone.yml` s `checks_only=true` bez vytvoření IPA.
 
 Odhad dokončení zakázek v procentech a barevný denní posun s výchozí hranicí 20 procentních bodů: [použití, nasazení a příprava SwiftUI bez IPA](docs/JOB-COMPLETION-2026-11-19.md).
+
+## Graphify pro vývojáře a Codex
+
+V kořeni repozitáře s Pythonem 3.12, Bashem a npm spusť při prvním použití
+
+```bash
+python3 -m venv .venv-graphify
+source .venv-graphify/bin/activate
+python -m pip install -r tools/graphify-requirements.txt
+npm run graphify
+graphify explain "jobs-ui.js"
+```
+
+V dalším terminálu stačí prostředí znovu aktivovat a mapu obnovit přes `npm run graphify`.
+Otevři `graphify-out/graph.html` pro přehled skupin. Jednotlivé vazby najdeš přes CLI nad `graph.json`, souhrn v `GRAPH_REPORT.md`. Soubor `revision.txt` označuje výchozí commit, místní změny sleduj zvlášť.
+
+Skript čte pracovní verze souborů evidovaných Gitem ve vybraných složkách webu, workerů, iOS, sdílených balíčků a databázových schémat. Nový soubor zahrne až po git add. Vynechává vybrané externí knihovny, testy i provozní data. Používá statickou analýzu bez účtu a bez volání jazykového modelu. Část vazeb odhaduje. Zejména u Swiftu může parser některé symboly vynechat.
+
+GitHub Actions mapu znovu sestaví a zkontroluje při pull requestu do main a po každém zápisu do main. Výstupy ze serveru se nepublikují ani nearchivují. Lokální mapu obnov po stažení změn.

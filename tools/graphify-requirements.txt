@@ -1,0 +1,2 @@
+graphifyy[sql]==0.9.130
+tree-sitter-sql==0.3.13
