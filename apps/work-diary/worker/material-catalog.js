@@ -1,4 +1,4 @@
-import {handleMaterials} from './materials.js';
+import {handleStoredMaterials} from './material-storage.js';
 import {companyMaterialDatabase} from './companies.js';
 import {workspaceActor} from './workspace-policy.js';
 import {materialPublicDetails} from './material-catalog-fields.js';
@@ -24,7 +24,7 @@ async function mcWrite(request,env,m,h,kind,ref,input){
  if(!mcManager(m)||!mcWritable(kind==='items'?(old?.catalog_company||input.company||origin):origin,allowed)||kind==='items'&&!mcWritable(input.company||old?.catalog_company||origin,allowed))h.fail(403,'K úpravě tohoto materiálu nemáte oprávnění.');
  let categoryRef;const value={...input};if(kind==='items'&&request.method!=='DELETE'){const cat=mcParse(value.categoryId,h.fail);if(!allowed.includes(cat.origin))h.fail(403,'K úpravě tohoto materiálu nemáte oprávnění.');const target=await db.prepare('SELECT active FROM '+mcPrefix(cat.origin)+'material_categories WHERE id=?').bind(cat.id).first();if(!target?.active)h.fail(400,'Vyberte aktivní kategorii.');if(cat.origin!==origin){if(!old)h.fail(400,'Vyberte kategorii stejného katalogu.');categoryRef=value.categoryId;value.categoryId=old.category_id;}else{value.categoryId=cat.id;categoryRef=null;}}else if(value.parentId){const parent=mcParse(value.parentId,h.fail);if(parent.origin!==origin)h.fail(400,'Vyberte kategorii stejného katalogu.');value.parentId=parent.id;}
  const target=new URL(request.url);target.pathname='/api/materials/'+kind+'/'+id;
- const response=await handleMaterials(new Request(target,{method:request.method==='DELETE'?'DELETE':'PUT',headers:request.headers,body:JSON.stringify(value)}),{...env,DB:companyMaterialDatabase(db,origin),MATERIAL_BASE_DB:db,_catalogCategoryRef:categoryRef,WORKSPACE_ORGANIZATION_DISCIPLINE:origin},m,h);
+ const response=await handleStoredMaterials(new Request(target,{method:request.method==='DELETE'?'DELETE':'PUT',headers:request.headers,body:JSON.stringify(value)}),{...env,DB:companyMaterialDatabase(db,origin),MATERIAL_BASE_DB:db,_catalogCategoryRef:categoryRef,WORKSPACE_ORGANIZATION_DISCIPLINE:origin},m,h);
  const result=await response.json();if(!response.ok)return h.json(result,response.status);if(request.method==='DELETE')return h.json(result);return h.json(kind==='items'?{item:{...result.item,id:ref,categoryId:categoryRef||mcRef(origin,result.item.categoryId),origin}}:{category:{...result.category,id:ref,origin,parentId:result.category.parentId?mcRef(origin,result.category.parentId):null}});
 }
 export async function handleMaterialCatalog(request,env,m,h){
