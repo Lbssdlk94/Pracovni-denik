@@ -1,0 +1,9 @@
+{
+  "performance": 66,
+  "accessibility": 100,
+  "LCP_ms": 10748.541,
+  "TBT_ms": 0,
+  "CLS": 0.151,
+  "total_bytes": 1990093,
+  "JS_bytes": 1391258
+}

@@ -1,0 +1,78 @@
+name: Virtuální firma a výkon
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  company:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci --prefix apps/work-diary
+      - run: npm run build:tenant
+      - name: Směny, sklad, schválení a testovací schránka
+        working-directory: apps/work-diary
+        run: node --test tests/virtual-company.test.js tests/service-worker-cache.test.js
+      - name: Měsíc se šesti pracovníky
+        working-directory: apps/work-diary
+        run: node scripts/test-company-month.mjs
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci --prefix apps/work-diary
+      - run: npm run build:tenant
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: node qa/browser/virtual-company.mjs ${{ matrix.engine }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failure-${{ matrix.engine }}
+          path: .qa/browser/*/failure-*.png
+          include-hidden-files: true
+          retention-days: 5
+          if-no-files-found: warn
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci --prefix apps/work-diary
+      - run: npm run build:tenant
+      - run: npm ci --prefix qa/lighthouse --ignore-scripts
+      - run: npm test --prefix qa/lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-mobile
+          path: qa/lighthouse/results/mobile.json
+          retention-days: 30
+          if-no-files-found: error

@@ -1,0 +1,72 @@
+name: Upptime
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.upptimerc.yml', '.github/workflows/uptime.yml']
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: upptime
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.repository == 'Lbssdlk94/Pracovni-denik' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .upptimerc.yml
+            .github/workflows/uptime.yml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Isolate Upptime history from the application repository
+        run: |
+          # Upptime normally stages, commits and pushes measurements. Keep HEAD
+          # at the monitored revision for issue links and allow only local pushes.
+          git remote set-url origin "$RUNNER_TEMP/measurements.git"
+          git init --bare "$RUNNER_TEMP/measurements.git"
+          git --git-dir="$RUNNER_TEMP/measurements.git" config receive.shallowUpdate true
+          git config --local push.default current
+          mkdir -p "$RUNNER_TEMP/no-commits"
+          ln -s /bin/false "$RUNNER_TEMP/no-commits/pre-commit"
+          git config --local core.hooksPath "$RUNNER_TEMP/no-commits"
+          touch README.md
+      - name: Include optional admin sign-in gateway
+        if: vars.ADMIN_MONITOR_URL != ''
+        env:
+          ADMIN_MONITOR_URL: ${{ vars.ADMIN_MONITOR_URL }}
+        run: |
+          echo "::add-mask::$ADMIN_MONITOR_URL"
+          [[ "$ADMIN_MONITOR_URL" =~ ^https://[a-zA-Z0-9.-]+/?$ ]]
+          cat >> .upptimerc.yml <<'EOF'
+            - name: Super Admin
+              slug: upptime-admin
+              url: $ADMIN_MONITOR_URL
+              expectedStatusCodes: [200, 401]
+              maxRedirects: 0
+              requestTimeout: 15
+              maxRetries: 1
+              maxResponseTime: 5000
+          EOF
+      - uses: upptime/uptime-monitor@17c74eaa2fc19ae2eb08c8d609a70d759a487f45
+        with:
+          command: response-time
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ADMIN_MONITOR_URL: ${{ vars.ADMIN_MONITOR_URL }}
+      - name: Record response times
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo '### Upptime' >> "$GITHUB_STEP_SUMMARY"
+          for slug in $(awk '/^    slug: / {print $2}' .upptimerc.yml); do
+            file="history/$slug.yml"
+            test -s "$file"
+            awk -v name="$slug" '/^status:/ {s=$2} /^code:/ {c=$2} /^responseTime:/ {print "- "name" · "s" · HTTP "c" · "$2" ms"}' "$file" >> "$GITHUB_STEP_SUMMARY"
+          done

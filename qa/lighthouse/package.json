@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "name": "local-lighthouse",
+  "scripts": {
+    "test": "node run.cjs"
+  },
+  "devDependencies": {
+    "@lhci/cli": "0.17.0"
+  }
+}
