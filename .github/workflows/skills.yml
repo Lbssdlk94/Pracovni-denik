@@ -1,0 +1,22 @@
+name: Agent Skills
+on:
+  pull_request:
+    paths: ['AGENTS.md', '.agents/skills/**', 'tools/skills/**', '.github/workflows/skills.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/skill-cli" @openai/codex@0.177.4
+          export PATH="$RUNNER_TEMP/skill-cli/node_modules/.bin:$PATH"
+          timeout 45 python3 tools/skills/verify.py
