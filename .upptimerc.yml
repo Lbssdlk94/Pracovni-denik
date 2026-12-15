@@ -1,0 +1,40 @@
+owner: Lbssdlk94
+repo: Pracovni-denik
+skipDescriptionUpdate: true
+skipTopicsUpdate: true
+skipHomepageUpdate: true
+skipDeleteIssues: true
+skipGeneratingWebsite: true
+sites:
+  - name: Pracovní deník
+    slug: upptime-denik
+    url: https://pracovni-denik.white-haze-7e97.workers.dev/
+    __dangerous__body_down_if_text_missing: 'work-diary-icon'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000
+  - name: API a databáze
+    slug: upptime-denik-api
+    url: https://pracovni-denik.white-haze-7e97.workers.dev/api/connection-health
+    __dangerous__body_down_if_text_missing: '"ok":true'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000
+  - name: dr-garden
+    slug: upptime-dr-garden
+    url: https://dr-garden.purplecedar.chatgpt.site/
+    __dangerous__body_down_if_text_missing: 'work-diary-icon'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000
+  - name: zavlahovy-denik
+    slug: upptime-zavlahovy-denik
+    url: https://zavlahovy-denik.purplecedar.chatgpt.site/
+    __dangerous__body_down_if_text_missing: 'work-diary-icon'
+    expectedStatusCodes: [200]
+    requestTimeout: 15
+    maxRetries: 1
+    maxResponseTime: 5000
