@@ -10530,4 +10530,15 @@ export const ROMANIAN_CATALOG={
 "Při další opravě můžete cestu domů přidat nebo ji zadáním nuly odebrat.":"La următoarea corectare puteți adăuga drumul spre casă sau îl puteți elimina introducând zero.",
 "Pohyby skladu":"Mișcări de stoc",
 "Materiál najdete také podle jeho kódu.":"Puteți găsi materialul și după codul său.",
+
+"· chybí":"· lipsesc",
+"· chybí __VAR_0__":"· lipsesc __VAR_0__",
+"PDF materiálu:":"PDF-uri pentru materiale:",
+"PDF materiálu: __VAR_0__ z __VAR_1__":"PDF-uri pentru materiale: __VAR_0__ din __VAR_1__",
+"PDF materiálu. Pokračovat v obnově dostupných dat?":"PDF-uri pentru materiale. Continuați restaurarea datelor disponibile?",
+"Úplnost PDF materiálu nebyla ověřena.":"Nu s-a verificat dacă sunt incluse toate PDF-urile pentru materiale.",
+"V záloze chybí":"Din copie lipsesc",
+"V záloze chybí __VAR_0__ PDF materiálu. Pokračovat v obnově dostupných dat?":"Din copie lipsesc __VAR_0__ PDF-uri pentru materiale. Continuați restaurarea datelor disponibile?",
+"Záloha je čitelná, ale chybí v ní PDF materiálu.":"Copia de rezervă poate fi citită, dar îi lipsesc PDF-uri pentru materiale.",
+"Záloha je ověřená a připravená.":"Copia de rezervă este verificată și pregătită.",
 };
