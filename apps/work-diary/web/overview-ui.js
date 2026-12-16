@@ -1,4 +1,4 @@
-import {createFieldShiftUI} from './field-shift-ui.js?v=audit-dec12-v4';
+import {createFieldShiftUI} from './field-shift-ui.js?v=attendance-gps-v1';
 import {dashboardMarkup,dashboardScope} from './overview-dashboard.js?v=desktop-layout-v0921';
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 import {workspaceFilterMarkup} from './workspace-ui.js?v=company-reports-v41';

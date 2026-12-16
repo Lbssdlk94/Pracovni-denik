@@ -1,8 +1,8 @@
 import {mountEetSettings} from './eet-settings.js?v=eet-cash-v3';
 import {mountCashAndTerminals,mountJobPayments} from './job-payments-ui.js?v=pay-followup-v1';
 import {receiptMetadataMarkup,receiptPaperLabels,editReceiptPhoto} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=pay-followup-v1';
-import {mountJobInvoices} from './job-invoices-ui.js?v=pay-followup-v1';
+import {getLocale} from './i18n.js?v=attendance-gps-v1';
+import {mountJobInvoices} from './job-invoices-ui.js?v=attendance-gps-v1';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 import {financeCsv,financeZip} from './finance-export.js?v=finance-v2';
 const ofMoney=v=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'}).format((v||0)/100);

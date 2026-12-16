@@ -1,6 +1,15 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"Docházka bez dalších dotazů na polohu":"Pontaj fără solicitări suplimentare de localizare",
+"Pokud telefon vyžaduje potvrzení nebo oprávnění nelze ověřit, uloží se čas bez GPS ke kontrole správci. Při povoleném přístupu se poloha zaznamená.":"Dacă telefonul cere confirmare sau permisiunea nu poate fi verificată, ora se salvează fără GPS pentru verificarea administratorului. Dacă accesul este permis, se înregistrează locația.",
+"Nastavení se nepodařilo uložit.":"Nu s-au putut salva setările.",
+"Poloha při docházce":"Localizarea la pontaj",
+"V oprávněních zařízení můžete vypnout opakované žádosti o polohu při příchodu a odchodu.":"În permisiunile dispozitivului puteți dezactiva solicitările repetate de localizare la sosire și plecare.",
+"Zápis bez GPS":"Pontaj fără GPS",
+"Pokud by telefon vyžadoval nový souhlas, v tomto režimu se uloží čas bez polohy ke kontrole.":"Dacă telefonul cere din nou acordul, în acest mod ora se salvează fără locație pentru verificare.",
+"Cesta na zakázku":"Deplasarea la lucrare",
+"Po obnovení cesty se kontrola vzdálenosti spustí jen s ověřeným oprávněním.":"La reluarea deplasării, distanța se verifică numai cu permisiunea confirmată.",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč __VAR_3__": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK __VAR_3__",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč __VAR_3__?": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK __VAR_3__?",
