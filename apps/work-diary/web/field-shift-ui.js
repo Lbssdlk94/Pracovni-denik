@@ -1,4 +1,4 @@
-import {attendanceLocation,locationPermission} from './attendance-location.js?v=attendance-gps-v1';
+import {attendanceLocation,locationPermission} from './attendance-location.js?v=attendance-gps-v2';
 import {addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {validCoordinates,distanceMeters} from './nearby.js?v=workspace-roles-v1';
 import {bindDialogBack} from './view-back-stack.js';

@@ -1,5 +1,5 @@
-import {mountLanguageControls} from './i18n.js?v=attendance-gps-v1';
-import {createPasswordUI} from './local-auth-ui.js?v=attendance-gps-v1';
+import {mountLanguageControls} from './i18n.js?v=attendance-gps-v2';
+import {createPasswordUI} from './local-auth-ui.js?v=attendance-gps-v2';
 import {DEFAULT_APP_NAME} from './app-brand.js?v=app-brand-v2';
 export function createAccessUI({app,esc,db,onReady,onBeforeSwitch=async()=>{}}){
  const brand=()=>`<img src="./logo-dr-zavlaha.jpg" alt="${esc(DEFAULT_APP_NAME)}"><h1>${esc(DEFAULT_APP_NAME)}</h1>`;

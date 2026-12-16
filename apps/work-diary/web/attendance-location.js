@@ -1,11 +1,7 @@
-// Only the preference survives a restart. Never treat a previous fix as permission.
+// Share only concurrent reads. A previous permission or location is never a punch.
 const pending=new Map();
-const key=s=>'attendance-quiet:'+JSON.stringify([s.user.id,s.workspace]);
-export function quietLocation(session){
- try{return localStorage.getItem(key(session))==='1';}catch{return false;}
-}
-export function setQuietLocation(session,value){
- try{localStorage.setItem(key(session),value?'1':'0');return true;}catch{return false;}
+export function locationScope(session){
+ return JSON.stringify([session?.user?.id,session?.workspace,session?.rolePreview]);
 }
 export async function locationPermission(){
  let timer;
@@ -17,26 +13,51 @@ export async function locationPermission(){
   return permission?.state;
  }catch{return undefined;}finally{clearTimeout(timer);}
 }
-async function capture(quiet){
- const permission=await locationPermission();
- if(permission==='denied')return {gpsStatus:'denied'};
- if(quiet&&permission!=='granted')return {gpsStatus:'unavailable'};
- return new Promise(resolve=>{
-  const finish=result=>{clearTimeout(timer);resolve(result);};
-  const timer=setTimeout(()=>finish({gpsStatus:'timeout'}),11000);
+function capture(){
+ return new Promise((resolve,reject)=>{
+  let done=false;
+  function finish(result,error){
+   if(done)return;
+   done=true;
+   clearTimeout(timer);
+   if(error)reject(error);
+   else resolve(result);
+  }
+  function fail(error){
+   const denied=error?.code===1;
+   const message=denied?'Docházka nebyla zapsána. Povolte přístup k poloze a zkuste to znovu.':
+    'Docházka nebyla zapsána. Polohu se nepodařilo zjistit. Zkuste to znovu.';
+   finish(null,Object.assign(new Error(message),{denied}));
+  }
+  const timer=setTimeout(fail,16000);
   try{
-   navigator.geolocation.getCurrentPosition(({coords})=>{
-    const {latitude,longitude,accuracy}=coords;
+   // Call directly from the user action, even when Safari reports "prompt".
+   navigator.geolocation.getCurrentPosition(position=>{
+    const {latitude,longitude,accuracy}=position?.coords||{};
+    if(!Number.isFinite(latitude)||Math.abs(latitude)>90||
+       !Number.isFinite(longitude)||Math.abs(longitude)>180||
+       !Number.isFinite(accuracy)||accuracy<0||accuracy>100000)return fail();
     finish({gpsStatus:'captured',position:{latitude,longitude,accuracy}});
-   },error=>finish({gpsStatus:error.code===1?'denied':error.code===3?'timeout':'unavailable'}),
-   {enableHighAccuracy:true,maximumAge:0,timeout:10000});
-  }catch{finish({gpsStatus:'unavailable'});}
+   },fail,{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  }catch(error){fail(error);}
  });
 }
 export async function attendanceLocation(session){
- if(session?.features?.location===false)return {gpsStatus:'disabled'};
- if(!session?.user?.id||!navigator.geolocation)return {gpsStatus:'unavailable'};
- const quiet=quietLocation(session),id=key(session)+':'+quiet;
- if(!pending.has(id))pending.set(id,capture(quiet).finally(()=>pending.delete(id)));
- return pending.get(id);
+ if(session?.features?.location===false)throw Error('Docházka nebyla zapsána. Správce musí zapnout funkci GPS a poloha.');
+ if(!session?.user?.id)throw Error('Přihlášení se změnilo.');
+ const scope=locationScope(session);
+ function notify(state){
+  if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('attendance-location-state',{detail:{scope,state}}));
+ }
+ if(!pending.has(scope)){
+  const read=capture().then(result=>{
+   notify('position-success');
+   return result;
+  },error=>{
+   if(error.denied)notify('denied');
+   throw error;
+  }).finally(()=>pending.delete(scope));
+  pending.set(scope,read);
+ }
+ return pending.get(scope);
 }
