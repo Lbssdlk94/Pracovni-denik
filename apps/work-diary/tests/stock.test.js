@@ -106,3 +106,22 @@ test('Unlimited supplies require a new receipt without changing the untracked ba
  await ok(await resolveRequest(e,'unlimited'));
  assert.equal(balance(e,'van'),0);
 });
+
+test('A manager clears a warehouse assignee without detaching its archived vehicle', async () => {
+ const e=await setup();
+ try {
+  await ok(await call(e,'/api/vehicles/test-car',people.owner,'PUT',{name:'Test car',plate:'TESTCAR',model:'',vin:'',notes:'',odometer:0,version:0,operationId:op()}));
+  const stock={name:'Test vehicle stock',kind:'vehicle',vehicleId:'test-car',responsibleId:people.reader.id,company:'irrigation',active:true,version:0,operationId:op()};
+  await ok(await call(e,'/api/stock/warehouses/test-car-stock',people.admin,'PUT',stock));
+  await ok(await call(e,'/api/vehicles/test-car',people.owner,'DELETE',{version:1,operationId:op()}));
+  const member='/api/members/'+people.reader.id;
+  assert.equal((await call(e,member,people.admin,'DELETE')).status,409);
+  assert.equal((await call(e,'/api/stock/warehouses/new-stock',people.admin,'PUT',{...stock,operationId:op()})).status,400);
+  const edit={...stock,responsibleId:'',version:1,operationId:op()};
+  assert.equal((await call(e,'/api/stock/warehouses/test-car-stock',people.worker,'PUT',edit)).status,403);
+  await ok(await call(e,'/api/stock/warehouses/test-car-stock',people.admin,'PUT',edit));
+  await ok(await call(e,member,people.admin,'DELETE'));
+  assert.deepEqual({...e.sqlite.prepare("SELECT vehicle_id,responsible_id,active FROM stock_warehouses WHERE id='test-car-stock'").get()},{vehicle_id:'test-car',responsible_id:null,active:1});
+  assert.ok(e.sqlite.prepare("SELECT archived_at FROM vehicles WHERE id='test-car'").get().archived_at);
+ } finally {e.sqlite.close();}
+});
