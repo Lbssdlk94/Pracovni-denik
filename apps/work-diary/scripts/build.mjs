@@ -84,7 +84,10 @@ const notifications='const pushPreviewTranslations='+JSON.stringify(pushPreviewT
 const passwordBundle=await build({entryPoints:[path.join(root,'worker/password-crypto.js')],bundle:true,write:false,format:'esm',target:'es2022'});
 const passwordCrypto=passwordBundle.outputFiles[0].text.replace(/export \{[\s\S]*?\};?\s*$/,'');
 const localAuth=(await readFile(path.join(root,'worker/local-auth.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ');
-const api=await readFile(path.join(root,'worker/api.js'),'utf8');
+const mwork=(await readFile(path.join(root,'worker/mwork.js'),'utf8')).replace(/^export /gm,'');
+const api=(await readFile(path.join(root,'worker/api.js'),'utf8')).replace("import {handleMwork} from './mwork.js';",()=>`const handleMwork=(()=>{
+${mwork}
+return handleMwork;})();`);
 const approvedImport=(await readFile(path.join(root,'worker/approved-import.js'),'utf8')).replace('export async function handleApprovedImport','async function handleApprovedImport');
 const features=(await readFile(path.join(root,'web/features.js'),'utf8')).replaceAll('export const ','const ');
 const nearby=(await readFile(path.join(root,'web/nearby.js'),'utf8')).replaceAll('export const ','const ').replaceAll('export function ','function ');
