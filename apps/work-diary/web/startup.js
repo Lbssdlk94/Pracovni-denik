@@ -1,8 +1,8 @@
 // The login form uses the same session, password flow and translations as the
 // workspace. Leave existing/offline accounts and special entry links to app.js.
 import * as db from './cloud.js?v=startup-v1';
-import {createAccessUI} from './access-ui.js?v=mwork-v1';
-import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=mwork-v1';
+import {createAccessUI} from './access-ui.js?v=member-removal-v1';
+import {createWorkspaceRecoveryUI} from './workspace-recovery-ui.js?v=member-removal-v1';
 
 const root=document.querySelector('#app');
 const scripts=document.querySelector('#workspace-scripts').content;
