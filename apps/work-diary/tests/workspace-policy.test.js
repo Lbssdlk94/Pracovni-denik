@@ -316,6 +316,28 @@ test('reassignment during job list loading never returns a former worker private
  }finally{e.sqlite.close();}
 });
 
+test('a manager can remove an unlinked worker but linked records protect the account and its history',async()=>{
+ const e=await setup();
+ try{
+  const path='/api/members/'+people.worker.id;
+  const configured=await api(request('/api/auth/password',people.worker,'PUT',{username:'linked-worker',password:'Isolated-worker-password-123',version:0}),e,context);
+  assert.equal(configured.status,200);
+  const cookie=configured.headers.get('set-cookie').split(';')[0];
+  e.sqlite.prepare("INSERT INTO office_records(id,kind,owner_id,discipline,status,created_at,updated_at,updated_by,operation_id) VALUES('linked-leave','leave',?,'irrigation','approved',1,1,?,'fixture')").run(people.worker.id,people.owner.id);
+  assert.equal((await api(request(path,people.reader,'DELETE'),e,context)).status,403);
+  const denied=await api(request(path,people.admin,'DELETE'),e,context);
+  assert.equal(denied.status,409);
+  assert.equal((await denied.json()).code,'member_has_linked_records');
+  assert.equal(e.sqlite.prepare("SELECT owner_id FROM office_records WHERE id='linked-leave'").get().owner_id,people.worker.id);
+  assert.equal((await api(request('/api/me',undefined,'GET',undefined,{cookie}),e,context)).status,200);
+
+  e.sqlite.exec("DELETE FROM office_records WHERE id='linked-leave'");
+  assert.equal((await api(request(path,people.admin,'DELETE'),e,context)).status,200);
+  assert.equal(e.sqlite.prepare('SELECT 1 FROM members WHERE user_id=?').get(people.worker.id),undefined);
+  assert.equal((await api(request('/api/me',undefined,'GET',undefined,{cookie}),e,context)).status,401);
+ }finally{e.sqlite.close();}
+});
+
 test('deleting and explicitly re-inviting a member keeps all old password sessions revoked',async()=>{
  const e=await setup();
  try{

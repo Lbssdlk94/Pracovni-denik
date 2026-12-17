@@ -1,7 +1,7 @@
 import {interfaceIcon as closeInterfaceIcon} from './interface-icons.js?v=close-controls-v57';
 // Add a new ID only when there are user-facing changes worth announcing.
 // Keep descriptions short, factual and covered by the shared translation catalog.
-export const CURRENT_RELEASE={"id":"mwork-v1","date":"17. 12. 2026","items":[{"title":"Historie mWork","text":"Vlastník najde archiv v adresáři zákazníků."},{"title":"Záruka","text":"Dva roky počítáme od podpisu zákazníka."},{"title":"Přílohy","text":"U výjezdů najdete odkazy na dokumenty."}]};
+export const CURRENT_RELEASE={"id":"member-removal-v1","date":"17. 12. 2026","items":[{"title":"Členové týmu","text":"Deník vysvětlí, když odebrání pracovníka brání navázané záznamy."}]};
 export function releaseNotesAllowed(session){return !!session?.user?.id&&!session.rolePreview?.active&&['owner','administrator','admin'].includes(session.user.role);}
 export function releaseNotesKey(session){return releaseNotesAllowed(session)?'work-diary-release-notes:'+encodeURIComponent(session.user.id):null;}
 export function createReleaseNotes({getSession,canAutoOpen,esc,storage={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)},release=CURRENT_RELEASE}){

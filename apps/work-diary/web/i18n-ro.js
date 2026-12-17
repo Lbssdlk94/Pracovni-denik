@@ -1,6 +1,8 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+ "Deník vysvětlí, když odebrání pracovníka brání navázané záznamy.": "Jurnalul explică dacă înregistrările asociate împiedică eliminarea unui lucrător.",
+ "Pracovníka nelze odebrat, protože je navázaný na jiné záznamy. Účet i záznamy zůstaly beze změny.": "Lucrătorul nu poate fi eliminat deoarece este asociat altor înregistrări. Contul și înregistrările au rămas neschimbate.",
   "Propojeno": "Asociate",
   "Archiv už existuje.": "Arhiva există deja.",
   "Bez předávacího protokolu": "Fără proces-verbal de predare",

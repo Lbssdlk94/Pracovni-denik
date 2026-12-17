@@ -438,7 +438,23 @@ async function workspaceRawApi(request,env,ctx,observation,rootEnv){
     if(renew)fail(403,'Přihlášení osobním odkazem bylo zrušeno. Použijte účet jménem a heslem.',{code:'access_link_disabled'});
     if(path.startsWith('/api/members/')&&['PATCH','DELETE'].includes(method)){
       checkManage(m);const id=decodeURIComponent(path.slice('/api/members/'.length));const target=await one(env.DB,'SELECT * FROM members WHERE user_id=?',id);if(!target)fail(404,'Člen nebyl nalezen.');if(!canEditTeamMember(m,target))fail(403,'Nemůžete měnit oprávnění tohoto kolegy.');
-      if(method==='DELETE'){const gate='EXISTS(SELECT 1 FROM members target WHERE target.user_id=? AND target.role=?) AND EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role=?)',args=[id,target.role,m.user_id,m.role],now=Date.now();const result=await env.DB.batch([env.DB.prepare('UPDATE access_sessions SET revoked_at=? WHERE user_id=? AND '+gate).bind(now,id,...args),env.DB.prepare('UPDATE guest_access SET token_hash=NULL,expires_at=NULL WHERE user_id=? AND '+gate).bind(id,...args),env.DB.prepare('DELETE FROM members WHERE user_id=? AND '+gate).bind(id,...args)]);if(!result[2].meta.changes)fail(409,'Oprávnění mezitím někdo změnil. Obnovte tým.');return json({ok:true});}
+      if(method==='DELETE'){
+        const gate='EXISTS(SELECT 1 FROM members target WHERE target.user_id=? AND target.role=?) AND EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role=?)';
+        const args=[id,target.role,m.user_id,m.role],now=Date.now();
+        let result;
+        try{
+          result=await env.DB.batch([
+            env.DB.prepare('UPDATE access_sessions SET revoked_at=? WHERE user_id=? AND '+gate).bind(now,id,...args),
+            env.DB.prepare('UPDATE guest_access SET token_hash=NULL,expires_at=NULL WHERE user_id=? AND '+gate).bind(id,...args),
+            env.DB.prepare('DELETE FROM members WHERE user_id=? AND '+gate).bind(id,...args)
+          ]);
+        }catch(error){
+          if([error,error?.cause].some(e=>/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(String(e?.message))))fail(409,'Pracovníka nelze odebrat, protože je navázaný na jiné záznamy. Účet i záznamy zůstaly beze změny.',{code:'member_has_linked_records'});
+          throw error;
+        }
+        if(!result[2].meta.changes)fail(409,'Oprávnění mezitím někdo změnil. Obnovte tým.');
+        return json({ok:true});
+      }
       const b=await body(request,1000),role=validRole(b.role);if(!canAssignTeamRole(m.role,role))fail(403,'Toto oprávnění nemůžete přidělit.');const r=await execute(env.DB,'UPDATE members SET role=? WHERE user_id=? AND role=? AND EXISTS(SELECT 1 FROM members actor WHERE actor.user_id=? AND actor.role=?)',role,id,target.role,m.user_id,m.role);if(!r.meta.changes)fail(409,'Oprávnění mezitím někdo změnil. Obnovte tým.');return json({ok:true});
     }
     if(path==='/api/zones'&&method==='GET'){const settings=await one(env.DB,"SELECT * FROM settings WHERE key='zones'");return json({zones:settings?JSON.parse(settings.value):null,version:settings?.version||0});}

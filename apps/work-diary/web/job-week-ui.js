@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=mwork-v1';
+import {getLocale} from './i18n.js?v=member-removal-v1';
 import {absenceMarkup} from './absence-ui.js?v=absence-types-v1';
 import {protocolBadge} from './job-workflow-model.js?v=audit-v0917';
 import {buildJobTimeline,moveTimelineDay,jobVisitsOnDay} from './job-timeline-model.js?v=audit-v0917';
