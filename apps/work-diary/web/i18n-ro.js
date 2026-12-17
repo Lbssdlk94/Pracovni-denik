@@ -1,6 +1,21 @@
 // Romanian UI catalog. Source keys are inventoried by scripts/ui-catalog.mjs.
 // Generated translations; core workflow terminology is reviewed in i18n.js. Never contains customer data.
 export const ROMANIAN_CATALOG={
+"__VAR_15__příchod a odchod vyžadují internet a aktuální polohu. Kontrola oprávnění neprovádí průběžné sledování polohy.":"__VAR_15__sosirea și plecarea necesită internet și locația actuală. Verificarea permisiunilor nu urmărește continuu locația.",
+"Český čas, bez odečítání přestávek. GPS se získá jen při příchodu a odchodu a vidí ji pouze správce. Zápis vyžaduje aktuální polohu a internet.":"Ora Cehiei, fără deducerea pauzelor. Poziția GPS se preia doar la sosire și la plecare și este vizibilă doar administratorului. Înregistrarea necesită locația actuală și internet.",
+"Deník si pamatuje úspěšné ověření polohy. O případném novém souhlasu rozhoduje telefon.":"Aplicația reține verificarea reușită a locației. Telefonul decide dacă este necesar un nou acord.",
+"Docházka nebyla zapsána. Polohu se nepodařilo zjistit. Zkuste to znovu.":"Pontajul nu a fost înregistrat. Nu s-a putut determina locația. Încercați din nou.",
+"Docházka nebyla zapsána. Povolte přístup k poloze a zkuste to znovu.":"Pontajul nu a fost înregistrat. Permiteți accesul la locație și încercați din nou.",
+"Docházka nebyla zapsána. Správce musí zapnout funkci GPS a poloha.":"Pontajul nu a fost înregistrat. Administratorul trebuie să activeze funcția GPS și locație.",
+"K zápisu příchodu je potřeba aktuální poloha.":"Pentru a înregistra sosirea este necesară locația actuală.",
+"Polohu teď nelze určit. Zkuste to znovu.":"Locația nu poate fi determinată acum. Încercați din nou.",
+"Pro příchod a odchod je nutná poloha. Nastavení připomeneme až další den při používání aplikace.":"Locația este necesară la sosire și plecare. Vă vom reaminti de setări la următoarea utilizare din altă zi.",
+"Při příchodu i odchodu deník získá aktuální polohu. Pokud ji nezíská, zápis se neuloží.":"La sosire și plecare aplicația preia locația actuală. Dacă nu o poate obține, înregistrarea nu se salvează.",
+"příchod a odchod vyžadují internet a aktuální polohu. Kontrola oprávnění neprovádí průběžné sledování polohy.":"sosirea și plecarea necesită internet și locația actuală. Verificarea permisiunilor nu urmărește continuu locația.",
+"Zjištění polohy vypršelo. Zkuste to znovu.":"Timpul pentru determinarea locației a expirat. Încercați din nou.",
+"Poloha při docházce":"Localizarea la pontaj",
+"Cesta na zakázku":"Deplasarea la lucrare",
+"Po obnovení cesty se kontrola vzdálenosti spustí jen s ověřeným oprávněním.":"La reluarea deplasării, distanța se verifică numai cu permisiunea confirmată.",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč __VAR_3__": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK __VAR_3__",
   "__VAR_0__ · __VAR_1__ · __VAR_2__ Kč __VAR_3__?": "__VAR_0__ · __VAR_1__ · __VAR_2__ CZK __VAR_3__?",
