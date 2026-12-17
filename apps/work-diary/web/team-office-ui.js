@@ -1,8 +1,8 @@
 import {absenceTypes,absenceType,absenceLabel,absenceFormRange,absenceToday} from './absence-types.js?v=absence-types-v1';
 import {editReceiptPhoto,receiptMetadataMarkup,receiptPayLabels,receiptPaperLabels} from './receipt-image-ui.js?v=audit-v0917';
-import {getLocale} from './i18n.js?v=pay-followup-v1';
+import {getLocale} from './i18n.js?v=mwork-v1';
 import {attendanceLocal} from './attendance-model.js?v=workspace-roles-v1';
-import {createOfficeFinanceUI,fuelExpenseMarkup,bindFuelExpense,expenseFuelValue,fuelExpenseDescription} from './office-finance-ui.js?v=pay-followup-v1';
+import {createOfficeFinanceUI,fuelExpenseMarkup,bindFuelExpense,expenseFuelValue,fuelExpenseDescription} from './office-finance-ui.js?v=mwork-v1';
 import {readFromServer} from './io.js?v=connection-recovery-v1';
 const officeLabels={pending:'Čeká na schválení',approved:'Schváleno',rejected:'Zamítnuto',revoked:'Zrušeno správcem',withdrawn:'Staženo',proposed:'Ke schválení',ordered:'Objednáno',expense_pending:'Výdaj ke schválení',bought:'Nakoupeno',paid:'Zaplaceno',expected:'Očekáváno',void:'Stornováno'};
 const officeCategoryLabels={material:'Materiál',vehicles:'Vozidla',tools:'Nářadí',services:'Služby',wages:'Odměny',other:'Ostatní'};
