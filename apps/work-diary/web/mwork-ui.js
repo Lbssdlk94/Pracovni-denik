@@ -77,7 +77,7 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
    <label class="field">Hledat zákazníka<input type="search" id="mwork-search" placeholder="Jméno, adresa nebo číslo zakázky"></label>
    <label class="field">Záruka<select id="mwork-filter"><option value="">Všichni</option>${Object.entries(states).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}<option value="different">Odlišné datum podpisu</option><option value="none">Bez předávacího protokolu</option></select></label>
    <label class="field">Zákazník<select id="mwork-person" data-no-i18n style="max-width:100%;width:100%"></select></label>
-   <p id="mwork-count"></p><div id="mwork-card">${loading}</div></section>`);
+   <p id="mwork-count"></p><details><summary style="cursor:pointer;min-height:44px">Nepřiřazeno</summary><div id="mwork-unlinked"></div></details><div id="mwork-card">${loading}</div></section>`);
   const host=modal.querySelector('#mwork-archive'),get=id=>host.querySelector('#mwork-'+id);
   const live=()=>host.isConnected&&enabled()&&actor()===who;
   const picker=get('person'),search=get('search'),filter=get('filter'),card=get('card');
@@ -103,6 +103,7 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
     if(!live()||revision!==version)return;
     files=new Set(data.files);
     get('count').innerHTML=`<span>Zákazníci</span> ${value(data.people.length)} · <span>Propojeno</span> ${value(data.linked)} · <span>Přílohy</span> ${value(files.size)}`;
+    get('unlinked').innerHTML=data.people.filter(p=>!p.customerId).map(p=>'<p>'+value([p.name,...new Set(Object.values(p.orders).map(o=>o.address))].join(' · '))+'</p>').join('');
     entries=data.people.map(p=>({person:p,key:fold([p.name,...Object.entries(p.orders).flatMap(([n,j])=>[n,j.address,j.name])].join(' '))})).sort((a,b)=>a.person.name.localeCompare(b.person.name,'cs'));
     entries.forEach((v,i)=>v.index=i);
     search.oninput=filter.onchange=update;
@@ -142,11 +143,21 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
     const raw=input.value.trim();
     const data=JSON.parse(raw.startsWith('gz:')?await new Response(new Blob([Uint8Array.from(atob(raw.slice(3)),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text():raw);
     if(Array.isArray(data?.people)===Array.isArray(data?.files))throw Error();
-    const body=JSON.stringify(data.people?{people:data.people}:{files:data.files});
-    const {saved}=await request({method:'POST',headers:{'content-type':'application/json'},body});
+    const groups=data.people?[{people:data.people}]:Array.from({length:Math.ceil(data.files.length/12)},(_,i)=>({files:data.files.slice(i*12,i*12+12)}));
+    let saved=0;
+    const failed=[];
+    input.value='';
+    for(const group of groups){
+     if(!live()||!modal.open)return;
+     const batch=await request({method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(group)});
+     saved+=batch.saved;
+     failed.push(...(batch.failed||[]));
+     result.innerHTML='<span>Uloženo</span> '+value(saved)+' · <span>Chyby</span> '+value(failed.length);
+     if(!saved&&failed.length>=12)break;
+    }
     if(!live())return;
     input.value='';
-    result.innerHTML=`<span>Uloženo</span> ${value(saved)}`;
+    result.innerHTML=`<span>Uloženo</span> ${value(saved)}`+(failed?.length?'<br><span>Chyby</span> '+value(failed.join(' ')):'');
     void load();
    }catch(e){if(live()){result.textContent=e.status?e.message:'Import se nezdařil.';}}
    finally{copy.disabled=submit.disabled=input.readOnly=false;}

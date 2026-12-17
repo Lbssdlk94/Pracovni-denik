@@ -1,4 +1,4 @@
-import {createMworkUI} from './mwork-ui.js?v=mwork-v1';
+import {createMworkUI} from './mwork-ui.js?v=mwork-v2';
 import {customerCommunicationMarkup,bindCustomerCommunication} from './customer-communication-ui.js?v=mwork-v1';
 import {exportPhoneContacts} from './contact-export.js?v=team-upgrades-v46';
 import {addressPositionMarkup,readAddressPosition,readAddressPositionMetadata,bindCustomerPositions} from './customer-position-ui.js?v=exact-position-v1';

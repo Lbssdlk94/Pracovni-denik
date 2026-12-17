@@ -32,7 +32,7 @@ function catalog(people){
 async function copy(bucket,f,bytes){
  if(!bytes){
   if(!f.anyoneWithLink)return false;
-  const r=await fetch('https://drive.usercontent.google.com/download?export=download&id='+f.id,{redirect:'error',signal:AbortSignal.timeout(25000)});
+  const r=await fetch('https://drive.usercontent.google.com/download?export=download&confirm=t&id='+f.id,{redirect:'error',signal:AbortSignal.timeout(25000)});
   if(!r.ok||Number(r.headers.get('content-length'))>f.size)return false;
   bytes=await r.arrayBuffer();
  }
@@ -85,14 +85,29 @@ export async function handleMwork(request,env,m,{all,body,json,fail,features}){
    const next=b.offset+batch.length;
    return json({next:next<files.size?next:null,saved,failed:batch.length-saved,total:files.size});
   }
-  if(!Array.isArray(b.files)||b.files.length>20)bad();
+  if(!Array.isArray(b.files)||b.files.length>40)bad();
+  if(b.files.some(f=>f.url)){
+   // Temporary transfer URLs from the owner's file export stay in this request only.
+   const failed=[];
+   for(let i=0;i<b.files.length;i+=3)await Promise.all(b.files.slice(i,i+3).map(async item=>{
+    const f=files.get(item.id);
+    try{
+     if(!f||!/^https:\/\/sdmntpr[a-z0-9-]+\.oaiusercontent\.com\//.test(item.url))throw Error();
+     if(await bucket.head(prefix+f.id))return;
+     const r=await fetch(item.url,{redirect:'error',signal:AbortSignal.timeout(20000)});
+     if(!r.ok||Number(r.headers.get('content-length'))!==f.size||!await copy(bucket,f,await r.arrayBuffer()))throw Error();
+    }catch{failed.push(item.id);}
+   }));
+   return json({saved:b.files.length-failed.length,failed});
+  }
   for(const f of b.files)if(!files.has(f.id)||!await copy(bucket,files.get(f.id),Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))))bad();
   return json({saved:b.files.length});
  }
  if(request.method!=='GET')bad();
  if(!current)return json({people:[],linked:0,files:[]});
  const people=await current.json();
- const ids=linkPeople(people,await all(env.DB,'SELECT id,name,email,phones,addresses,source_ref FROM customers WHERE deleted=0'));
+ const rows=await all(env.DB,'SELECT id,name,email,phones,addresses,source_ref FROM customers WHERE deleted=0');
+ const ids=linkPeople(people,rows);
  const files=[];let cursor;
  do{const page=await bucket.list({prefix,cursor});files.push(...page.objects.map(o=>o.key.slice(prefix.length)));cursor=page.truncated?page.cursor:null;}while(cursor);
  return json({people:people.map(({name,w,events,orders,files},i)=>({name,w,events,orders,files,customerId:ids[i]})),linked:ids.filter(Boolean).length,files});

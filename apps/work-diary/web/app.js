@@ -44,11 +44,11 @@ import {createReminderSettingsUI} from './reminder-settings-ui.js?v=mwork-v1';
 import {closeDialog} from './dialog.js?v=close-controls-v57';
 import {createSubscriptionsUI} from './subscriptions-ui.js?v=mwork-v1';
 import {createServiceWorkUI} from './service-work-ui.js?v=mwork-v1';
-import {createCustomersUI} from './customers-ui.js?v=mwork-v1';
+import {createCustomersUI} from './customers-ui.js?v=mwork-v2';
 import {createNotificationsUI} from './notifications-ui.js?v=mwork-v1';
 import {createInquiriesUI} from './inquiries-ui.js?v=mwork-v1';
 import {createDriveUI} from './drive-ui.js?v=workspace-controls-v1';
-import {createJobsUI} from './jobs-ui.js?v=mwork-v1';
+import {createJobsUI} from './jobs-ui.js?v=mwork-v2';
 import {createBlowoutUI} from './blowout-ui.js?v=romanian-v47';
 import {createAttendanceUI} from './attendance-ui.js?v=mwork-v1';
 import {createAccessUI} from './access-ui.js?v=mwork-v1';
@@ -758,7 +758,7 @@ window.addEventListener('work-diary-inquiries-changed',()=>{inquiriesUI.mountBad
 
 // A first installation can be interrupted when a technician goes offline immediately.
 // Retry on reconnection; registration alone does not mean precaching has completed.
-function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=mwork-v1').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
+function ensureOfflineWorker(){if(!('serviceWorker' in navigator)||!navigator.onLine)return;navigator.serviceWorker.register('./sw.js?v=mwork-v2').then(registration=>{offlineReady=!!registration.active;navigator.serviceWorker.ready.then(()=>{offlineReady=true;});registration.installing?.addEventListener('statechange',()=>{offlineReady=!!registration.active;});}).catch(()=>{offlineReady=false;});}
 window.addEventListener('online',ensureOfflineWorker);
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-garden-documents]');if(b)formsUI.archive({gardenId:b.dataset.gardenDocuments}).catch(report);});
