@@ -1,4 +1,5 @@
 import {handleMwork} from './mwork.js';
+import {handleMworkOwnerV2} from './mwork-owner-v2.js';
 import {comgateWebhook} from './comgate.js';
 import {handlePricing} from './pricing.js';
 import {handleStock} from './stock.js';
@@ -307,6 +308,7 @@ async function workspaceRawApi(request,env,ctx,observation,rootEnv){
     if(path.startsWith('/api/dispatch/')){const {features}=await featureSettingsOnce();if(!features.dispatch)fail(403,'Dispečink je v nastavení firmy vypnutý.',{code:'feature_disabled',feature:'dispatch'});const response=await handleDispatch(request,env,m,{json,fail,body,features});if(method==='POST'&&path.endsWith('/messages'))ctx.waitUntil(dispatchNotifications(env).catch(()=>{}));return response;}
     if(path.startsWith('/api/privacy/'))return await handlePrivacy(request,env,m,{json,fail,body,validId});
     if(path==='/api/system-backups'||path.startsWith('/api/system-backups/'))return await handleSystemBackups(request,env,m,{json,fail,body,validId,boundedBytes});
+    if(path==='/api/mwork/v2')return await handleMworkOwnerV2(request,env,m,{features:(await featureSettingsOnce()).features});
     if(path==='/api/mwork'||path.startsWith('/api/mwork/'))return await handleMwork(request,env,m,{all,body,json,fail,features:(await featureSettingsOnce()).features});
     if(path==='/api/operations/health'&&method==='GET'){checkManage(m);return json(await operationsHealth(env));}
     if(path==='/api/installation')return await handleInstallation(request,env,m,{json,fail,body,cleanText});

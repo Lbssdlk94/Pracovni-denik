@@ -87,7 +87,7 @@ const localAuth=(await readFile(path.join(root,'worker/local-auth.js'),'utf8')).
 const mwork=(await readFile(path.join(root,'worker/mwork.js'),'utf8')).replace(/^export /gm,'');
 const api=(await readFile(path.join(root,'worker/api.js'),'utf8')).replace("import {handleMwork} from './mwork.js';",()=>`const handleMwork=(()=>{
 ${mwork}
-return handleMwork;})();`);
+return handleMwork;})();`).replace("import {handleMworkOwnerV2} from './mwork-owner-v2.js';",'');
 const approvedImport=(await readFile(path.join(root,'worker/approved-import.js'),'utf8')).replace('export async function handleApprovedImport','async function handleApprovedImport');
 const features=(await readFile(path.join(root,'web/features.js'),'utf8')).replaceAll('export const ','const ');
 const nearby=(await readFile(path.join(root,'web/nearby.js'),'utf8')).replaceAll('export const ','const ').replaceAll('export function ','function ');
@@ -105,6 +105,7 @@ const subscriptionFiles=['worker/customer-mail-storage.js','worker/customer-comm
 // Keep it when refreshing the shared build script.
 if((await readdir(path.join(root,'worker'))).includes('company-bootstrap.js'))subscriptionFiles.push('worker/company-bootstrap.js');
 subscriptionFiles.push('worker/field-crew-guard.js','worker/field-crews.js','web/absence-types.js','worker/team-office.js','worker/office-finance.js','worker/eet-draft.js','worker/eet-service.js','worker/eet-report.js','worker/eet-settings.js','worker/receipt-service.js','worker/comgate.js','worker/job-payments.js','worker/office.js','web/job-time-model.js','worker/job-time.js','worker/attendance-detail.js','worker/attendance-rewards.js','worker/attendance-month-control.js','worker/job-completion.js','worker/checklist-completion.js','worker/job-reopen.js','worker/job-closeout.js','worker/job-projection.js','worker/dashboard-filters.js','worker/obligations.js','worker/dashboard.js','web/job-plan.js','web/job-selection.js','worker/job-kinds.js','web/assistant-intent.js','web/assistant-commands.js','web/customer-import-model.js','web/assistant-import.js','worker/customer-directory-import.js','worker/assistant-operations.js','worker/assistant-language.js','worker/assistant-visible.js','worker/assistant.js','web/inquiry-catalog.js','worker/inquiries.js');
+subscriptionFiles.push('worker/mwork-owner-v2.js');
 const subscriptionSource=(await Promise.all(subscriptionFiles.map(f=>readFile(path.join(root,f),'utf8')))).map(s=>s.replace(/^import .*;$/gm,'').replace(/^export \{[^}]+\} from '\.\/(?:workspace-preferences|field-crew-guard)\.js';$/gm,'').replaceAll('export const ','const ').replaceAll('export async function ','async function ').replaceAll('export function ','function ')).join('\n');
 const tenantPlatform=(await readFile(path.join(root,'worker/tenant-platform.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ');
 const vehicles=(await readFile(path.join(root,'worker/vehicles.js'),'utf8')).replace(/^import .*;$/gm,'').replaceAll('export async function ','async function ');

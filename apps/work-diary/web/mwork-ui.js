@@ -74,6 +74,7 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
    <button class="btn primary" type="button" id="mwork-submit">Importovat</button>
    <button class="btn" type="button" id="mwork-copy">Kopírovat přílohy z Disku</button>
    <p role="status" id="mwork-result"></p></details>
+   <details><summary ${summaryStyle}>Novější export mWork</summary><div id="mwork-v2" role="region" aria-label="Novější export mWork"></div></details>
    <label class="field">Hledat zákazníka<input type="search" id="mwork-search" placeholder="Jméno, adresa nebo číslo zakázky"></label>
    <label class="field">Záruka<select id="mwork-filter"><option value="">Všichni</option>${Object.entries(states).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}<option value="different">Odlišné datum podpisu</option><option value="none">Bez předávacího protokolu</option></select></label>
    <label class="field">Zákazník<select id="mwork-person" data-no-i18n style="max-width:100%;width:100%"></select></label>
@@ -111,6 +112,31 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
     update();
    }catch{if(live()&&revision===version)card.innerHTML=failure;}
   }
+  const newer=get('v2');
+  newer.parentElement.addEventListener('toggle',async()=>{
+   if(!newer.parentElement.open||!live()||newer.dataset.loaded)return;
+   newer.dataset.loaded='loading';newer.innerHTML=loading;
+   try{
+    const view=await db.request('/api/mwork/v2',{forceNetwork:true,cache:'no-store'});
+    if(!live())return;
+    if(!Array.isArray(view.customers))throw Error();
+    const name=p=>String(p.record?.['Název']||p.baseline?.name||'').trim();
+    const customers=view.customers.filter(p=>p.orders.length).sort((a,b)=>name(a).localeCompare(name(b),'cs'));
+    newer.innerHTML=`<p>Zákazníci ${value(view.counts.customers)} · Zakázky ${value(view.counts.orders)} · Výjezdy ${value(view.counts.visits)} · Nepřiřazené výjezdy ${value(view.counts.heldVisits)}</p><label class="field">Zákazník <select data-v2-pick data-no-i18n></select></label><div data-v2-orders></div>`;
+    const pick=newer.querySelector('[data-v2-pick]'), out=newer.querySelector('[data-v2-orders]');
+    customers.forEach((p,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=name(p)||'—';pick.append(option);});
+    const statuses={Completed:'Dokončený',Cancelled:'Zrušený',Planned:'Naplánovaný',WaitingToConfirm:'Čeká na potvrzení',Open:'Otevřená'};
+    const paint=()=>{
+     if(!live())return;
+     const p=customers[Number(pick.value)];
+     out.innerHTML=p?p.orders.map(o=>{
+      const x=o.latest||{}, old=o.baseline||{};
+      return `<details class="customer-history-row"><summary ${summaryStyle}>${value('#'+String(x['Číslo zakázky']??old.code??'—'))} · ${value(x['Název zakázky']||old.name||'—')}</summary><p>${value(statuses[x.Stav]||x.Stav||statuses[old.state]||old.state)}</p>${o.visits.map(v=>{const a=v.latest||{};return `<p>${value(date(a.Datum))} · ${value(a.Kategorie)} · ${value(statuses[a.Stav]||a.Stav)}</p>`}).join('')}</details>`;
+     }).join(''):'';
+    };
+    pick.onchange=paint;paint();newer.dataset.loaded='ready';
+   }catch{if(live()){newer.innerHTML='<p role="status">Novější export zatím není dostupný.</p>';delete newer.dataset.loaded;}}
+  });
   const input=get('input'),submit=get('submit'),result=get('result');
   const copy=get('copy');
   copy.onclick=async()=>{
