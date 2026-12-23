@@ -22,7 +22,8 @@ export function createMworkUI({db,getSession,esc,showModal,modal,actor,detail,to
   function link([title,url]){
    const id=/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)(?:\/|$)/.exec(url)?.[1];
    if(!id)return '';
-   const href=files.has(id)?'/api/mwork/files/'+id:'https://drive.google.com/file/d/'+id+'/view';
+   if(files.has(id))return `<p><button type="button" class="btn small" data-attachment-photo="/api/mwork/files/${id}">${title?value(title):'Předávací protokol PDF'}</button></p>`;
+   const href='https://drive.google.com/file/d/'+id+'/view';
    return `<p><a target="_blank" rel="noopener noreferrer" href="${href}">${title?value(title):'Předávací protokol PDF'} ↗</a></p>`;
   }
   const attachments=rows=>rows.length?`<details><summary ${summaryStyle}><span>Přílohy</span> ${value(rows.length)}</summary>${rows.map(link).join('')}</details>`:'';

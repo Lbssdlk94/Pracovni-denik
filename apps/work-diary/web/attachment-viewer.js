@@ -6,6 +6,7 @@ import {readFromServer} from './io.js?v=connection-recovery-v1';
 // here. Never embed a remote site or navigate the app away from its dialog.
 export function attachmentRoute(value,origin){
  try{const url=new URL(value,origin);if(url.origin!==origin||url.search||url.hash)return null;
+  if(/^\/api\/mwork\/files\/[-\w]{15,100}$/.test(url.pathname))return {url:url.pathname,type:''};
   if(/^\/api\/jobs\/[-\w]+\/protocol-emails\/[-\w]+\/pdf$/.test(url.pathname)||/^\/api\/office-finance\/[-\w]+\/invoice-file$/.test(url.pathname))return {url:url.pathname,type:'pdf'};
   if(/^\/api\/materials\/catalog\/items\/[-\w]+\/documents\/[-\w]+$/.test(url.pathname))return {url:url.pathname,type:'pdf'};
   if(/^\/api\/materials\/catalog\/items\/[-\w]+\/photo$/.test(url.pathname)||/^\/api\/jobs\/[-\w]+\/(?:service\/photos\/[-\w]+|photos\/[-\w]+\/content)$/.test(url.pathname))return {url:url.pathname,type:'image'};
@@ -31,6 +32,10 @@ export function createAttachmentViewer({getSession}){
  function open({url,blob,filename='',trigger=document.activeElement,decorate}={}){
   if(!getSession()?.user?.id)return null;
   const route=url?attachmentRoute(url,location.origin):null;
+  if(route?.url.startsWith('/api/mwork/files/')){
+   const s=getSession();
+   if(s.user.role!=='owner'||s.rolePreview?.active||s.features?.customers===false||s.features?.jobs===false)return null;
+  }
   if(!route&&!(blob instanceof Blob))return null;
   clear();const scope=actorKey(getSession()),parent=trigger instanceof Element?trigger.closest('dialog[open]'):null;
   const dialog=document.createElement('dialog'),controller=new AbortController(),signal=controller.signal;
