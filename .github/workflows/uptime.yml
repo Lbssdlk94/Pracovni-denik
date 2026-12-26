@@ -1,7 +1,8 @@
 name: Upptime
 on:
   schedule:
-    - cron: '2-59/5 * * * *'
+    # A day-of-month step resets at month boundaries. Check elapsed UTC days below.
+    - cron: '17 6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -13,8 +14,21 @@ concurrency:
   group: upptime
   cancel-in-progress: false
 jobs:
-  monitor:
+  cadence:
     if: github.repository == 'Lbssdlk94/Pracovni-denik' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      due: ${{ steps.interval.outputs.due }}
+    steps:
+      - id: interval
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]] || (( ($(date -u +%s) / 86400 - 20813) % 2 == 0 )); then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+  monitor:
+    needs: cadence
+    if: needs.cadence.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
