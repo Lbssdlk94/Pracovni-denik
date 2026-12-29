@@ -49,7 +49,8 @@ for (const [source, installation, migration, when] of [
   ['0093_eet_outbox','0022_eet_outbox','0028_eet_outbox',1797271026745],
   ['0094_eet_dispatch','0023_eet_dispatch','0029_eet_dispatch',1797271601476],
   ['0095_eet_extended','0024_eet_extended','0030_eet_extended',1797279000000],
-  ['0096_payment_followup','0025_payment_followup','0031_payment_followup',1797283913369]
+  ['0096_payment_followup','0025_payment_followup','0031_payment_followup',1797283913369],
+  ['0097_notification_lookup','0026_notification_lookup','0032_notification_lookup',1798549200000]
 ]) {
   const sql=await readFile(path.join(root,'drizzle',source+'.sql'),'utf8');
   await writeFile(path.join(out,'drizzle',installation+'.sql'),sql);

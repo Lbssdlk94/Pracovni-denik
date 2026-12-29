@@ -524,6 +524,9 @@ async function inquiryReminderSettings(request,env,m,h){
 }
 export async function runInquiryReminders(env,{now=Date.now()}={}){
  const {settings:s,version}=await readInquiryReminders(env);if(!s.enabled)return {created:0};
+ // D1 (12/2026): MAX se počítá pro každou volnou poptávku při každé minutové kontrole.
+ // Bez notifications_kind_resource_created_idx se opakovaně čte celá historie oznámení.
+ // Při změně obou dotazů ověřte plán v tests/notification-lookup.test.js.
  const rows=(await env.DB.prepare("SELECT inquiries.* FROM inquiry_directory inquiries WHERE assignee_id IS NULL AND status NOT IN ('converted','rejected','archived') AND created_at<=? ORDER BY COALESCE((SELECT MAX(n.created_at) FROM notifications n WHERE n.resource_id=inquiries.id AND n.kind='inquiry_reminder'),0),created_at LIMIT 500").bind(now-s.repeatMinutes*60000).all()).results;let created=0;
  for(const row of rows){const escalated=now-row.created_at>=s.escalateMinutes*60000,interval=(escalated?s.escalateRepeatMinutes:s.repeatMinutes)*60000,slot=Math.floor((now-row.created_at)/interval),key='inquiry:'+row.id+':reminder:'+version+':'+(escalated?'escalate:':'repeat:')+slot;
   const r=await env.DB.prepare(`INSERT OR IGNORE INTO notifications(id,event_key,user_id,kind,resource_id,title,body,created_at) SELECT lower(hex(randomblob(16))),?,actor.user_id,'inquiry_reminder',iq.id,?, ?,? FROM inquiry_directory iq JOIN members actor ON actor.role IN ('owner','administrator','admin') WHERE iq.id=? AND iq.assignee_id IS NULL AND iq.status NOT IN ('converted','rejected','archived') AND ${categoryVisible.replaceAll('category','iq.category')} ${escalated?"AND actor.role IN ('owner','administrator')":''}`).bind(key,escalated?'Dlouho nepřevzatá poptávka':'Nepřevzatá poptávka',row.public_number,now,row.id).run();created+=r.meta.changes;
