@@ -79,6 +79,9 @@ export async function runEetAlerts(env,now=Date.now(),profile=eetProfileInfo){
     FROM eet_outbox o LEFT JOIN eet_submissions d ON d.op=o.operation_id
     WHERE o.discipline=? AND (d.state='blocked' OR (d.state IN ('retry','sending','pending') AND d.created<=?)
     OR (d.seq IS NULL AND o.state='review' AND ?=1 AND o.created_at<=?))`).bind(discipline,now-300000,+!!status.enabled,now-300000).first();
+  // D1 (12/2026): obě větve hledají poslední stav EET každou minutu pro každou divizi.
+  // Ponechte filtr kind + resource_id a řazení podle created_at kvůli indexu
+  // notifications_kind_resource_created_idx. I bez chyby EET se jinak čte celá historie.
   if(problem.n){
    const hours=Math.floor((now-problem.oldest)/3600000);
    const level=hours>=44?44:hours>=24?24:hours>=12?12:0;
