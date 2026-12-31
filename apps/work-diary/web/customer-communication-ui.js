@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js?v=pay-followup-v1';
+import {getLocale} from './i18n.js?v=attendance-gps-v2';
 import {attendanceInstant,attendanceLocal} from './attendance-model.js?v=workspace-roles-v1';
 import {workspaceBadge} from './workspace-ui.js?v=company-reports-v41';
 

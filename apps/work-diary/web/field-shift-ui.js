@@ -1,17 +1,9 @@
+import {attendanceLocation,locationPermission} from './attendance-location.js?v=attendance-gps-v2';
 import {addressNavigationLink} from './map-links.js?v=workspace-roles-v1';
 import {validCoordinates,distanceMeters} from './nearby.js?v=workspace-roles-v1';
 import {bindDialogBack} from './view-back-stack.js';
 
 const formatShiftClock=ms=>new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit'}).format(ms);
-const shiftGps=async enabled=>{
- if(!enabled)return {gpsStatus:'disabled'};
- if(!navigator.geolocation)return {gpsStatus:'unavailable'};
- return new Promise(resolve=>{
-  let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
-  const timer=setTimeout(()=>finish({gpsStatus:'timeout'}),2200);
-  try{navigator.geolocation.getCurrentPosition(p=>finish({position:{latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy},gpsStatus:'captured'}),e=>finish({gpsStatus:e.code===1?'denied':e.code===3?'timeout':'unavailable'}),{timeout:2000,maximumAge:20000,enableHighAccuracy:false});}catch{finish({gpsStatus:'unavailable'});}
- });
-};
 function shiftDialog(title,markup,submitLabel='Potvrdit'){
  return new Promise(resolve=>{
   const d=document.createElement('dialog'),controller=new AbortController();d.className='attendance-driver-dialog';
@@ -22,18 +14,21 @@ function shiftDialog(title,markup,submitLabel='Potvrdit'){
  });
 }
 export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}){
- let revision=0;
+ let revision=0,watchRevision=0;
  let data=null,selected='',key='',busy=false,flight=null,pending=null,pendingPunch=null,error='',watch=null,watchKey='',hint='';
  const root=()=>document.querySelector('[data-field-shift]');
  const live=()=>root()&&document.visibilityState==='visible';
  const write=()=>getSession()?.permissions?.write&&getSession()?.user.role!=='reader';
  const sel=()=>data?.jobs.find(j=>j.id===selected&&!j.finished)||data?.jobs.find(j=>j.mine)||data?.jobs.find(j=>!j.finished)||null;
  const request=(path,body)=>db.request(path,body?{method:'POST',forceNetwork:true,headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{forceNetwork:true});
- function stopGps(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;watchKey='';hint='';}
- function location(j){
+ function stopGps(){watchRevision++;if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;watchKey='';hint='';}
+ async function location(j){
   const k=live()&&write()&&getSession()?.features?.location!==false&&navigator.onLine&&navigator.geolocation&&j?.mine?.phase==='travel'&&validCoordinates(j.position)?[key,j.id,j.mine.id].join('|'):'';
   if(k===watchKey)return;
   stopGps();if(!k)return;watchKey=k;
+  const ticket=watchRevision,permission=await locationPermission();
+  if(ticket!==watchRevision)return;
+  if(permission!=='granted'||!live()||key!==scope()){watchKey='';return;}
   try{watch=navigator.geolocation.watchPosition(({coords})=>{
    if(watchKey!==k||key!==scope()||!live())return;
    const distance=distanceMeters(coords,j.position);
@@ -93,7 +88,7 @@ export function createFieldShiftUI({db,esc,getSession,scope,toast,onQuick,onJob}
  }
  async function punch(kind,reason,who){
   if(!pendingPunch||pendingPunch.kind!==kind||pendingPunch.fieldReason!==reason){
-   const at=Date.now(),gps=await shiftGps(getSession()?.features?.location!==false);
+   const at=Date.now(),gps=await attendanceLocation(getSession());
    if(scope()!==who)throw Error('Přihlášení se změnilo.');pendingPunch={kind,at,mutationId:crypto.randomUUID(),...gps,fieldShift:true,fieldReason:reason,...(kind==='departure'?{shiftId:data.shift.id,version:data.shift.version}:{})};
   }
   try{await request('/api/attendance/punch',pendingPunch);}
